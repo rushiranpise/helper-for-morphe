@@ -3,6 +3,7 @@ package dev.rushi.apkdownloadhelper.sources
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_ORDER
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.formFactorKeySuffix
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -149,5 +150,6 @@ internal class SourcePrefetch(
         append(request.requestedVersionCodes.sorted().joinToString(","))
         append('|')
         append(request.requestedFileKinds.sorted().joinToString(","))
+        append(request.formFactorKeySuffix)
     }
 }

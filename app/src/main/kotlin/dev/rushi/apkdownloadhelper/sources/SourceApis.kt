@@ -142,8 +142,12 @@ internal interface AptoideApi {
     @POST("listSearchApps")
     suspend fun searchApps(@Body request: AptoideSearchRequest): AptoideSearchResponse
 
+    /** [deviceFilter] is Aptoide's `q` device filter; null (the default) sends none. */
     @GET("getApp")
-    suspend fun getAppByPackage(@Query("package_name") packageName: String): AptoideGetAppResponse
+    suspend fun getAppByPackage(
+        @Query("package_name") packageName: String,
+        @Query("q") deviceFilter: String? = null
+    ): AptoideGetAppResponse
 
     @GET("getApp")
     suspend fun getAppById(@Query("app_id") appId: Long): AptoideGetAppResponse
@@ -151,13 +155,15 @@ internal interface AptoideApi {
     @GET("listAppVersions")
     suspend fun listAppVersionsByPackage(
         @Query("package_name") packageName: String,
-        @Query("limit") limit: Long = 100L
+        @Query("limit") limit: Long = 100L,
+        @Query("q") deviceFilter: String? = null
     ): AptoideVersionListResponse
 
     @GET("listAppVersions")
     suspend fun listAppVersionsById(
         @Query("app_id") appId: Long,
-        @Query("limit") limit: Long = 100L
+        @Query("limit") limit: Long = 100L,
+        @Query("q") deviceFilter: String? = null
     ): AptoideVersionListResponse
 }
 

@@ -9,6 +9,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
+import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.screen.helper.inspectArchiveFile
 import java.io.File
@@ -38,8 +39,25 @@ internal data class DownloadHistoryEntry(
     /** Expansion data found inside the handed-off container, when it carried any. */
     val obbContents: ObbContents? = null,
     /** Everything the details page needs, saved once at download time. */
-    val details: StoredDetails? = null
+    val details: StoredDetails? = null,
+    /**
+     * Morphe's form factor for the request this file was downloaded for ("tv", ...).
+     * Null for phone builds and for every entry recorded before form factors existed.
+     */
+    val formFactor: String? = null
 )
+
+/**
+ * Whether a stored download can be offered again for [request]: a TV, wearable or car
+ * request only reuses a file downloaded for that same device type, and any other request
+ * only reuses phone files (entries without a form factor). Before form factors existed
+ * every entry was a phone entry, so for those requests nothing changes.
+ */
+internal fun DownloadHistoryEntry.fitsFormFactorOf(request: HelperRequest): Boolean {
+    val wanted = request.formFactor?.takeIf { it.isNonMobile }?.extraValue
+    val stored = formFactor?.takeIf { it != DownloadHelperContract.FORM_FACTOR_MOBILE }
+    return wanted == stored
+}
 
 internal data class StoredDetails(
     val packageName: String? = null,
@@ -164,7 +182,8 @@ internal fun Context.recordHandOff(
             uri = uri.toString(),
             scanVerdict = scanVerdict,
             obbContents = obb,
-            details = details
+            details = details,
+            formFactor = request.formFactor?.takeIf { it.isNonMobile }?.extraValue
         )
     )
 }

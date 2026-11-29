@@ -22,6 +22,7 @@ import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
+import dev.rushi.apkdownloadhelper.ui.model.FormFactor
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 import dev.rushi.apkdownloadhelper.ui.model.identityKey
@@ -36,6 +37,99 @@ private val APKMIRROR_EDITION_SLUG_REGEX = Regex(
     """(amazon|fire-tablet|fire-tv|androidtv|wear|go-edition|lite|beta|alpha|enterprise|kids|headunit|auto)""",
     RegexOption.IGNORE_CASE
 )
+
+/**
+ * The app-listing slugs of each non-phone edition. APKMirror lists them as separate
+ * app pages under the same package name, e.g. `disney/disney-android-tv/`,
+ * `disney/disney-fire-tv/` and `facer-studios/facer-watch-faces-android-wear/`.
+ * Within an entry, the first pattern is the better match (Android TV before Fire TV).
+ */
+private val APKMIRROR_FORM_FACTOR_SLUG_REGEXES: Map<FormFactor, List<Regex>> = mapOf(
+    FormFactor.TV to listOf(
+        Regex("""android-?tv|google-?tv""", RegexOption.IGNORE_CASE),
+        Regex("""fire-?tv""", RegexOption.IGNORE_CASE),
+        Regex("""(^|-)tv(-|$)""", RegexOption.IGNORE_CASE)
+    ),
+    FormFactor.WEARABLE to listOf(
+        Regex("""wear-?os|android-?wear|wear""", RegexOption.IGNORE_CASE)
+    ),
+    FormFactor.AUTOMOTIVE to listOf(
+        Regex("""automotive|android-?auto|headunit""", RegexOption.IGNORE_CASE)
+    )
+)
+
+/** Any edition slug, of every form factor and the phone-only editions alike. */
+private fun String.isApkMirrorEditionSlug(): Boolean =
+    APKMIRROR_EDITION_SLUG_REGEX.containsMatchIn(this) ||
+        APKMIRROR_FORM_FACTOR_SLUG_REGEXES.values.flatten().any { it.containsMatchIn(this) }
+
+/**
+ * How well an APKMirror app page fits the request, lower is better.
+ *
+ * Without a form factor, or for a phone build, this is the score the helper has always
+ * used: the canonical listing beats special editions. For a TV, wearable or car build
+ * the listing for that device wins instead, the canonical (phone) listing comes next,
+ * and every other edition last.
+ */
+internal fun apkMirrorAppSlugScore(
+    url: String,
+    expectedSlugs: Set<String>,
+    formFactor: FormFactor? = null
+): Int {
+    val segments = runCatching {
+        java.net.URI(url).path.trim('/').split('/')
+    }.getOrDefault(emptyList())
+    // Path layout: /apk/{developer}/{app-slug}/  the developer segment
+    // alone is ambiguous when a publisher lists several editions (e.g.
+    // TikTok vs its Amazon Appstore edition), so score the app segment too.
+    val developerSlug = segments.getOrNull(1).orEmpty()
+    val appSlug = segments.getOrNull(2).orEmpty()
+
+    fun scoreSlug(slug: String): Int = when {
+        slug in expectedSlugs -> 0
+        expectedSlugs.any { slug.endsWith(it) } -> 1
+        expectedSlugs.any { slug.contains(it) } -> 2
+        else -> 3
+    }
+
+    // Score both the developer and the app segment (e.g. TikTok's canonical
+    // listing vs its Amazon Appstore edition live under the same developer).
+    var score = minOf(scoreSlug(developerSlug), scoreSlug(appSlug))
+
+    val wantedEditions = formFactor?.takeIf { it.isNonMobile }
+        ?.let { APKMIRROR_FORM_FACTOR_SLUG_REGEXES[it] }
+    if (wantedEditions == null) {
+        // Prefer the canonical listing over special editions, which share the
+        // package name but carry different version streams (amazon, lite, tv...).
+        if (APKMIRROR_EDITION_SLUG_REGEX.containsMatchIn(appSlug)) score += 4
+        return score
+    }
+
+    // A non-phone build: an edge of 4 per tier keeps the slug match (0..3) inside a tier.
+    val wantedRank = wantedEditions.indexOfFirst { it.containsMatchIn(appSlug) }
+    score += when {
+        wantedRank >= 0 -> wantedRank * 4
+        !appSlug.isApkMirrorEditionSlug() -> wantedEditions.size * 4
+        else -> (wantedEditions.size + 1) * 4
+    }
+    return score
+}
+
+/**
+ * Whether an APKMirror page URL belongs to the listing of the requested device type.
+ * Always true without a form factor or for a phone build, so those requests keep
+ * every shortcut they had; for a TV, wearable or car build the app slug has to name
+ * that edition.
+ */
+internal fun apkMirrorUrlFitsFormFactor(url: String, formFactor: FormFactor?): Boolean {
+    val wanted = formFactor?.takeIf { it.isNonMobile }
+        ?.let { APKMIRROR_FORM_FACTOR_SLUG_REGEXES[it] }
+        ?: return true
+    val appSlug = runCatching { java.net.URI(url).path.trim('/').split('/').getOrNull(2) }
+        .getOrNull()
+        .orEmpty()
+    return wanted.any { it.containsMatchIn(appSlug) }
+}
 
 private const val APKMIRROR_BROWSER_NOTE =
     "Solve captcha in the in-app browser — the app will handle everything else automatically."
@@ -222,6 +316,8 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         }
         val releaseUrl = apkMirrorAbsoluteUrl(data.release.link)
             ?.takeIf(::apkMirrorLooksLikeReleaseUrl)
+            // The API names one listing per package; a TV request must not take the phone one.
+            ?.takeIf { apkMirrorUrlFitsFormFactor(it, request.formFactor) }
             ?: return null
         val variants = data.apks
             .flatMap { it.toApkMirrorVariants() }
@@ -270,6 +366,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
 
         val releaseUrl = apkMirrorAbsoluteUrl(data.release.link)
             ?.takeIf(::apkMirrorLooksLikeReleaseUrl)
+            ?.takeIf { apkMirrorUrlFitsFormFactor(it, request.formFactor) }
             ?: return null
         val variants = data.apks
             .flatMap { it.toApkMirrorVariants() }
@@ -565,7 +662,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                 }.getOrDefault(false)
             }
             .distinct()
-            .sortedBy { url -> apkMirrorAppSlugScore(url, expectedSlugs) }
+            .sortedBy { url -> apkMirrorAppSlugScore(url, expectedSlugs, request.formFactor) }
             .take(20)
             .toList()
     }
@@ -585,33 +682,6 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                 .takeIf(String::isNotBlank)
                 ?.let(::add)
         }
-
-    private fun apkMirrorAppSlugScore(url: String, expectedSlugs: Set<String>): Int {
-        val segments = runCatching {
-            java.net.URI(url).path.trim('/').split('/')
-        }.getOrDefault(emptyList())
-        // Path layout: /apk/{developer}/{app-slug}/  the developer segment
-        // alone is ambiguous when a publisher lists several editions (e.g.
-        // TikTok vs its Amazon Appstore edition), so score the app segment too.
-        val developerSlug = segments.getOrNull(1).orEmpty()
-        val appSlug = segments.getOrNull(2).orEmpty()
-
-        fun scoreSlug(slug: String): Int = when {
-            slug in expectedSlugs -> 0
-            expectedSlugs.any { slug.endsWith(it) } -> 1
-            expectedSlugs.any { slug.contains(it) } -> 2
-            else -> 3
-        }
-
-        // Score both the developer and the app segment (e.g. TikTok's canonical
-        // listing vs its Amazon Appstore edition live under the same developer).
-        var score = minOf(scoreSlug(developerSlug), scoreSlug(appSlug))
-
-        // Prefer the canonical listing over special editions, which share the
-        // package name but carry different version streams (amazon, lite, tv...).
-        if (APKMIRROR_EDITION_SLUG_REGEX.containsMatchIn(appSlug)) score += 4
-        return score
-    }
 
     private fun apkMirrorSearchVersionForApp(searchDoc: Document, appPageUrl: String): String? {
         val appPath = runCatching { java.net.URI(appPageUrl).path.trimEnd('/') }.getOrNull()

@@ -197,6 +197,26 @@ app.morphe.manager.extra.STOCK_INSTALL_REQUIRED
 app.morphe.manager.extra.FALLBACK_WEB_URL
 ```
 
+Protocol 3 extras (Morphe Manager with form-factor support). All are optional; a request without them is handled exactly as before:
+
+```text
+app.morphe.manager.extra.FORM_FACTOR          mobile | tv | wearable | automotive
+app.morphe.manager.extra.DEVICE_VERSION_CODE  build code for the device ABI
+app.morphe.manager.extra.MIN_SDK              lowest API level of the requested version
+app.morphe.manager.extra.APP_COLOR            app accent color, 0xAARRGGBB
+app.morphe.manager.extra.WEB_SEARCH_URL       Morphe's own resolver link for the build
+```
+
+For a `tv`, `wearable` or `automotive` request the helper looks for that device's build rather than the phone build that often shares its package name:
+
+- Morphe's resolver is asked with the form factor, the way Morphe asks it.
+- APKMirror prefers the matching edition listing (`…-android-tv`, `…-fire-tv`, `…-android-wear`).
+- Aptoide is asked through its device filter for builds that run on a TV (`leanback`); its unfilterable web pages are skipped for TV requests.
+- APKPure, APKCube and Uptodown list phone and TV builds together, so their cards say the build may be the phone one, and Fast Mode tries them after the sources above.
+- Aurora asks Google Play as that kind of device, using profiles shipped in `res/raw`: a Google TV Streamer for TV (plus partner features such as `com.google.android.feature.tv.BBC`), and Google's Play-enabled Wear OS 5.1 and Android Automotive 15 builds for watches and cars. Each file's header says where its values come from.
+- When the helper is not running on that kind of device, 32-bit ARM builds are accepted first (TVs and watches are often 32-bit only), the phone's Android version is not used to reject the build, and the downloaded manifest is checked for the requested device type.
+- When the helper runs on a TV itself, it uses the TV's own ABIs, Android version and Play profile.
+
 The helper also accepts older local draft keys for compatibility, including `REQUESTED_FILE_TYPE`, `INSTALL_STOCK_AFTER_DOWNLOAD`, `VERSION_CODE`, `COMPATIBLE_VERSION_CODES`, and `SOURCE_HINT_URLS`.
 
 Successful result:

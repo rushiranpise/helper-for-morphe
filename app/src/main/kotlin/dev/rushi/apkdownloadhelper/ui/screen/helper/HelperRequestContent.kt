@@ -40,6 +40,10 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,6 +90,7 @@ import dev.rushi.apkdownloadhelper.storage.orderedSources
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
+import dev.rushi.apkdownloadhelper.ui.model.FormFactor
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.UiState
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AppAvatar
@@ -325,10 +330,13 @@ internal fun HelperRequestContent(
 
     val headerShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
     val tintAlpha = if (isScrolled) 0.52f else 0.76f
+    // The app's own accent color when Morphe sends one (protocol 3), so the header
+    // matches the app Morphe shows; the theme color otherwise.
+    val headerAccent = request.appColor?.let { Color(it) } ?: scheme.primary
     val bandTint = if (monochrome) {
         scheme.surfaceColorAtElevation(3.dp).copy(alpha = tintAlpha)
     } else {
-        lerp(scheme.surfaceColorAtElevation(2.dp), scheme.primary, 0.18f).copy(alpha = tintAlpha)
+        lerp(scheme.surfaceColorAtElevation(2.dp), headerAccent, 0.18f).copy(alpha = tintAlpha)
     }
 
     pickerState?.let { SourcePickerDialog(state = it) }
@@ -763,7 +771,7 @@ internal fun HelperRequestContent(
                 val badgeFill = if (monochrome) {
                     scheme.surfaceVariant.copy(alpha = 0.65f)
                 } else {
-                    lerp(scheme.surfaceVariant, scheme.primary, 0.25f).copy(alpha = 0.65f)
+                    lerp(scheme.surfaceVariant, headerAccent, 0.25f).copy(alpha = 0.65f)
                 }
                 Column(
                     modifier = Modifier
@@ -778,6 +786,21 @@ internal fun HelperRequestContent(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Only a TV, Wear OS or car build gets a device badge, so a phone
+                        // request (and one from an older Morphe) looks as it always did.
+                        request.formFactor?.takeIf { it.isNonMobile }?.let { formFactor ->
+                            StatusBadge(
+                                text = formFactor.label,
+                                icon = when (formFactor) {
+                                    FormFactor.TV -> Icons.Outlined.Tv
+                                    FormFactor.WEARABLE -> Icons.Outlined.Watch
+                                    FormFactor.AUTOMOTIVE -> Icons.Outlined.DirectionsCar
+                                    FormFactor.MOBILE -> Icons.Outlined.PhoneAndroid
+                                },
+                                containerColor = badgeFill,
+                                contentColor = scheme.onSurface
+                            )
+                        }
                         StatusBadge(
                             text = request.requestedVersionName ?: "Any",
                             icon = Icons.Outlined.History,

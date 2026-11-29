@@ -9,8 +9,34 @@ import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
+import dev.rushi.apkdownloadhelper.ui.model.FormFactor
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import java.net.URLEncoder
+
+/**
+ * Aptoide's `q` device filter for a TV build, or null for every other request, which
+ * then calls Aptoide exactly as before.
+ *
+ * Aptoide answers a filtered call only with builds the described device can run, so
+ * `leanback=1` keeps out phone-only builds (like Play, it still returns apps that run on
+ * phones and TVs alike). It needs `maxSdk` and `myCPU` as well, and answers an `armeabi`
+ * entry in `myCPU` with an error, so that one is left out. The value is plain base64 of
+ * `maxSdk=34&myCPU=armeabi-v7a,arm64-v8a&leanback=1`.
+ */
+internal fun aptoideDeviceFilter(request: HelperRequest, deviceSdk: Int): String? {
+    if (request.formFactor != FormFactor.TV) return null
+    val maxSdk = if (request.targetsOtherDevice) maxOf(OTHER_TV_MAX_SDK, request.minSdk ?: 0) else deviceSdk
+    val cpus = request.availableAbis.filter { it in APTOIDE_FILTER_CPUS }.ifEmpty { listOf("armeabi-v7a") }
+    val filter = "maxSdk=$maxSdk&myCPU=${cpus.joinToString(",")}&leanback=1"
+    return java.util.Base64.getEncoder().encodeToString(filter.toByteArray(Charsets.UTF_8))
+}
+
+/** ABI names Aptoide's filter accepts; it rejects plain `armeabi`. */
+private val APTOIDE_FILTER_CPUS = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+
+/** Android version a TV for another device is assumed to run (the shipped TV profile's). */
+private const val OTHER_TV_MAX_SDK = 34
 
 internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourceParser {
     override val source: DownloadSource = DownloadSource.APTOIDE
@@ -79,8 +105,14 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
         }
     }
 
+    private fun deviceFilter(request: HelperRequest): String? =
+        aptoideDeviceFilter(request, android.os.Build.VERSION.SDK_INT)
+
     private suspend fun aptoideLatestCandidate(request: HelperRequest): DownloadCandidate? {
         val historyLatest = runCatching { aptoideLatestVersionHistoryCandidate(request) }.getOrNull()
+        // Aptoide's web pages cannot be filtered by device, so a TV request only takes
+        // the filtered API answer rather than letting a newer phone build win.
+        if (deviceFilter(request) != null) return historyLatest
         val appPageUrl = resolveAptoideAppPageUrl(request) ?: return null
         val webLatest = aptoideCandidateFromWebAppPage(request, appPageUrl, CandidateOption.LATEST)
 
@@ -98,7 +130,7 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
     }
 
     private suspend fun aptoideLatestVersionHistoryCandidate(request: HelperRequest): DownloadCandidate? {
-        val app = aptoideApi.listAppVersionsByPackage(request.packageName).list
+        val app = aptoideApi.listAppVersionsByPackage(request.packageName, deviceFilter = deviceFilter(request)).list
             .filter { it.packageName == request.packageName }
             .maxWithOrNull { left, right ->
                 compareVersionNames(left.file.vername, right.file.vername)
@@ -121,7 +153,8 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
             val response = aptoideApi.searchApps(
                 AptoideSearchRequest(
                     query = query,
-                    limit = "25"
+                    limit = "25",
+                    q = deviceFilter(request)
                 )
             )
             response.datalist.list
@@ -142,16 +175,17 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
     }
 
     private suspend fun aptoideVersionHistoryCandidate(request: HelperRequest): DownloadCandidate? {
+        val filter = deviceFilter(request)
         val appPageUrl = runCatching { resolveAptoideAppPageUrl(request) }.getOrNull()
         val appId = appPageUrl?.let { url ->
             runCatching { aptoideAppFromPage(url)?.id }.getOrNull()
         }
 
         val versions = buildList {
-            addAll(runCatching { aptoideApi.listAppVersionsByPackage(request.packageName).list }
+            addAll(runCatching { aptoideApi.listAppVersionsByPackage(request.packageName, deviceFilter = filter).list }
                 .getOrDefault(emptyList()))
             appId?.let { id ->
-                addAll(runCatching { aptoideApi.listAppVersionsById(id).list }
+                addAll(runCatching { aptoideApi.listAppVersionsById(id, deviceFilter = filter).list }
                     .getOrDefault(emptyList()))
             }
         }
@@ -175,7 +209,9 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
             )?.let { return it }
         }
 
+        // The web version list cannot be filtered by device; a TV request skips it.
         val requestedWebVersions = appPageUrl
+            ?.takeIf { filter == null }
             ?.let { url ->
                 val versionsUrl = url.trimEnd('/').removeSuffix("/app") + "/versions"
                 runCatching { aptoideVersionsFromPage(versionsUrl, request.packageName) }
@@ -206,12 +242,14 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
 
     private suspend fun resolveAptoideAppPageUrl(request: HelperRequest): String? {
         runCatching {
-            aptoideApi.getAppByPackage(request.packageName).nodes.meta.data
+            aptoideApi.getAppByPackage(request.packageName, deviceFilter(request)).nodes.meta.data
                 .takeIf { it.packageName == request.packageName }
                 ?.let(::aptoideAppPageUrl)
         }.getOrNull()?.let { return it }
 
-        val response = aptoideApi.searchApps(AptoideSearchRequest(query = request.packageName))
+        val response = aptoideApi.searchApps(
+            AptoideSearchRequest(query = request.packageName, q = deviceFilter(request))
+        )
         response.datalist.list
             .firstOrNull { it.packageName == request.packageName }
             ?.let(::aptoideAppPageUrl)

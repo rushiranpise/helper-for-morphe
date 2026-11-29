@@ -12,8 +12,9 @@ import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.normalizedHttpUrlOrNull
 import dev.rushi.apkdownloadhelper.download.playStoreUrl
 import dev.rushi.apkdownloadhelper.gson
-import dev.rushi.apkdownloadhelper.play.NativeDeviceInfoProvider
 import dev.rushi.apkdownloadhelper.play.PlayHttpClient
+import dev.rushi.apkdownloadhelper.play.playDeviceProperties
+import dev.rushi.apkdownloadhelper.play.playProfileKey
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
@@ -30,7 +31,9 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
     private val appContext: Context
         get() = checkNotNull(ctx.appContext) { "App context unavailable." }
 
-    private var playAuthData: AuthData? = null
+    // Play decides what to serve from the device profile sent at login, so a phone login
+    // and a TV login cannot be shared: one anonymous login per profile.
+    private val playAuthData = java.util.concurrent.ConcurrentHashMap<String, AuthData>()
 
     override suspend fun findCandidates(
         request: HelperRequest,
@@ -47,7 +50,7 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         }
         if (targetCodes.isEmpty()) return emptyList()
 
-        val auth = runCatching { playAuth() }.getOrNull() ?: return emptyList()
+        val auth = runCatching { playAuth(request) }.getOrNull() ?: return emptyList()
         val app = runCatching {
             AppDetailsHelper(auth)
                 .using(playHttpClient)
@@ -58,7 +61,7 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
 
         for (code in targetCodes) {
             val playFiles = runCatching {
-                getPlayInstallFiles(app, code)
+                getPlayInstallFiles(auth, app, code)
             }.getOrNull().orEmpty()
 
             if (playFiles.isEmpty()) continue
@@ -106,14 +109,14 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
     }
 
     private fun findAurora(request: HelperRequest): List<DownloadCandidate> {
-        val auth = playAuth()
+        val auth = playAuth(request) ?: return emptyList()
         val app = AppDetailsHelper(auth)
             .using(playHttpClient)
             .getAppByPackageName(request.packageName)
 
         if (app.packageName != request.packageName || app.versionCode <= 0L) return emptyList()
 
-        val playFiles = getPlayInstallFiles(app)
+        val playFiles = getPlayInstallFiles(auth, app)
         val files = playFiles
             .mapIndexedNotNull { index, file ->
                 val url = file.url.normalizedHttpUrlOrNull()
@@ -150,20 +153,31 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         )
     }
 
-    private fun playAuth(): AuthData {
-        playAuthData?.let { return it }
+    /**
+     * The anonymous login for the device profile [request] calls for, or null when Play
+     * is not asked for this request (a watch or car build from another kind of device).
+     * A request without a form factor, or for a phone build, uses this device's own
+     * profile exactly as before.
+     */
+    private fun playAuth(request: HelperRequest): AuthData? {
+        val key = playProfileKey(request) ?: run {
+            Log.i(TAG, "Aurora: no Play device profile for a ${request.formFactor?.label} build from this device")
+            return null
+        }
+        playAuthData[key]?.let { return it }
 
-        val properties = NativeDeviceInfoProvider(appContext).getNativeDeviceProperties()
+        val properties = checkNotNull(playDeviceProperties(appContext, request)) { "No Play device profile." }
+
         val response = playHttpClient.postAuth(AURORA_AUTH_URL, gson.toJson(properties).toByteArray())
         check(response.isSuccessful) { "Aurora auth failed: HTTP ${response.code}" }
 
         return gson.fromJson(String(response.responseBytes), AuthData::class.java).also {
-            playAuthData = it
+            playAuthData[key] = it
         }
     }
 
-    private fun getPlayInstallFiles(app: App, versionCode: Long = app.versionCode): List<PlayFile> =
-        PurchaseHelper(playAuth())
+    private fun getPlayInstallFiles(auth: AuthData, app: App, versionCode: Long = app.versionCode): List<PlayFile> =
+        PurchaseHelper(auth)
             .using(playHttpClient)
             .purchase(app.packageName, versionCode, app.offerType)
             .filter { it.type == PlayFile.Type.BASE || it.type == PlayFile.Type.SPLIT }

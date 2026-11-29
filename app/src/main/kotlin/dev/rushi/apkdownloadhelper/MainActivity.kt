@@ -88,6 +88,7 @@ import dev.rushi.apkdownloadhelper.sources.runSourceLookup
 import dev.rushi.apkdownloadhelper.storage.AppLog
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryEntry
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
+import dev.rushi.apkdownloadhelper.storage.fitsFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.FastModePolicy
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.LogLevel
@@ -118,6 +119,10 @@ import dev.rushi.apkdownloadhelper.ui.model.BrowserDownloadCapture
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.CandidateResult
+import dev.rushi.apkdownloadhelper.ui.model.formFactorBlindSources
+import dev.rushi.apkdownloadhelper.ui.model.playStoreOtherDeviceNote
+import dev.rushi.apkdownloadhelper.ui.model.withFormFactorCaveats
+import dev.rushi.apkdownloadhelper.ui.model.runningDeviceFormFactor
 import dev.rushi.apkdownloadhelper.ui.screen.captcha.CaptchaBrowserScreen
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
@@ -465,7 +470,7 @@ class MainActivity : ComponentActivity() {
         request = HelperRequest.from(intent)?.withDeviceDpi(
             resources.displayMetrics.densityDpi,
             helperSettings.preferDensitySpecificVariants
-        )
+        )?.withRunningFormFactor(runningDeviceFormFactor(this))
         if (intent?.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false) == true) {
             showUpdates = true
         }
@@ -1085,7 +1090,7 @@ class MainActivity : ComponentActivity() {
         request = HelperRequest.from(intent)?.withDeviceDpi(
             resources.displayMetrics.densityDpi,
             helperSettings.preferDensitySpecificVariants
-        )
+        )?.withRunningFormFactor(runningDeviceFormFactor(this))
         requestResetToken++
         startRequestLog(request)
         val activeRequest = request
@@ -1138,7 +1143,9 @@ class MainActivity : ComponentActivity() {
                             fallbackCandidate = resolved.fallbackCandidate
                         )
                     }
-                    ?: ResolveState.Done(resolved.candidates)
+                    // A source that cannot tell a TV, watch or car build from the phone
+                    // build says so on its cards; phone and older requests are unchanged.
+                    ?: ResolveState.Done(activeRequest.withFormFactorCaveats(resolved.candidates))
             recordResolveState(source, option, state)
             updateResolveState(source, option, state)
         }
@@ -1945,7 +1952,8 @@ class MainActivity : ComponentActivity() {
         option = CandidateOption.LATEST,
         directDownload = false,
         versionStatus = VersionStatus.LATEST,
-        formatMatches = true
+        formatMatches = true,
+        note = playStoreOtherDeviceNote(request)
     )
 
     private fun downloadAndReturn(candidate: DownloadCandidate) {
@@ -2350,9 +2358,19 @@ class MainActivity : ComponentActivity() {
         // Walk whatever the user has enabled globally; sources that cannot
         // deliver a direct APK (Play/Aurora links, captcha-gated services)
         // simply resolve to nothing and the walk moves on.
+        // For a TV, Wear OS or car build, sources that can ask for that build go first;
+        // the rest keep the user's order behind them. Unchanged for every other request.
+        val formFactorBlind = request.formFactorBlindSources()
         fastModeQueue = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
+            .sortedBy { it in formFactorBlind }
             .toMutableList()
+        if (formFactorBlind.isNotEmpty()) {
+            appendLog(
+                "Fast Mode: trying sources that can pick a ${request.formFactor?.label} build first.",
+                LogLevel.Info
+            )
+        }
         if (policy == FastModePolicy.ALWAYS_ASK) {
             appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
             val gate = CompletableDeferred<FastModePolicy?>()
@@ -3244,7 +3262,9 @@ class MainActivity : ComponentActivity() {
         val existing = DownloadHistoryStore.entries(applicationContext)
             .filter { history ->
                 history.packageName == request.packageName &&
-                    request.matchesRequestedVersion(history.versionName, null)
+                    request.matchesRequestedVersion(history.versionName, null) &&
+                    // A phone APK must not be offered for a TV request, nor the reverse.
+                    history.fitsFormFactorOf(request)
             }
             // The same file may be recorded twice (cache copy + Downloads
             // copy); show each distinct file once, newest record first.

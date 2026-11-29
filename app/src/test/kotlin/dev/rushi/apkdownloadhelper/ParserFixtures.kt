@@ -59,22 +59,35 @@ internal class FakeAptoideApi(
     var searchResults: List<AptoideApp> = emptyList(),
     var appById: AptoideApp = AptoideApp()
 ) : AptoideApi {
-    override suspend fun searchApps(request: AptoideSearchRequest): AptoideSearchResponse =
-        AptoideSearchResponse(datalist = AptoideDataList(list = searchResults))
+    /** Every device filter a call carried, null for an unfiltered call. */
+    val deviceFilters = mutableListOf<String?>()
 
-    override suspend fun getAppByPackage(packageName: String): AptoideGetAppResponse =
-        AptoideGetAppResponse(nodes = AptoideNodes(meta = AptoideMetaNode(data = appByPackage)))
+    override suspend fun searchApps(request: AptoideSearchRequest): AptoideSearchResponse {
+        deviceFilters += request.q
+        return AptoideSearchResponse(datalist = AptoideDataList(list = searchResults))
+    }
+
+    override suspend fun getAppByPackage(packageName: String, deviceFilter: String?): AptoideGetAppResponse {
+        deviceFilters += deviceFilter
+        return AptoideGetAppResponse(nodes = AptoideNodes(meta = AptoideMetaNode(data = appByPackage)))
+    }
 
     override suspend fun getAppById(appId: Long): AptoideGetAppResponse =
         AptoideGetAppResponse(nodes = AptoideNodes(meta = AptoideMetaNode(data = appById)))
 
     override suspend fun listAppVersionsByPackage(
         packageName: String,
-        limit: Long
-    ): AptoideVersionListResponse = AptoideVersionListResponse()
+        limit: Long,
+        deviceFilter: String?
+    ): AptoideVersionListResponse {
+        deviceFilters += deviceFilter
+        return AptoideVersionListResponse()
+    }
 
-    override suspend fun listAppVersionsById(appId: Long, limit: Long): AptoideVersionListResponse =
-        AptoideVersionListResponse()
+    override suspend fun listAppVersionsById(appId: Long, limit: Long, deviceFilter: String?): AptoideVersionListResponse {
+        deviceFilters += deviceFilter
+        return AptoideVersionListResponse()
+    }
 }
 
 internal fun testParserContext(

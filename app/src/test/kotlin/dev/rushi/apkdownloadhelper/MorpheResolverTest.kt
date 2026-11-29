@@ -1,6 +1,7 @@
 package dev.rushi.apkdownloadhelper
 
 import dev.rushi.apkdownloadhelper.sources.*
+import dev.rushi.apkdownloadhelper.ui.model.FormFactor
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -53,6 +54,104 @@ class MorpheResolverTest {
             morpheResolveQueries(request)
         )
         assertEquals("com.facebook.katana~588.0.0.42.55~arm64-v8a~707615136", morpheResolveQuery(request))
+    }
+
+    @Test
+    fun `a tv request appends the form factor to every query, like Morphe`() {
+        // Asked for from a phone: the build runs on the TV, so 32-bit ARM is asked for.
+        val request = testRequest(
+            packageName = "bbc.iplayer.android",
+            versionName = "1.0.1",
+            versionCode = 101L
+        ).copy(formFactor = FormFactor.TV)
+
+        assertEquals(
+            listOf("bbc.iplayer.android~1.0.1~armeabi-v7a~101~tv", "bbc.iplayer.android~1.0.1~armeabi-v7a~tv"),
+            morpheResolveQueries(request)
+        )
+    }
+
+    @Test
+    fun `a tv request from the helper running on a tv uses the tv's own abi`() {
+        val request = testRequest(packageName = "bbc.iplayer.android", versionName = "1.0.1", versionCode = 101L)
+            .copy(formFactor = FormFactor.TV)
+            .withRunningFormFactor(FormFactor.TV)
+
+        assertEquals("bbc.iplayer.android~1.0.1~arm64-v8a~101~tv", morpheResolveQuery(request))
+    }
+
+    @Test
+    fun `for a build on another device the phone's device code goes last`() {
+        val request = testRequest(packageName = "com.example.app", versionName = "2.0")
+            .copy(formFactor = FormFactor.TV, versionCodes = linkedSetOf(10L, 20L), deviceVersionCode = 20L)
+
+        assertEquals(
+            listOf("com.example.app~2.0~armeabi-v7a~10~tv", "com.example.app~2.0~armeabi-v7a~20~tv", "com.example.app~2.0~armeabi-v7a~tv"),
+            morpheResolveQueries(request)
+        )
+    }
+
+    @Test
+    fun `a phone request and a request without a form factor send the old queries`() {
+        val legacy = testRequest(packageName = "com.example.app", versionName = "2.0.0", versionCode = 7L)
+        val expected = listOf("com.example.app~2.0.0~arm64-v8a~7", "com.example.app~2.0.0~arm64-v8a")
+
+        assertEquals(expected, morpheResolveQueries(legacy))
+        assertEquals(expected, morpheResolveQueries(legacy.copy(formFactor = FormFactor.MOBILE)))
+    }
+
+    @Test
+    fun `the device build code is queried first`() {
+        val request = testRequest(packageName = "com.facebook.katana", versionName = "588.0.0.42.55")
+            .copy(versionCodes = linkedSetOf(707615136L, 707615135L), deviceVersionCode = 707615135L)
+
+        assertEquals(
+            "com.facebook.katana~588.0.0.42.55~arm64-v8a~707615135",
+            morpheResolveQuery(request)
+        )
+    }
+
+    @Test
+    fun `without Morphe's link the start urls are exactly the helper's queries`() {
+        val request = testRequest(packageName = "com.example.app", versionName = "2.0.0")
+
+        assertEquals(
+            listOf("https://api.morphe.software/v2/web-search/com.example.app~2.0.0~arm64-v8a"),
+            morpheResolveStartUrls(request)
+        )
+    }
+
+    @Test
+    fun `Morphe's own link is tried first`() {
+        val managerUrl = "https://api.morphe.software/v2/web-search/com.example.app~2.0.0~arm64-v8a~9"
+        val request = testRequest(packageName = "com.example.app", versionName = "2.0.0")
+            .copy(formFactor = FormFactor.MOBILE, webSearchUrl = managerUrl)
+
+        val urls = morpheResolveStartUrls(request)
+        assertEquals(managerUrl, urls.first())
+        assertEquals(
+            "https://api.morphe.software/v2/web-search/com.example.app~2.0.0~arm64-v8a",
+            urls.last()
+        )
+    }
+
+    @Test
+    fun `for a build on another device Morphe's phone-abi link goes last`() {
+        val managerUrl = "https://api.morphe.software/v2/web-search/com.example.app~2.0.0~arm64-v8a~9~tv"
+        val request = testRequest(packageName = "com.example.app", versionName = "2.0.0")
+            .copy(formFactor = FormFactor.TV, webSearchUrl = managerUrl)
+
+        val urls = morpheResolveStartUrls(request)
+        assertEquals("https://api.morphe.software/v2/web-search/com.example.app~2.0.0~armeabi-v7a~tv", urls.first())
+        assertEquals(managerUrl, urls.last())
+    }
+
+    @Test
+    fun `a web search url that is not the resolver is ignored`() {
+        val request = testRequest(packageName = "com.example.app", versionName = "2.0.0")
+        assertNull(morpheManagerSearchUrl(request.copy(webSearchUrl = "https://google.com/search?q=x")))
+        assertNull(morpheManagerSearchUrl(request.copy(webSearchUrl = "https://api.morphe.software.evil.example/v2/web-search/x")))
+        assertNull(morpheManagerSearchUrl(request.copy(webSearchUrl = "https://api.morphe.software/v1/other")))
     }
 
     @Test

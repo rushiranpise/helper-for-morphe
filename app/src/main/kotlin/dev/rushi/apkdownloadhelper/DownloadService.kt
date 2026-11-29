@@ -36,6 +36,7 @@ import dev.rushi.apkdownloadhelper.download.httpLoggingInterceptor
 import dev.rushi.apkdownloadhelper.download.normalizedArchiveExtension
 import dev.rushi.apkdownloadhelper.download.packageSplitArchive
 import dev.rushi.apkdownloadhelper.download.readDownloadedApkMetadata
+import dev.rushi.apkdownloadhelper.download.readSupportedFormFactors
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.versionNameEquals
 import dev.rushi.apkdownloadhelper.download.withManualModeHint
@@ -58,6 +59,8 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.isNonMobileRequest
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1599,10 +1602,28 @@ internal fun validateDownloadedArtifact(
             .withManualModeHint()
     }
 
+    // Morphe asked for a TV, wearable or car build: make sure the file is one. A file
+    // whose manifest cannot be read is not judged. Fast Mode moves on to the next
+    // source; a manual download is delivered with a warning, since the user chose it.
+    request.formFactor?.takeIf { request.isNonMobileRequest }?.let { wanted ->
+        val supported = readSupportedFormFactors(file)
+        if (supported != null && wanted !in supported) {
+            val found = supported.joinToString(" / ") { it.label }.ifBlank { "unknown" }
+            val message = "Downloaded build is for $found, but Morphe asked for a ${wanted.label} build."
+            if (checkVersionCode) {
+                file.delete()
+                error("$message Try another source.")
+            }
+            AppLog.record(LogLevel.Warning, message)
+        }
+    }
+
     // A bundle whose base APK needs a newer Android than this device cannot be
     // installed or patched. Delete it and fail so Fast Mode moves to the next
-    // source instead of handing back an unusable build.
-    metadata.minSdkVersion?.let { requiredSdk ->
+    // source instead of handing back an unusable build. A TV, wearable or car
+    // build asked for from another kind of device runs on that device, whose
+    // Android version this one says nothing about, so it is not checked here.
+    metadata.minSdkVersion?.takeUnless { request.targetsOtherDevice }?.let { requiredSdk ->
         if (requiredSdk > Build.VERSION.SDK_INT) {
             file.delete()
             error(
