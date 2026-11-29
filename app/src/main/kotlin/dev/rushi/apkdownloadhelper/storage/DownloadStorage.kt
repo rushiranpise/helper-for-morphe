@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -140,6 +141,9 @@ private fun Context.customDownloadUris(): Set<String> =
         .getStringSet(KEY_CUSTOM_DOWNLOAD_URIS, emptySet())
         .orEmpty()
 
+/** Custom-folder copies the app tracks; they persist for as long as the files do. */
+internal fun Context.trackedCustomDownloadUris(): Set<String> = customDownloadUris()
+
 private fun Context.saveCustomDownloadUris(uris: Set<String>) {
     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit()
@@ -166,22 +170,28 @@ internal fun customFolderName(context: Context, treeUri: String): String? =
 
 /** Relative display path for a custom SAF folder (e.g. "Download/Myapp" or "Myapp"). */
 internal fun customFolderRelativePath(context: Context, uri: Uri, fallbackTreeUri: String = ""): String? {
-    val docId = runCatching {
-        when {
-            android.provider.DocumentsContract.isDocumentUri(context, uri) ->
-                android.provider.DocumentsContract.getDocumentId(uri).substringBeforeLast('/', "")
-            android.provider.DocumentsContract.isTreeUri(uri) ->
-                android.provider.DocumentsContract.getTreeDocumentId(uri)
-            else -> null
-        }
+    val externalStorage = "com.android.externalstorage.documents"
+    var authority = uri.authority.orEmpty()
+    // Prefer the tree embedded in the saved URI, so later changes of the current custom
+    // folder never alter this label. Only the external storage provider uses path-shaped
+    // document IDs, so a parent path is only derived from a child ID for that provider.
+    val savedTreeId = runCatching {
+        if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri) else null
     }.getOrNull()?.takeIf { it.isNotBlank() }
-        ?: fallbackTreeUri.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching {
-                android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(raw))
-            }.getOrNull()
-        }
+    var docId: String? = savedTreeId ?: runCatching {
+        if (authority == externalStorage && DocumentsContract.isDocumentUri(context, uri)) {
+            DocumentsContract.getDocumentId(uri).substringBeforeLast('/', "")
+        } else null
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+    if (docId == null && fallbackTreeUri.isNotBlank()) {
+        val fallback = runCatching { Uri.parse(fallbackTreeUri) }.getOrNull()
+        docId = fallback
+            ?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+        authority = fallback?.authority.orEmpty()
+    }
 
-    if (!docId.isNullOrBlank()) {
+    if (!docId.isNullOrBlank() && authority == externalStorage) {
         val colonIdx = docId.indexOf(':')
         if (colonIdx >= 0) {
             val volume = docId.substring(0, colonIdx)
@@ -191,6 +201,13 @@ internal fun customFolderRelativePath(context: Context, uri: Uri, fallbackTreeUr
             }
             if (relPath.isNotBlank()) return "$volume/$relPath"
         }
+    }
+    // Other providers: name the saved URI's own tree before falling back to the current one.
+    if (savedTreeId != null) {
+        customFolderName(
+            context,
+            DocumentsContract.buildTreeDocumentUri(uri.authority.orEmpty(), savedTreeId).toString()
+        )?.let { return it }
     }
     return customFolderName(context, fallbackTreeUri)
 }
@@ -284,13 +301,13 @@ internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var freed = 0L
             val selection = buildString {
-                append("${MediaStore.Downloads.RELATIVE_PATH} LIKE ?")
+                append(downloadsCopyRelativePathSelection())
                 if (cutoff > 0L) {
                     append(" AND ${MediaStore.MediaColumns.DATE_MODIFIED} < ?")
                 }
             }
             val args = buildList {
-                add("${downloadsCopyRelativePath()}/%")
+                addAll(downloadsCopyRelativePathArgs())
                 if (cutoff > 0L) add((cutoff / 1000L).toString())
             }.toTypedArray()
             contentResolver.query(
@@ -317,13 +334,11 @@ internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
             }
             freed
         } else {
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                DOWNLOADS_FOLDER_NAME
-            )
-            val files = dir.listFiles()
-                ?.filter { it.isFile && (cutoff <= 0L || it.lastModified() < cutoff) }
-                .orEmpty()
+            val files = downloadsCopyDirs().flatMap { dir ->
+                dir.listFiles()
+                    ?.filter { it.isFile && (cutoff <= 0L || it.lastModified() < cutoff) }
+                    .orEmpty()
+            }
             val freed = files.sumOf { it.length() }
             files.forEach { file -> runCatching { file.delete() } }
             freed
@@ -404,9 +419,15 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
             when {
                 !file.exists() -> remaining.remove(entry)
                 now - recordedAt >= TEMP_CLEANUP_DELAY_MS -> {
-                    freed += file.length()
-                    runCatching { file.delete() }
-                    remaining.remove(entry)
+                    val size = file.length()
+                    val deleted = runCatching { file.delete() }.getOrDefault(false)
+                    if (deleted) {
+                        freed += size
+                        remaining.remove(entry)
+                    } else if (!file.exists()) {
+                        remaining.remove(entry)
+                    }
+                    // Otherwise it stays pending and a later sweep retries it.
                 }
             }
         }

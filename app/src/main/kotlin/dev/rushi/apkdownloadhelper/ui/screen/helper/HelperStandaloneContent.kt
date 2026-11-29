@@ -85,6 +85,11 @@ import dev.rushi.apkdownloadhelper.storage.customFolderName
 import dev.rushi.apkdownloadhelper.storage.storageLocation
 import dev.rushi.apkdownloadhelper.storage.temporaryDownloadsDir
 import dev.rushi.apkdownloadhelper.storage.untrackCustomDownload
+import dev.rushi.apkdownloadhelper.storage.DownloadHistoryEntry
+import dev.rushi.apkdownloadhelper.storage.downloadsCopyDirs
+import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePathArgs
+import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePathSelection
+import dev.rushi.apkdownloadhelper.storage.trackedCustomDownloadUris
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AppListCard
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppCardLoading
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
@@ -402,13 +407,19 @@ private fun loadAllStoredApkItems(context: Context, settings: HelperSettings): L
     val seenUris = HashSet<String>()
     val results = mutableListOf<StoredApkCardItem>()
 
-    for (entry in DownloadHistoryStore.entries(context)) {
+    val historyEntries = DownloadHistoryStore.entries(context)
+    // Files without a history row (history is capped and can be cleared) stay listed
+    // and manageable: they are found on disk and shown like any other entry.
+    val entries = historyEntries +
+        untrackedStorageEntries(context, historyEntries.mapTo(HashSet()) { it.uri })
+    for (entry in entries) {
         if (!entry.fileName.hasSupportedArchiveExtension()) continue
         if (!seenUris.add(entry.uri)) continue
         if (!context.isHistoryUriUsable(entry.uri)) continue
         val uri = Uri.parse(entry.uri)
-        val size = contentLength(context, uri)
-        if (size <= 0L) continue
+        val size = contentLength(context, uri).takeIf { it > 0L }
+            ?: entry.details?.sizeBytes?.takeIf { it > 0L }
+            ?: continue
 
         val location = entry.storageLocation()
         val fullLabel = when {
@@ -496,22 +507,31 @@ private fun loadAllStoredApkItems(context: Context, settings: HelperSettings): L
 internal fun deleteStoredApkFromEverywhere(context: Context, item: StoredApkCardItem): Boolean {
     // Delete only the exact selected URI so identical files in other storage
     // locations (or duplicate downloads in the same location) remain untouched.
+    var reportedDeleted = false
     runCatching {
-        if (item.uri.scheme == "content") {
-            context.contentResolver.delete(item.uri, null, null)
+        reportedDeleted = if (item.uri.scheme == "content") {
+            context.contentResolver.delete(item.uri, null, null) > 0
         } else {
-            item.uri.path?.let { File(it).delete() }
+            item.uri.path?.let { File(it).delete() } == true
         }
     }
-    if (uriExists(context, item.uri)) {
+    var presence = uriPresence(context, item.uri)
+    if (presence == UriPresence.PRESENT) {
         runCatching {
-            DocumentFile.fromSingleUri(context, item.uri)?.delete()
+            if (DocumentFile.fromSingleUri(context, item.uri)?.delete() == true) {
+                reportedDeleted = true
+            }
         }
+        presence = uriPresence(context, item.uri)
     }
-    runCatching { context.untrackCustomDownload(item.uri) }
 
-    // Report success only when the selected file is actually gone.
-    return !uriExists(context, item.uri)
+    // Success only when the provider confirmed the delete, or an authoritative check
+    // shows the file is gone. A read that failed because access was lost stays
+    // unverifiable: the tracked URI and the history row are kept so it can be retried.
+    val gone = presence == UriPresence.ABSENT ||
+        (reportedDeleted && presence != UriPresence.PRESENT)
+    if (gone) runCatching { context.untrackCustomDownload(item.uri) }
+    return gone
 }
 
 private fun contentLength(context: Context, uri: Uri): Long = runCatching {
@@ -521,13 +541,120 @@ private fun contentLength(context: Context, uri: Uri): Long = runCatching {
     }
 }.getOrDefault(0L)
 
-private fun uriExists(context: Context, uri: Uri): Boolean {
-    if (uri.scheme == "file") return uri.path?.let { File(it).exists() } == true
+private enum class UriPresence { PRESENT, ABSENT, UNKNOWN }
+
+private fun uriPresence(context: Context, uri: Uri): UriPresence {
+    if (uri.scheme == "file") {
+        return if (uri.path?.let { File(it).exists() } == true) UriPresence.PRESENT else UriPresence.ABSENT
+    }
     // FileProvider answers metadata queries for deleted files, so DocumentFile.exists()
-    // reported "still there". Opening the stream fails for a missing file.
-    return runCatching {
-        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
-    }.getOrDefault(false)
+    // reported "still there". Opening the stream fails for a missing file. Only a
+    // FileNotFoundException proves absence; lost access or a provider error does not.
+    return try {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { UriPresence.PRESENT }
+            ?: UriPresence.UNKNOWN
+    } catch (error: java.io.FileNotFoundException) {
+        UriPresence.ABSENT
+    } catch (error: Exception) {
+        UriPresence.UNKNOWN
+    }
+}
+
+/** Saved APK files that have no history row, found on disk so they stay manageable. */
+private fun untrackedStorageEntries(
+    context: Context,
+    knownUris: Set<String>
+): List<DownloadHistoryEntry> {
+    val found = mutableListOf<DownloadHistoryEntry>()
+    fun add(uri: Uri, name: String, modified: Long, location: DownloadLocation) {
+        val key = uri.toString()
+        if (key in knownUris || !name.hasSupportedArchiveExtension()) return
+        found += DownloadHistoryEntry(
+            timestamp = modified.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            appName = "",
+            packageName = "",
+            versionName = null,
+            sourceName = "Saved file",
+            fileName = name,
+            fileKind = name.substringAfterLast('.', "").lowercase(Locale.US),
+            uri = key,
+            storage = location.name
+        )
+    }
+
+    // Visible copies in Downloads (current and legacy folders)
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(
+                    MediaStore.Downloads._ID,
+                    MediaStore.Downloads.DISPLAY_NAME,
+                    MediaStore.Downloads.DATE_MODIFIED
+                ),
+                downloadsCopyRelativePathSelection(),
+                downloadsCopyRelativePathArgs(),
+                null
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+                val modifiedIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DATE_MODIFIED)
+                while (cursor.moveToNext()) {
+                    add(
+                        ContentUris.withAppendedId(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            cursor.getLong(idIndex)
+                        ),
+                        cursor.getString(nameIndex).orEmpty(),
+                        cursor.getLong(modifiedIndex) * 1000L,
+                        DownloadLocation.EXTERNAL
+                    )
+                }
+            }
+        } else {
+            downloadsCopyDirs()
+                .flatMap { dir -> dir.listFiles()?.filter { it.isFile }.orEmpty() }
+                .forEach { file ->
+                    add(
+                        FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.files", file),
+                        file.name,
+                        file.lastModified(),
+                        DownloadLocation.EXTERNAL
+                    )
+                }
+        }
+    }
+
+    // Copies in the custom folder
+    runCatching { context.trackedCustomDownloadUris() }.getOrDefault(emptySet()).forEach { raw ->
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return@forEach
+        val document = runCatching { DocumentFile.fromSingleUri(context, uri) }.getOrNull()
+            ?: return@forEach
+        val name = runCatching { document.name }.getOrNull() ?: return@forEach
+        add(
+            uri,
+            name,
+            runCatching { document.lastModified() }.getOrDefault(0L),
+            DownloadLocation.CUSTOM
+        )
+    }
+
+    // App-private files
+    runCatching {
+        listOfNotNull(context.temporaryDownloadsDir(), context.externalDownloadsDir())
+            .flatMap { dir ->
+                dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }.orEmpty()
+            }
+            .forEach { file ->
+                add(
+                    FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.files", file),
+                    file.name,
+                    file.lastModified(),
+                    DownloadLocation.INTERNAL
+                )
+            }
+    }
+    return found
 }
 
 //==================================================

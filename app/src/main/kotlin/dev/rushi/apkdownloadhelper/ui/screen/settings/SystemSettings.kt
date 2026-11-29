@@ -74,13 +74,15 @@ internal fun SystemTabContent(
     var storageSizes by remember { mutableStateOf(Triple(0L, 0L, 0L)) }
     val latestSettings by rememberUpdatedState(settings)
 
+    fun summaryOf(sizes: Triple<Long, Long, Long>): String =
+        "Internal ${sizes.first.formatBytes()} \u00b7 " +
+            "External ${sizes.second.formatBytes()} \u00b7 " +
+            "Custom ${sizes.third.formatBytes()}"
+
     LaunchedEffect(storageRefreshToken) {
-        storageSizes = withContext(Dispatchers.IO) { context.locationSizes() }
-        storageSummary = withContext(Dispatchers.IO) {
-            "Internal ${context.temporaryDownloadsSize().formatBytes()} \u00b7 " +
-            "External ${context.downloadsCopySize().formatBytes()} \u00b7 " +
-            "Custom ${context.customDownloadsSize().formatBytes()}"
-        }
+        val sizes = withContext(Dispatchers.IO) { context.locationSizes() }
+        storageSizes = sizes
+        storageSummary = summaryOf(sizes)
     }
 
     val locations = DownloadLocation.entries
@@ -147,13 +149,27 @@ internal fun SystemTabContent(
             onSelect = { index ->
                 val chosen = DownloadRetention.entries[index]
                 retentionDialog = false
-                val totalExistingBytes = storageSizes.first + storageSizes.second + storageSizes.third
                 if (
                     chosen == DownloadRetention.AFTER_HANDOFF &&
-                    settings.downloadRetention != DownloadRetention.AFTER_HANDOFF &&
-                    totalExistingBytes > 0L
+                    settings.downloadRetention != DownloadRetention.AFTER_HANDOFF
                 ) {
-                    showAfterHandoffConfirmDialog = true
+                    scope.launch {
+                        // Fresh measurement now: the cached value may still be loading (a
+                        // pending read is not "zero files") or may be out of date.
+                        val sizes = withContext(Dispatchers.IO) {
+                            runCatching { context.locationSizes() }.getOrNull()
+                        }
+                        if (sizes != null) {
+                            storageSizes = sizes
+                            storageSummary = summaryOf(sizes)
+                        }
+                        if (sizes == null || sizes.first + sizes.second + sizes.third > 0L) {
+                            // Unreadable or files exist: keep the existing "clear them?" flow.
+                            showAfterHandoffConfirmDialog = true
+                        } else {
+                            onSettingsChange(latestSettings.copy(downloadRetention = chosen))
+                        }
+                    }
                 } else {
                     onSettingsChange(settings.copy(downloadRetention = chosen))
                 }

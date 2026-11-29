@@ -221,7 +221,10 @@ internal object DownloadJobManager {
      * an old file to a new request  even when package and version coincide
      * with the new request's pin.
      */
+    /** Task id of the helper screen while it is alive; -1 once it is gone. */
     @Volatile
+    var liveHelperTaskId: Int = -1
+
     var currentEpoch: Long = 0
         private set
 
@@ -1469,10 +1472,13 @@ internal class DownloadService : Service() {
         if (job == null || job.callerTaskId == -1) {
             return requestContentIntent(job?.requestIntentExtras)
         }
+        // PendingIntent identity ignores extras, so the job epoch goes into the data URI:
+        // one job shares it across its notifications, another job gets its own.
         return PendingIntent.getBroadcast(
             this,
             3,
             Intent(this, ReturnToRequestReceiver::class.java)
+                .setData(Uri.parse("apk-helper://return/${job.epoch}"))
                 .putExtra(ReturnToRequestReceiver.EXTRA_TASK_ID, job.callerTaskId)
                 .putExtra(ReturnToRequestReceiver.EXTRA_CALLER_PACKAGE, job.request.callerPackage),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -1485,12 +1491,18 @@ internal class DownloadService : Service() {
             val taskId = intent.getIntExtra(EXTRA_TASK_ID, -1)
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             if (taskId != -1 && am != null) {
-                val moved = runCatching {
-                    @Suppress("DEPRECATION")
-                    am.moveTaskToFront(taskId, ActivityManager.MOVE_TASK_WITH_HOME)
-                    true
-                }.getOrDefault(false)
-                if (moved) return
+                // moveTaskToFront gives no sign when the task is missing, and appTasks does
+                // not list Morphe's task (the helper screen sits inside it). So the helper
+                // screen reports itself while alive, and only then is the task moved.
+                val taskExists = DownloadJobManager.liveHelperTaskId == taskId
+                if (taskExists) {
+                    val moved = runCatching {
+                        @Suppress("DEPRECATION")
+                        am.moveTaskToFront(taskId, ActivityManager.MOVE_TASK_WITH_HOME)
+                        true
+                    }.getOrDefault(false)
+                    if (moved) return
+                }
             }
             // 2) The task is gone: open Morphe itself.
             // 3) Morphe not launchable: open this app.
@@ -1549,6 +1561,8 @@ internal fun Context.scheduleTemporaryDelete(file: File) {
         Thread.sleep(TEMP_CLEANUP_DELAY_MS)
         Log.i(TAG, "Cleaning up handed-off temp file: ${file.absolutePath}")
         runCatching { file.delete() }
+        // Delete failed: keep the entry recorded so the next cleanup sweep retries it.
+        if (file.exists()) return@Thread
         val remaining = prefs.getStringSet("pending_temp_deletes", emptySet())
             .orEmpty()
             .filterNot { it.startsWith("${file.absolutePath}|") }
@@ -1579,7 +1593,9 @@ internal fun Context.copyToDownloads(file: File): Uri {
 
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
-            contentResolver.update(uri, values, null, null)
+            if (contentResolver.update(uri, values, null, null) != 1) {
+                error("Could not finalize the Downloads entry.")
+            }
             uri
         } catch (error: Throwable) {
             contentResolver.delete(uri, null, null)

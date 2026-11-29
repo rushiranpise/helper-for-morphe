@@ -458,6 +458,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DownloadJobManager.liveHelperTaskId = taskId
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
@@ -879,55 +880,53 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenFolder = { target ->
                                         val authority = target.uri.authority.orEmpty()
-                                        val isCustom = authority.startsWith("com.android.externalstorage")
+                                        // A saved copy in a custom folder is a SAF document URI (any
+                                        // writable provider). MediaStore and FileProvider URIs are not.
+                                        val isCustom = runCatching {
+                                            DocumentsContract.isDocumentUri(this@MainActivity, target.uri)
+                                        }.getOrDefault(false)
 
-                                        // Resolve the folder Document ID (works even if the user later switched custom folders)
-                                        val customFolderDocId: String? = if (isCustom) {
-                                            runCatching {
-                                                if (DocumentsContract.isDocumentUri(this@MainActivity, target.uri)) {
-                                                    DocumentsContract.getDocumentId(target.uri).substringBeforeLast('/')
-                                                } else if (DocumentsContract.isTreeUri(target.uri)) {
-                                                    DocumentsContract.getTreeDocumentId(target.uri)
-                                                } else null
-                                            }.getOrNull()?.takeIf { it.isNotBlank() }
-                                                ?: helperSettings.downloadCustomTreeUri
-                                                    .takeIf { it.isNotBlank() }
-                                                    ?.let { raw ->
-                                                        runCatching {
-                                                            DocumentsContract.getTreeDocumentId(Uri.parse(raw))
-                                                        }.getOrNull()
-                                                    }
-                                        } else null
+                                        // Tree the copy was saved under, taken from the saved URI itself so
+                                        // a later change of the custom folder cannot redirect it. The
+                                        // current custom tree is only a fallback on the same provider.
+                                        val folderTree: Uri? = if (!isCustom) {
+                                            null
+                                        } else if (runCatching { DocumentsContract.isTreeUri(target.uri) }.getOrDefault(false)) {
+                                            target.uri
+                                        } else {
+                                            helperSettings.downloadCustomTreeUri
+                                                .takeIf { it.isNotBlank() }
+                                                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                                ?.takeIf { it.authority == authority }
+                                        }
+                                        val folderDocId: String? = folderTree
+                                            ?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }
+                                            ?.takeIf { it.isNotBlank() }
+
+                                        // Folder of a normal Downloads copy: read from the stored item,
+                                        // default folder only when it cannot be resolved.
+                                        val downloadsRelative = if (isCustom) null else savedDownloadsRelativePath(target.uri)
 
                                         val folderUri: Uri? = if (isCustom) {
-                                            when {
-                                                DocumentsContract.isTreeUri(target.uri) && customFolderDocId != null ->
-                                                    DocumentsContract.buildDocumentUriUsingTree(target.uri, customFolderDocId)
-                                                helperSettings.downloadCustomTreeUri.isNotBlank() -> {
-                                                    val tree = Uri.parse(helperSettings.downloadCustomTreeUri)
-                                                    DocumentsContract.buildDocumentUriUsingTree(
-                                                        tree,
-                                                        customFolderDocId ?: DocumentsContract.getTreeDocumentId(tree)
-                                                    )
-                                                }
-                                                customFolderDocId != null ->
-                                                    DocumentsContract.buildDocumentUri(
-                                                        "com.android.externalstorage.documents",
-                                                        customFolderDocId
-                                                    )
-                                                else -> null
-                                            }
+                                            if (folderTree != null && folderDocId != null) {
+                                                runCatching {
+                                                    DocumentsContract.buildDocumentUriUsingTree(folderTree, folderDocId)
+                                                }.getOrNull()
+                                            } else null
                                         } else {
                                             DocumentsContract.buildDocumentUri(
                                                 "com.android.externalstorage.documents",
-                                                "primary:${downloadsCopyRelativePath()}"
+                                                "primary:$downloadsRelative"
                                             )
                                         }
 
-                                        // Resolve real filesystem path when on primary storage (e.g. "primary:Download/Myapp" -> "/storage/emulated/0/Download/Myapp")
+                                        // Real path only where the document ID is a path (primary external storage)
                                         val realFolderPath: String? = if (isCustom) {
-                                            customFolderDocId
-                                                ?.takeIf { it.startsWith("primary:", ignoreCase = true) }
+                                            folderDocId
+                                                ?.takeIf {
+                                                    authority == "com.android.externalstorage.documents" &&
+                                                        it.startsWith("primary:", ignoreCase = true)
+                                                }
                                                 ?.substringAfter(':')
                                                 ?.trim('/')
                                                 ?.let { rel ->
@@ -935,7 +934,7 @@ class MainActivity : ComponentActivity() {
                                                     if (rel.isEmpty()) base else "$base/$rel"
                                                 }
                                         } else {
-                                            "${android.os.Environment.getExternalStorageDirectory().absolutePath}/${downloadsCopyRelativePath()}"
+                                            "${android.os.Environment.getExternalStorageDirectory().absolutePath}/$downloadsRelative"
                                         }
 
                                         val fileManagerPackages = listOf(
@@ -1126,6 +1125,23 @@ class MainActivity : ComponentActivity() {
               }
             }
         }
+    }
+
+    /** Folder (relative to external storage) a Downloads copy actually lives in. */
+    private fun savedDownloadsRelativePath(uri: Uri): String {
+        val default = downloadsCopyRelativePath()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            uri.authority != android.provider.MediaStore.AUTHORITY
+        ) return default
+        return runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.MediaStore.MediaColumns.RELATIVE_PATH),
+                null,
+                null,
+                null
+            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()?.trim('/')?.takeIf { it.isNotBlank() } ?: default
     }
 
     override fun onResume() {
@@ -3398,6 +3414,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (DownloadJobManager.liveHelperTaskId == taskId) {
+            DownloadJobManager.liveHelperTaskId = -1
+        }
     }
 
     private fun deliverResult(pending: PendingDownloadResult): Boolean {

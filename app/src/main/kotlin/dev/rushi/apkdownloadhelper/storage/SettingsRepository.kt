@@ -605,6 +605,29 @@ internal const val DOWNLOADS_FOLDER_NAME = "helper-for-morphe"
 internal fun downloadsCopyRelativePath(): String =
     "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOADS_FOLDER_NAME"
 
+/** Folder names earlier versions saved visible copies to. New files never go there. */
+private val LEGACY_DOWNLOADS_FOLDER_NAMES = listOf("Morphe Helper")
+
+private fun downloadsCopyFolderNames(): List<String> =
+    listOf(DOWNLOADS_FOLDER_NAME) + LEGACY_DOWNLOADS_FOLDER_NAMES
+
+/** MediaStore selection matching the current and legacy folders (Android 10+). */
+internal fun downloadsCopyRelativePathSelection(): String =
+    downloadsCopyFolderNames().joinToString(" OR ", "(", ")") {
+        "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
+    }
+
+internal fun downloadsCopyRelativePathArgs(): Array<String> =
+    downloadsCopyFolderNames()
+        .map { "${Environment.DIRECTORY_DOWNLOADS}/$it/%" }
+        .toTypedArray()
+
+/** Current and legacy Downloads folders as files (Android 9 and older). */
+internal fun downloadsCopyDirs(): List<File> {
+    val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    return downloadsCopyFolderNames().map { File(root, it) }
+}
+
 /** Total size of the visible copies saved to Downloads. */
 internal fun Context.downloadsCopySize(): Long {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -612,8 +635,8 @@ internal fun Context.downloadsCopySize(): Long {
         contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Downloads.SIZE),
-            "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
-            arrayOf("${downloadsCopyRelativePath()}/%"),
+            downloadsCopyRelativePathSelection(),
+            downloadsCopyRelativePathArgs(),
             null
         )?.use { cursor ->
             val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
@@ -623,11 +646,9 @@ internal fun Context.downloadsCopySize(): Long {
         }
         return total
     }
-    val dir = File(
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-        DOWNLOADS_FOLDER_NAME
-    )
-    return dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    return downloadsCopyDirs()
+        .flatMap { dir -> dir.listFiles()?.filter { it.isFile }.orEmpty() }
+        .sumOf { it.length() }
 }
 
 /** Deletes every visible copy in Downloads and returns the freed bytes. */
@@ -637,8 +658,8 @@ internal fun Context.clearDownloadsCopies(): Long {
         contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.SIZE),
-            "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
-            arrayOf("${downloadsCopyRelativePath()}/%"),
+            downloadsCopyRelativePathSelection(),
+            downloadsCopyRelativePathArgs(),
             null
         )?.use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
@@ -658,11 +679,7 @@ internal fun Context.clearDownloadsCopies(): Long {
         }
         return freed
     }
-    val dir = File(
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-        DOWNLOADS_FOLDER_NAME
-    )
-    val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
+    val files = downloadsCopyDirs().flatMap { dir -> dir.listFiles()?.filter { it.isFile }.orEmpty() }
     return files.sumOf { file ->
         val size = file.length()
         if (runCatching { file.delete() }.getOrDefault(false)) size else 0L

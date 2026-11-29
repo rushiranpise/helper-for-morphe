@@ -134,7 +134,14 @@ internal fun AppConfirmDialog(
                             .verticalScroll(rememberScrollState())
                     )
                 }
-                content?.invoke()
+                content?.let { slot ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) { slot() }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppDialogDefaults.ButtonSpacing)

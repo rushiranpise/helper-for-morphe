@@ -2,6 +2,7 @@ package dev.rushi.apkdownloadhelper.storage
 
 import android.content.Context
 import android.net.Uri
+import dev.rushi.apkdownloadhelper.BuildConfig
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -49,10 +50,24 @@ internal fun DownloadHistoryEntry.storageLocation(): DownloadLocation =
     storage?.let { name -> DownloadLocation.entries.firstOrNull { it.name == name } }
         ?: when {
             uri.contains("media/external/downloads") -> DownloadLocation.EXTERNAL
+            uri.isLegacyPublicDownloadsUri() -> DownloadLocation.EXTERNAL
             uri.startsWith("content://com.android.externalstorage") ||
                 uri.contains("/tree/") -> DownloadLocation.CUSTOM
             else -> DownloadLocation.INTERNAL
         }
+
+/**
+ * Older builds handed out Downloads copies through this app's FileProvider, using the
+ * `public_downloads` root (external-path ".") from file_paths.xml. Only that root, under
+ * the Helper's own Downloads folder, is public; other FileProvider roots (cache, files,
+ * external files, updates) stay INTERNAL.
+ */
+private fun String.isLegacyPublicDownloadsUri(): Boolean = runCatching {
+    val parsed = Uri.parse(this)
+    parsed.scheme == "content" &&
+        parsed.authority == "${BuildConfig.APPLICATION_ID}.files" &&
+        parsed.path?.startsWith("/public_downloads/${downloadsCopyRelativePath()}/") == true
+}.getOrDefault(false)
 
 internal data class StoredDetails(
     val packageName: String? = null,
