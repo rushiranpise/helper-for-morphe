@@ -113,6 +113,23 @@ internal fun String?.isGooglePlayUrl(): Boolean {
 }
 
 /**
+ * True for a search engine's results page (Google, Bing, DuckDuckGo). Morphe's resolver
+ * answers with one when it knows no download page for a build; it is somewhere to
+ * look by hand, not a captcha in front of a file.
+ */
+internal fun String?.isWebSearchPageUrl(): Boolean {
+    val uri = this?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
+    val host = uri.host?.lowercase()?.removePrefix("www.") ?: return false
+    val path = uri.path.orEmpty()
+    return when {
+        host.startsWith("google.") -> path == "/search"
+        host == "bing.com" -> path == "/search"
+        host == "duckduckgo.com" || host == "html.duckduckgo.com" -> true
+        else -> false
+    }
+}
+
+/**
  * Passes [input] through when it starts like a ZIP (APK, APKS, APKM, XAPK) and fails
  * otherwise. [finalUrl] is where the request ended up after redirects; when that is a
  * Google Play page the failure says so, instead of only reporting an HTML response.

@@ -4,6 +4,7 @@ import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_ORDER
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
 import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.fileKindFromUrlOrNull
+import dev.rushi.apkdownloadhelper.download.isWebSearchPageUrl
 import dev.rushi.apkdownloadhelper.download.normalizedHttpUrlOrNull
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
@@ -201,10 +202,14 @@ internal class MorpheLinkParser(
             .takeIf { option == CandidateOption.REQUESTED }
         val versionCode = (request.versionCode ?: request.versionCodes.singleOrNull())
             .takeIf { option == CandidateOption.REQUESTED }
-        val note = if (resolvedSource != null) {
-            "Morphe resolved this request to ${resolvedSource.label}. Continue in the in-app browser."
-        } else {
-            "Morphe resolved this link. Continue in the in-app browser."
+        val note = when {
+            // Not a captcha: Morphe knows no download page for this build. Fast Mode
+            // skips it; picking a result here still hands its download to the helper.
+            url.isWebSearchPageUrl() ->
+                "Morphe has no download page for this build, only a web search. Open it to pick a result yourself."
+            resolvedSource != null ->
+                "Morphe resolved this request to ${resolvedSource.label}. Continue in the in-app browser."
+            else -> "Morphe resolved this link. Continue in the in-app browser."
         }
 
         return DownloadCandidate(

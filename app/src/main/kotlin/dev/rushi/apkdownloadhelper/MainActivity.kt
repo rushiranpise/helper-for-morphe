@@ -2774,7 +2774,10 @@ class MainActivity : ComponentActivity() {
             .filter { (_, candidate) ->
                 // Synthetic fallback web links are for manual browsing, not automated
                 // Fast Mode. A resolved captcha candidate can share that URL and stays.
+                // A web search (Morphe's resolver has no page for the build) is not a
+                // captcha: there is nothing to solve, so Fast Mode moves on.
                 !candidate.syntheticFallback &&
+                    !candidate.opensOnlyWebSearch &&
                     (candidate.directDownload || candidate.captchaUrl != null) &&
                     request.matchesRequestedVersionStrict(candidate)
             }

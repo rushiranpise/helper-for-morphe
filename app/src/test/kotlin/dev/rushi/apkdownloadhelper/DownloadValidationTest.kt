@@ -46,6 +46,17 @@ class DownloadValidationTest {
     }
 
     @Test
+    fun `search engine results pages are recognised, site searches are not`() {
+        // Morphe's resolver answers an unknown build with this Google search.
+        assertTrue("https://www.google.com/search?q=bbc.iplayer.android%201.0.1".isWebSearchPageUrl())
+        assertTrue("https://google.co.uk/search?q=x".isWebSearchPageUrl())
+        assertTrue("https://www.bing.com/search?q=x".isWebSearchPageUrl())
+        assertFalse("https://www.apkmirror.com/?post_type=app_release&s=x".isWebSearchPageUrl())
+        assertFalse("https://www.google.com/".isWebSearchPageUrl())
+        assertFalse(null.isWebSearchPageUrl())
+    }
+
+    @Test
     fun `only play google com counts as Google Play`() {
         assertTrue("https://play.google.com/store/apps/details?id=a".isGooglePlayUrl())
         assertFalse("https://play.google.com.evil.example/".isGooglePlayUrl())
