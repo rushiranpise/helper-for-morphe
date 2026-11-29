@@ -111,10 +111,12 @@ import dev.rushi.apkdownloadhelper.storage.scheduleHandoffCleanup
 import dev.rushi.apkdownloadhelper.storage.temporaryDownloadsDir
 import dev.rushi.apkdownloadhelper.tracking.EXTRA_OPEN_TRACKING
 import dev.rushi.apkdownloadhelper.tracking.TrackingCheckScheduler
-import dev.rushi.apkdownloadhelper.ui.screen.settings.AboutTabContent
-import dev.rushi.apkdownloadhelper.ui.screen.settings.AdvancedTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.RequestLogsTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HelpInfoTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HelperDetailsTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.AdvancedTabContent
 import dev.rushi.apkdownloadhelper.ui.screen.findapps.AppBrowserScreen
-import dev.rushi.apkdownloadhelper.ui.screen.settings.AppearanceTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.AppearanceTabContent
 import dev.rushi.apkdownloadhelper.ui.model.BrowserDownloadCapture
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
@@ -136,7 +138,6 @@ import dev.rushi.apkdownloadhelper.ui.screen.helper.deleteStoredApkFromEverywher
 import dev.rushi.apkdownloadhelper.ui.screen.home.HomePagerScreen
 import dev.rushi.apkdownloadhelper.ui.screen.requests.RequestsScreen
 import dev.rushi.apkdownloadhelper.ui.theme.LocalMonochromeTheme
-import dev.rushi.apkdownloadhelper.ui.screen.settings.LogsTabContent
 import dev.rushi.apkdownloadhelper.ui.theme.AppAnimations
 import dev.rushi.apkdownloadhelper.ui.theme.LocalBlurEnabled
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
@@ -151,13 +152,14 @@ import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsCategory
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPage
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPageDetail
 import dev.rushi.apkdownloadhelper.ui.model.SourceCandidateGroup
-import dev.rushi.apkdownloadhelper.ui.screen.settings.SourcesSettingsScreen
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.SourcesSettingsScreen
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.SwitchCandidateDialog
 import dev.rushi.apkdownloadhelper.ui.model.SwitchCandidatePrompt
-import dev.rushi.apkdownloadhelper.ui.screen.settings.SystemTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.SystemTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.VirusTotalTabContent
 import dev.rushi.apkdownloadhelper.ui.model.UiState
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.UpdatePromptDialog
-import dev.rushi.apkdownloadhelper.ui.screen.update.UpdateScreen
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.UpdateScreen
 import dev.rushi.apkdownloadhelper.ui.model.VersionHistoryState
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 import dev.rushi.apkdownloadhelper.ui.screen.captcha.browserBuildMismatchMessage
@@ -201,8 +203,8 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.ui.screen.findapps.AppDetailScreen
 import dev.rushi.apkdownloadhelper.updater.ArchiveApp
-import dev.rushi.apkdownloadhelper.ui.screen.settings.CustomizationTabContent
-import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.CustomizationTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HistoryTabContent
 
 
 internal const val AURORA_AUTH_URL = "https://auroraoss.com/api/auth"
@@ -666,14 +668,6 @@ class MainActivity : ComponentActivity() {
                                         onUseInstalledApp = ::returnInstalledApp,
                                         onVersionHistory = ::loadVersionHistory,
                                         onDownloadVersion = ::downloadVersion,
-                                        onOpenHistoryEntry = ::openHistoryEntry,
-                                        onShareHistoryEntry = ::shareHistoryEntry,
-                                        onClearHistory = {
-                                            DownloadHistoryStore.clear(
-                                                applicationContext
-                                            )
-                                        },
-                                        onClearLogs = { AppLog.clear() },
                                         onCancel = {
                                             appendLog("Query canceled by user.", LogLevel.Warning)
                                             setResult(Activity.RESULT_CANCELED)
@@ -702,6 +696,9 @@ class MainActivity : ComponentActivity() {
                                 settingsContent = { bottomBarHeight ->
                                     SettingsPage(
                                         versionName = BuildConfig.VERSION_NAME,
+                                        settings = helperSettings,
+                                        onSettingsChange = ::updateHelperSettings,
+                                        onOpenUpdates = { showUpdates = true },
                                         onOpenCategory = { activeSettingsCategory = it }
                                     )
                                 },
@@ -769,31 +766,25 @@ class MainActivity : ComponentActivity() {
                                             onSettingsChange = ::updateHelperSettings
                                         )
 
-                                        SettingsCategory.SECURITY_NETWORK -> AdvancedTabContent(
+                                        SettingsCategory.NETWORK -> AdvancedTabContent(
                                             settings = helperSettings,
                                             onSettingsChange = ::updateHelperSettings
                                         )
 
-                                        SettingsCategory.SYSTEM_LOGS -> LogsTabContent(
+                                        SettingsCategory.VIRUSTOTAL -> VirusTotalTabContent(
                                             settings = helperSettings,
-                                            onSettingsChange = ::updateHelperSettings,
-                                            logs = AppLog.entries,
-                                            onClearLogs = { AppLog.clear() },
-                                            historyEntries = DownloadHistoryStore.entries(
-                                                applicationContext
-                                            ),
-                                            onOpenHistoryEntry = ::openHistoryEntry,
-                                            onShareHistoryEntry = ::shareHistoryEntry,
-                                            onClearHistory = {
-                                                DownloadHistoryStore.clear(
-                                                    applicationContext
-                                                )
-                                            }
+                                            onSettingsChange = ::updateHelperSettings
                                         )
 
-                                        SettingsCategory.ABOUT -> AboutTabContent(
-                                            settings = helperSettings,
-                                            onSettingsChange = ::updateHelperSettings,
+                                        SettingsCategory.HISTORY -> HistoryTabContent()
+
+                                        SettingsCategory.REQUEST_LOGS -> RequestLogsTabContent()
+
+                                        SettingsCategory.HELPER_DETAILS -> HelperDetailsTabContent(
+                                            onOpenUpdates = { showUpdates = true }
+                                        )
+
+                                        SettingsCategory.HELP_INFO -> HelpInfoTabContent(
                                             onOpenUpdates = { showUpdates = true }
                                         )
                                     }
@@ -3445,34 +3436,6 @@ class MainActivity : ComponentActivity() {
         cancelCompletionNotification()
         finish()
         return true
-    }
-
-    private fun shareHistoryEntry(entry: DownloadHistoryEntry) {
-        val uri = Uri.parse(entry.uri)
-        val share = Intent(Intent.ACTION_SEND).apply {
-            type = fileNameMimeType(entry.fileName)
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newUri(contentResolver, entry.fileName, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching {
-            startActivity(Intent.createChooser(share, "Share ${entry.fileName}"))
-        }.onFailure {
-            appendLog("Could not share ${entry.fileName}.", LogLevel.Warning)
-        }
-    }
-
-    private fun openHistoryEntry(entry: DownloadHistoryEntry) {
-        val uri = Uri.parse(entry.uri)
-        val open = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, fileNameMimeType(entry.fileName))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching {
-            startActivity(open)
-        }.onFailure {
-            appendLog("Could not open ${entry.fileName}.", LogLevel.Warning)
-        }
     }
 
     private suspend fun returnPreparedFile(

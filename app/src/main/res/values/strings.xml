@@ -29,6 +29,8 @@
     <string name="downloads_copy">Downloads copy</string>
     <string name="downloads_storage">Downloads &amp; storage</string>
     <string name="empty_launch_message">Nothing to return yet. Morphe asks this helper for an original APK when an app needs one.</string>
+    <string name="enable_fast_mode">Enable Fast Mode</string>
+    <string name="enable_fast_mode_subtitle">Auto-fetch a version across sources and return it automatically.</string>
     <string name="enter_api_key">Enter API key</string>
     <string name="fast_mode">Fast Mode</string>
     <string name="file_no_longer_available_temporary_hand">File no longer available (temporary hand-off files are cleaned up after Morphe copies them).</string>
@@ -90,8 +92,9 @@
     <string name="use_an_existing_apk">Use an existing APK?</string>
     <string name="version">Version</string>
     <string name="virustotal">VirusTotal</string>
-    <string name="virustotal_quota">VirusTotal quota</string>
-    <string name="virustotal_scanning">VirusTotal scanning</string>
+    <string name="virustotal_quota">API Quota</string>
+    <string name="virustotal_toggle">VirusTotal</string>
+    <string name="virustotal_toggle_desc">Scan downloaded files before returning them to Morphe.</string>
     <string name="when_the_page_starts_the_download">When the page starts the download, the file is captured and </string>
-    <string name="which_version_to_fetch">Which version to fetch</string>
+    <string name="select_version_to_fetch">Select version to fetch</string>
 </resources>

@@ -142,17 +142,19 @@ internal fun SettingsItem(
     statusContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = { ForwardChevronIcon() }
 ) {
-    SettingsItemCard(
-        onClick = onClick,
-        borderWidth = if (showBorder) 1.dp else 0.dp,
-        modifier = modifier
-    ) {
-        IconTextRow(
-            modifier = Modifier.padding(AppDefaults.ContentPadding),
-            leadingContent = leadingContent ?: icon?.let { { ThemedIcon(icon = it) } },
-            title = title,
-            description = subtitle,
-            trailingContent = statusContent ?: trailingContent
-        )
+    SearchableSetting(listOf(title, subtitle)) {
+        SettingsItemCard(
+            onClick = onClick,
+            borderWidth = if (showBorder) 1.dp else 0.dp,
+            modifier = modifier
+        ) {
+            IconTextRow(
+                modifier = Modifier.padding(AppDefaults.ContentPadding),
+                leadingContent = leadingContent ?: icon?.let { { ThemedIcon(icon = it) } },
+                title = title,
+                description = subtitle,
+                trailingContent = statusContent ?: trailingContent
+            )
+        }
     }
 }

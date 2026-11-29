@@ -1,4 +1,4 @@
-package dev.rushi.apkdownloadhelper.ui.screen.settings
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
 import android.Manifest
 import android.app.Activity
@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppAlertDialog
@@ -51,6 +50,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import dev.rushi.apkdownloadhelper.ui.screen.settings.icon
+import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
 
 // ==========================================
 // 2. DOWNLOADS TAB
@@ -64,7 +66,6 @@ internal fun SystemTabContent(
     val scope = rememberCoroutineScope()
     var locationDialog by remember { mutableStateOf(false) }
     var retentionDialog by remember { mutableStateOf(false) }
-    var fastModePolicyDialog by remember { mutableStateOf(false) }
     var connectionCountDialog by remember { mutableStateOf(false) }
     var pendingLocation by remember { mutableStateOf<DownloadLocation?>(null) }
     var storageRefreshToken by remember { mutableIntStateOf(0) }
@@ -86,7 +87,6 @@ internal fun SystemTabContent(
     }
 
     val locations = DownloadLocation.entries
-    val fastPolicies = FastModePolicy.entries
     val connectionCounts = DownloadConnectionCount.entries
 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -197,7 +197,7 @@ internal fun SystemTabContent(
                 }
             },
             confirmButton = {
-                dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
+                DialogButton(
                     text = "Clear all",
                     onClick = {
                         showAfterHandoffConfirmDialog = false
@@ -217,7 +217,7 @@ internal fun SystemTabContent(
                 )
             },
             dismissButton = {
-                dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
+                DialogButton(
                     text = "Continue without clearing",
                     onClick = {
                         showAfterHandoffConfirmDialog = false
@@ -227,19 +227,6 @@ internal fun SystemTabContent(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-        )
-    }
-
-    if (fastModePolicyDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.which_version_to_fetch),
-            choices = fastPolicies.map { policy -> SettingsChoice(Icons.Outlined.Tune, policy.title, policy.description) },
-            selectedIndex = fastPolicies.indexOf(settings.fastModePolicy),
-            onSelect = { index ->
-                onSettingsChange(settings.copy(fastModePolicy = fastPolicies[index]))
-                fastModePolicyDialog = false
-            },
-            onDismiss = { fastModePolicyDialog = false }
         )
     }
 
@@ -289,7 +276,7 @@ internal fun SystemTabContent(
                     Text(
                         total.formatBytes(),
                         style = MaterialTheme.typography.headlineMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
                     // Adjust these values manually to control inner/outer corner rounding and gap
@@ -400,7 +387,7 @@ internal fun SystemTabContent(
                 }
             },
             confirmButton = {
-                dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
+                DialogButton(
                     text = "Clear",
                     onClick = {
                         showClearStorageDialog = false
@@ -419,7 +406,7 @@ internal fun SystemTabContent(
                 )
             },
             dismissButton = {
-                dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
+                DialogButton(
                     text = "Cancel",
                     onClick = { showClearStorageDialog = false },
                     filled = false,
@@ -477,26 +464,6 @@ internal fun SystemTabContent(
                     checked = settings.preferDensitySpecificVariants,
                     onToggle = { onSettingsChange(settings.copy(preferDensitySpecificVariants = !settings.preferDensitySpecificVariants)) }
                 )
-            }
-        }
-
-        SettingsSection(title = "Fast mode", icon = Icons.Outlined.Explore) {
-            SettingsGroup {
-                SettingsSwitchItem(
-                    icon = Icons.Outlined.Bolt,
-                    title = "Enable Fast mode",
-                    subtitle = "Auto-fetch a version across sources and return it automatically.",
-                    checked = settings.fastMode,
-                    onToggle = { onSettingsChange(settings.copy(fastMode = !settings.fastMode)) }
-                )
-                if (settings.fastMode) {
-                    SettingsItem(
-                        icon = Icons.Outlined.Tune,
-                        title = "Which version to fetch",
-                        onClick = { fastModePolicyDialog = true },
-                        trailingContent = { SettingsValueText(settings.fastModePolicy.title) }
-                    )
-                }
             }
         }
     }
