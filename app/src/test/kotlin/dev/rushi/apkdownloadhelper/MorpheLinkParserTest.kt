@@ -141,6 +141,59 @@ class MorpheLinkParserTest {
         assertTrue(candidate.note.orEmpty().contains("APKMirror"))
     }
 
+    private fun notHostedMirror() = object : ApkSourceParser {
+        override val source = DownloadSource.APK_MIRROR
+        override suspend fun findCandidates(request: HelperRequest, option: CandidateOption) =
+            emptyList<DownloadCandidate>()
+
+        override suspend fun findCandidatesFromResolvedUrl(
+            request: HelperRequest,
+            url: String,
+            option: CandidateOption
+        ): List<DownloadCandidate> = throw SourceNotHostedException(packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
+    }
+
+    @Test
+    fun `a resolved page that does not host the build is not found, not a captcha`() {
+        val resolved = "https://www.apkmirror.com/apk/example/example-app-android-tv/1-0-release/example-app-1-0-android-apk-download/"
+        val parser = MorpheLinkParser(
+            testParserContext(pages = emptyMap()),
+            delegates = listOf(notHostedMirror()),
+            resolveLink = { resolved }
+        )
+
+        val result = runBlocking {
+            runCatching {
+                parser.findCandidates(
+                    testRequest(packageName = packageName, versionName = "1.0", versionCode = 100L),
+                    CandidateOption.REQUESTED
+                )
+            }
+        }
+
+        assertTrue(result.exceptionOrNull() is SourceNotHostedException)
+    }
+
+    @Test
+    fun `the request's fallback page is still offered after a not-hosted answer`() = runBlocking {
+        val resolved = "https://www.apkmirror.com/apk/example/example-app-android-tv/1-0-release/example-app-1-0-android-apk-download/"
+        val fallback = "https://www.google.com/search?q=com.example.app"
+        val parser = MorpheLinkParser(
+            testParserContext(pages = emptyMap()),
+            delegates = listOf(notHostedMirror()),
+            resolveLink = { resolved }
+        )
+
+        val candidate = parser.findCandidates(
+            testRequest(packageName = packageName, versionName = "1.0", versionCode = 100L)
+                .copy(fallbackWebUrl = fallback),
+            CandidateOption.REQUESTED
+        ).single()
+
+        // The browser opens the fallback page, never the page that only links to Play.
+        assertEquals(fallback, candidate.url)
+    }
+
     @Test
     fun `an unknown resolved page opens in the browser`() = runBlocking {
         val resolved = "https://example.com/download/com.example.app"

@@ -6,6 +6,7 @@ import dev.rushi.apkdownloadhelper.ui.model.*
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -989,6 +990,83 @@ class ApkMirrorParserTest {
         assertEquals("$finalUrl&forcebaseapk=true", candidate?.url)
         assertEquals(200L, candidate?.versionCode)
         assertEquals(DownloadSource.APK_MIRROR, candidate?.source)
+    }
+
+    // APKMirror lists some builds without hosting them (BBC iPlayer for Android TV 1.0.1):
+    // the only button reads "Play Store Download" and download.php redirects to Play.
+    private val playOnlyVariantUrl =
+        "https://www.apkmirror.com/apk/example-org/example-app-android-tv/2-0-0-release/example-app-2-0-0-android-apk-download/"
+
+    private fun playOnlyVariantPage(buttonLabel: String) =
+        """<html><body>
+             <table><tr><th>Version</th><td>2.0.0 (200)</td></tr></table>
+             <a class="accent_color tab-button" href="https://play.google.com/store/apps/details?id=$packageName"></a>
+             <a class="accent_bg btn btn-flat downloadButton gRv"
+                href="/wp-content/themes/APKMirror/download.php?id=1&amp;key=k">$buttonLabel</a>
+           </body></html>"""
+
+    /** The lookup's outcome: its candidates, or the exception that ended it. */
+    private fun playOnlyLookup(fetcher: FakeSourceTextFetcher): Result<List<DownloadCandidate>?> = runBlocking {
+        runCatching {
+            ApkMirrorParser(parserContext(fetcher)).findCandidatesFromResolvedUrl(
+                request = testRequest(packageName = packageName, versionName = "2.0.0", versionCode = 200L),
+                url = playOnlyVariantUrl,
+                option = CandidateOption.REQUESTED
+            )
+        }
+    }
+
+    @Test
+    fun findCandidatesFromResolvedUrl_playStoreOnlyButtonMeansNotHosted() {
+        val fetcher = FakeSourceTextFetcher(pages = mapOf(playOnlyVariantUrl to playOnlyVariantPage("Play Store Download")))
+
+        val error = playOnlyLookup(fetcher).exceptionOrNull()
+
+        // Not a captcha card: APKMirror does not have the build at all.
+        assertTrue(error is SourceNotHostedException)
+        assertTrue(error is SourceAppNotFoundException)
+        assertEquals(APKMIRROR_PLAY_STORE_ONLY_MESSAGE, error?.message)
+        // The Play-only button is recognised from the page; download.php is never fetched.
+        assertEquals(listOf(playOnlyVariantUrl), fetcher.requestedUrls())
+    }
+
+    @Test
+    fun findCandidatesFromResolvedUrl_downloadThatLandsOnPlayMeansNotHosted() {
+        val downloadUrl = "https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=1&key=k"
+        val fetcher = FakeSourceTextFetcher(
+            pages = mapOf(
+                playOnlyVariantUrl to playOnlyVariantPage("Download APK"),
+                downloadUrl to """<html><head>
+                    <link rel="canonical" href="https://play.google.com/store/apps/details?id=$packageName">
+                    </head><body>Apps on Google Play</body></html>"""
+            )
+        )
+
+        assertTrue(playOnlyLookup(fetcher).exceptionOrNull() is SourceNotHostedException)
+    }
+
+    @Test
+    fun findCandidatesFromResolvedUrl_normalDownloadButtonIsUnchanged() {
+        val downloadUrl = "https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=1&key=k"
+        val finalUrl = "https://www.apkmirror.com/download.php?id=200&key=b"
+        val fetcher = FakeSourceTextFetcher(
+            pages = mapOf(
+                playOnlyVariantUrl to playOnlyVariantPage("Download APK"),
+                downloadUrl to """<html><body><a id="download-link" href="$finalUrl"></a></body></html>"""
+            )
+        )
+
+        val candidate = playOnlyLookup(fetcher).getOrThrow()?.single()
+        assertTrue(candidate!!.directDownload)
+        assertTrue(candidate.url.startsWith(finalUrl))
+    }
+
+    @Test
+    fun playStoreButtonLabelsAreRecognised() {
+        assertTrue("Play Store Download".isApkMirrorPlayStoreButtonLabel())
+        assertTrue("Download on Google Play".isApkMirrorPlayStoreButtonLabel())
+        assertFalse("Download APK".isApkMirrorPlayStoreButtonLabel())
+        assertFalse("Download APK Bundle".isApkMirrorPlayStoreButtonLabel())
     }
 
     @Test

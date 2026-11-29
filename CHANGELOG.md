@@ -6,6 +6,12 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## Unreleased
+
+### Fixed
+
+- APKMirror builds that APKMirror lists but does not host (the variant's only button reads "Play Store Download" and leads to Google Play) no longer ask you to solve a captcha that cannot produce a file. APKMirror and Morphe Link now report the build as not available, so Fast Mode moves straight on to the next source.
+
 ## 7.1.0 - 2026-11-28
 
 Full-screen Requests and Tracking, richer download notifications, and safer stored-file cleanup.

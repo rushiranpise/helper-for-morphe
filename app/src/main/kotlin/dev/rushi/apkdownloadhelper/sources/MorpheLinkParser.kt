@@ -59,6 +59,10 @@ internal class MorpheLinkParser(
         // Try the resolver answer first, then the request's fallback page. A
         // fallback page can be a direct file, a GitHub release or a source page,
         // so it gets the same orchestration instead of always opening a browser.
+        // A page whose source turned out not to host the build (APKMirror's "Play Store
+        // Download") is neither tried again nor opened in the browser.
+        var notHosted: SourceNotHostedException? = null
+        val notHostedUrls = mutableSetOf<String>()
         for ((url, _) in targets) {
             if (url.isCaptchaGatedSourcePage()) {
                 android.util.Log.i(
@@ -67,13 +71,25 @@ internal class MorpheLinkParser(
                 )
                 continue
             }
-            val candidates = resolvedCandidates(request, url, option)
+            val candidates = try {
+                resolvedCandidates(request, url, option)
+            } catch (error: SourceNotHostedException) {
+                android.util.Log.i(TAG, "Morphe resolver named a page that does not host the build: $url")
+                notHosted = error
+                notHostedUrls += url
+                continue
+            }
             if (candidates.isNotEmpty()) return candidates
         }
 
         val (browserUrl, fromFallback) = targets
-            .firstOrNull { (url, _) -> !url.isCaptchaGatedSourcePage() }
-            ?: return emptyList()
+            .firstOrNull { (url, _) -> !url.isCaptchaGatedSourcePage() && url !in notHostedUrls }
+            ?: run {
+                // Nothing left but the page that does not host the build: report it as
+                // not found, so Fast Mode moves on instead of offering a captcha.
+                notHosted?.let { throw it }
+                return emptyList()
+            }
         val browser = browserCandidate(
             request = request,
             url = browserUrl,
@@ -118,6 +134,8 @@ internal class MorpheLinkParser(
                 .orEmpty()
         }
             .onFailure { android.util.Log.w(TAG, "Morphe Link handoff failed: $url", it) }
+            // "Listed but not hosted" is an answer, not a failure: the caller needs it.
+            .onFailure { if (it is SourceNotHostedException) throw it }
             .getOrDefault(emptyList())
             .map { it.asMorpheLink() }
     }

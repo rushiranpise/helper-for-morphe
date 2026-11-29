@@ -37,6 +37,22 @@ private val APKMIRROR_EDITION_SLUG_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 
+internal const val APKMIRROR_PLAY_STORE_ONLY_MESSAGE =
+    "APKMirror lists this build but does not host the file: its download button only opens Google Play."
+
+/** APKMirror's label for a download button that only redirects to Google Play. */
+internal fun String.isApkMirrorPlayStoreButtonLabel(): Boolean =
+    contains("play store", ignoreCase = true) || contains("google play", ignoreCase = true)
+
+/** A Google Play app listing, which is where APKMirror sends builds it does not host. */
+internal fun Document.isGooglePlayListing(): Boolean {
+    val canonical = selectFirst("link[rel=canonical][href]")?.attr("href").orEmpty()
+    val ogUrl = selectFirst("meta[property=og:url][content]")?.attr("content").orEmpty()
+    return listOf(canonical, ogUrl, location()).any {
+        it.contains("play.google.com/store/apps/details", ignoreCase = true)
+    }
+}
+
 private const val APKMIRROR_BROWSER_NOTE =
     "Solve captcha in the in-app browser — the app will handle everything else automatically."
 
@@ -231,6 +247,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         val selected = apkMirrorSelectableVariants(request, variants, CandidateOption.LATEST)
         if (selected.isEmpty()) return null
         val multiVariant = selected.size > 1
+        var notHosted = false
         return selected.mapNotNull { variant ->
             runCatching {
                 apkMirrorDirectCandidateFromReleaseUrl(
@@ -243,10 +260,14 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                 )
             }
                 .onFailure { Log.w(TAG, "APKMirror API variant failed: ${variant.url}", it) }
+                .onFailure { if (it is SourceNotHostedException) notHosted = true }
                 .getOrNull()
         }
             .distinctBy(DownloadCandidate::identityKey)
             .takeIf(List<DownloadCandidate>::isNotEmpty)
+            // Scraping the same release again would only find the same Play-only button,
+            // so this is APKMirror not having the build.
+            ?: if (notHosted) throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE) else null
     }
 
     private suspend fun apkMirrorApiRequestedCandidates(
@@ -279,6 +300,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         val selected = apkMirrorSelectableVariants(request, variants, CandidateOption.REQUESTED)
         if (selected.isEmpty()) return null
         val multiVariant = selected.size > 1
+        var notHosted = false
         return selected.mapNotNull { variant ->
             runCatching {
                 apkMirrorDirectCandidateFromReleaseUrl(
@@ -291,10 +313,14 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                 )
             }
                 .onFailure { Log.w(TAG, "APKMirror API requested variant failed: ${variant.url}", it) }
+                .onFailure { if (it is SourceNotHostedException) notHosted = true }
                 .getOrNull()
         }
             .distinctBy(DownloadCandidate::identityKey)
             .takeIf(List<DownloadCandidate>::isNotEmpty)
+            // Scraping the same release again would only find the same Play-only button,
+            // so this is APKMirror not having the build.
+            ?: if (notHosted) throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE) else null
     }
 
 
@@ -386,7 +412,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                         releaseUrl,
                         appPageUrl = apkMirrorAppPageOfReleaseUrl(releaseUrl)
                     )
-                val direct = runCatching {
+                val directResult = runCatching {
                     apkMirrorDirectCandidateFromReleaseUrl(
                         request = request,
                         // A variant page is treated as the page to read: the variant
@@ -398,7 +424,10 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                     )
                 }
                     .onFailure { Log.w(TAG, "Morphe resolver variant page failed: $resolved", it) }
-                    .getOrNull()
+                // Listed but only linked to Google Play: APKMirror does not have it, and
+                // the in-app browser could not produce a file either.
+                (directResult.exceptionOrNull() as? SourceNotHostedException)?.let { throw it }
+                val direct = directResult.getOrNull()
                 // APKMirror now answers the helper's HTTP client with a Cloudflare
                 // challenge. Keep the exact page the resolver named and open it in
                 // the in-app browser instead of discarding the shortcut.
@@ -831,6 +860,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             )
         }
             .onFailure { Log.w(TAG, "APKMirror direct resolve failed: $releaseUrl", it) }
+        (directCandidates.exceptionOrNull() as? SourceNotHostedException)?.let { throw it }
         val directFailureMessage = directCandidates.exceptionOrNull()
             ?.let { sourceFailureMessage(DownloadSource.APK_MIRROR, it) }
         val resolvedDirectCandidates = directCandidates.getOrDefault(emptyList())
@@ -930,11 +960,20 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             request.requestedFileKinds.isNotEmpty() &&
             request.requestedFileKinds.all { it == "apk" }
         val downloadButtonUrl = apkMirrorDownloadButtonUrl(variantDoc, forceBaseApk) ?: return null
+        // Some builds are listed but not hosted: the only button reads "Play Store
+        // Download" and its download.php link redirects to the Play listing. No
+        // captcha or browser can turn that into a file, so say so instead.
+        if (apkMirrorDownloadButtonGoesToPlayStore(variantDoc, downloadButtonUrl)) {
+            throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
+        }
         val downloadDoc = fetchDocument(downloadButtonUrl, referer = variantPageUrl)
         if (downloadDoc.isCloudflareChallenge()) {
             throw SourceChallengeException(
                 "APKMirror showed a Cloudflare browser-verification page instead of the download page."
             )
+        }
+        if (downloadDoc.isGooglePlayListing()) {
+            throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
         }
 
         val rawFinalUrl = apkMirrorFinalDownloadUrl(downloadDoc) ?: return null
@@ -1277,6 +1316,11 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             urls.firstOrNull { !it.contains("forcebaseapk", ignoreCase = true) } ?: urls.firstOrNull()
         }
     }
+
+    private fun apkMirrorDownloadButtonGoesToPlayStore(doc: Document, buttonUrl: String): Boolean =
+        doc.select("a.downloadButton[href]")
+            .filter { apkMirrorAbsoluteUrl(it.attr("href")) == buttonUrl }
+            .any { it.text().isApkMirrorPlayStoreButtonLabel() }
 
     private fun apkMirrorForceBaseApkUrl(url: String): String {
         if (url.contains("forcebaseapk=", ignoreCase = true)) return url
