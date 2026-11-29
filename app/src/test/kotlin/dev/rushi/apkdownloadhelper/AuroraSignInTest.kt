@@ -1,0 +1,32 @@
+package dev.rushi.apkdownloadhelper
+
+import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
+import dev.rushi.apkdownloadhelper.sources.*
+import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AuroraSignInTest {
+
+    @Test
+    fun `a failed sign-in names the failure and says Play was not searched`() {
+        val message = auroraSignInFailedMessage("HTTP 500")
+        assertTrue(message.startsWith("Aurora sign-in failed (HTTP 500)."))
+        assertTrue(message.contains("Play was not searched"))
+    }
+
+    @Test
+    fun `a sign-in failure is shown as it is, not as a generic HTTP error`() {
+        val error = SourceSignInException(auroraSignInFailedMessage("HTTP 500"))
+        // Without the special case this would read "Aurora returned HTTP 500 during check".
+        assertEquals(error.message, sourceFailureMessage(DownloadSource.AURORA, error))
+    }
+
+    @Test
+    fun `other HTTP failures keep the generic message`() {
+        val message = sourceFailureMessage(DownloadSource.AURORA, IllegalStateException("HTTP 500"))
+        assertEquals("Aurora returned HTTP 500 during check. Use Manual mode for this source instead.", message)
+    }
+}

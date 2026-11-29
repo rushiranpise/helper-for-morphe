@@ -21,6 +21,14 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 
+private const val AURORA_SIGN_IN_ATTEMPTS = 2
+private const val AURORA_SIGN_IN_RETRY_DELAY_MS = 1_500L
+
+/** What a failed Aurora sign-in says, given the last attempt's failure (e.g. "HTTP 500"). */
+internal fun auroraSignInFailedMessage(lastFailure: String?): String =
+    "Aurora sign-in failed" + (lastFailure?.let { " ($it)" } ?: "") +
+        ". Aurora's Google Play login service did not answer, so Play was not searched. Try again later."
+
 internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourceParser {
     override val source: DownloadSource = DownloadSource.AURORA
 
@@ -47,7 +55,8 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         }
         if (targetCodes.isEmpty()) return emptyList()
 
-        val auth = runCatching { playAuth() }.getOrNull() ?: return emptyList()
+        // A failed sign-in is not "Play has no such build": let it surface as an error.
+        val auth = playAuth()
         val app = runCatching {
             AppDetailsHelper(auth)
                 .using(playHttpClient)
@@ -154,12 +163,24 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         playAuthData?.let { return it }
 
         val properties = NativeDeviceInfoProvider(appContext).getNativeDeviceProperties()
-        val response = playHttpClient.postAuth(AURORA_AUTH_URL, gson.toJson(properties).toByteArray())
-        check(response.isSuccessful) { "Aurora auth failed: HTTP ${response.code}" }
-
-        return gson.fromJson(String(response.responseBytes), AuthData::class.java).also {
-            playAuthData = it
+        val body = gson.toJson(properties).toByteArray()
+        // Aurora's token service fails now and then (HTTP 500); one retry rides that out.
+        var lastFailure: String? = null
+        var lastError: Throwable? = null
+        repeat(AURORA_SIGN_IN_ATTEMPTS) { attempt ->
+            if (attempt > 0) Thread.sleep(AURORA_SIGN_IN_RETRY_DELAY_MS)
+            val result = runCatching { playHttpClient.postAuth(AURORA_AUTH_URL, body) }
+            val response = result.getOrNull()
+            if (response != null && response.isSuccessful) {
+                return gson.fromJson(String(response.responseBytes), AuthData::class.java).also {
+                    playAuthData = it
+                }
+            }
+            lastError = result.exceptionOrNull()
+            lastFailure = response?.let { "HTTP ${it.code}" } ?: lastError?.message ?: "no response"
+            Log.w(TAG, "Aurora sign-in attempt ${attempt + 1} failed: $lastFailure", lastError)
         }
+        throw SourceSignInException(auroraSignInFailedMessage(lastFailure), lastError)
     }
 
     private fun getPlayInstallFiles(app: App, versionCode: Long = app.versionCode): List<PlayFile> =

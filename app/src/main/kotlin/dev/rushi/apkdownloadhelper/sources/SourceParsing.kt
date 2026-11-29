@@ -37,6 +37,13 @@ internal class HttpNotFoundException(url: String) : Exception("HTTP 404 for $url
 internal class SourceChallengeException(message: String) : Exception(message)
 
 /**
+ * Thrown when a source's own sign-in step fails (Aurora's anonymous Google Play login),
+ * so nothing could be looked up at all. It is not "no match": the message says what
+ * failed, and callers show it as it is.
+ */
+internal class SourceSignInException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
  * Real-network fetcher shared by all parsers. Enforces a minimum gap between
  * requests so source resolution never bursts (the main cause of site rate
  * limits), and surfaces HTTP 429 as [HttpRateLimitedException].

@@ -6,6 +6,12 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## Unreleased
+
+### Fixed
+
+- Aurora retries its Google Play sign-in once when the login service fails, and when it still fails it says "Aurora sign-in failed" instead of "no exact match", so a down service no longer looks like Play not having the app. Fast Mode logs why a source failed before moving on.
+
 ## 7.1.0 - 2026-11-28
 
 Full-screen Requests and Tracking, richer download notifications, and safer stored-file cleanup.

@@ -2809,6 +2809,11 @@ class MainActivity : ComponentActivity() {
                 reason
             )
         }
+        // A source that failed (Aurora's sign-in, a blocked page) is not the same as one
+        // without the build; say why before the loop moves on.
+        outcome.errorMessage?.takeIf { outcome.candidates.isEmpty() }?.let { message ->
+            appendLog("Fast Mode: ${source.label}: $message", LogLevel.Warning)
+        }
         return FastModeFindResult.None
     }
 
