@@ -102,9 +102,25 @@ internal fun String.normalizedHttpUrlOrNull(): String? {
     }.getOrNull()
 }
 
+/** Why a download that is not a file failed, when its last redirect landed on Google Play. */
+internal const val DOWNLOAD_REDIRECTED_TO_PLAY_MESSAGE =
+    "The source sent this download to Google Play instead of a file, so it does not host this build."
+
+/** True for a Google Play page, where sources send builds they do not host. */
+internal fun String?.isGooglePlayUrl(): Boolean {
+    val host = this?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.lowercase() ?: return false
+    return host == "play.google.com"
+}
+
+/**
+ * Passes [input] through when it starts like a ZIP (APK, APKS, APKM, XAPK) and fails
+ * otherwise. [finalUrl] is where the request ended up after redirects; when that is a
+ * Google Play page the failure says so, instead of only reporting an HTML response.
+ */
 internal fun validateApkLikeStream(
     input: java.io.InputStream,
-    contentType: String?
+    contentType: String?,
+    finalUrl: String? = null
 ): java.io.InputStream {
     val header = ByteArray(4)
     val headerSize = input.read(header)
@@ -113,6 +129,7 @@ internal fun validateApkLikeStream(
         header[1] == 'K'.code.toByte()
 
     check(isZip) {
+        if (finalUrl.isGooglePlayUrl()) return@check DOWNLOAD_REDIRECTED_TO_PLAY_MESSAGE
         val type = contentType?.let { " ($it)" }.orEmpty()
         "Source did not return a valid APK/APKS/XAPK$type."
     }
