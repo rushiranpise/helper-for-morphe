@@ -702,6 +702,11 @@ internal fun downloadFailureMessage(candidate: DownloadCandidate, error: Throwab
     sourceFailureMessage(candidate.source.label, error, action = "download")
 
 internal fun sourceFailureMessage(sourceLabel: String, error: Throwable, action: String): String {
+    // A failed sign-in already says what went wrong; the HTTP code inside it must not
+    // turn it into a generic "returned HTTP 500 during check".
+    if (error is dev.rushi.apkdownloadhelper.sources.SourceSignInException) {
+        return error.message ?: "$sourceLabel sign-in failed."
+    }
     val details = error.failureDetails()
     val httpCode = Regex("""\bHTTP\s+(\d{3})\b""", RegexOption.IGNORE_CASE)
         .find(details)

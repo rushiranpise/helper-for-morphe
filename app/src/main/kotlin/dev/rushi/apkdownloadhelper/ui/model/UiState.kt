@@ -37,6 +37,33 @@ internal sealed interface FastModeFindResult {
     data class Exact(val candidate: DownloadCandidate) : FastModeFindResult
     data class VersionMismatch(val candidate: DownloadCandidate) : FastModeFindResult
     object None : FastModeFindResult
+    /** The lookup itself failed (sign-in, blocked page), so it says nothing about the build. */
+    data class Failed(val message: String) : FastModeFindResult
+}
+
+internal data class FastModeNoMatchSummary(val message: String, val logLine: String)
+
+/**
+ * What Fast Mode says when no source gave the requested build. A failed lookup says nothing
+ * about the build, so when some sources failed the message must not claim none has it.
+ */
+internal fun fastModeNoMatchSummary(
+    anyLookupCompleted: Boolean,
+    anyLookupFailed: Boolean,
+    versionLabel: String
+): FastModeNoMatchSummary = when {
+    !anyLookupCompleted -> FastModeNoMatchSummary(
+        "No source could be checked for $versionLabel.",
+        "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
+    )
+    anyLookupFailed -> FastModeNoMatchSummary(
+        "No checked source had the exact version $versionLabel, and some sources could not be checked.",
+        "Fast Mode: no checked source had the exact version; some lookups failed. Use the sources below."
+    )
+    else -> FastModeNoMatchSummary(
+        "No source had the exact version $versionLabel.",
+        "Fast Mode: no source had the exact version. Use the sources below."
+    )
 }
 
 internal data class SwitchCandidatePrompt(

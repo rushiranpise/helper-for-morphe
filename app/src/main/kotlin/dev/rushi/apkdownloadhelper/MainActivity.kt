@@ -128,6 +128,7 @@ import dev.rushi.apkdownloadhelper.ui.model.definitiveNotFoundReason
 import dev.rushi.apkdownloadhelper.ui.model.FastModeChoice
 import dev.rushi.apkdownloadhelper.ui.model.FastModeFindResult
 import dev.rushi.apkdownloadhelper.ui.model.FastModeProgress
+import dev.rushi.apkdownloadhelper.ui.model.fastModeNoMatchSummary
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.screen.helper.HelperScreen
 import dev.rushi.apkdownloadhelper.ui.screen.helper.StoredApkCardItem
@@ -429,6 +430,16 @@ class MainActivity : ComponentActivity() {
     private var autoRetryTarget: DownloadCandidate? = null
     private var fastModeActive = false
     private var fastModeQueue: MutableList<DownloadSource>? = null
+    /**
+     * True once this Fast Mode run knows the answer for at least one source: a lookup that
+     * finished without failing, or a cached or preflight miss. A browser-only source (Play)
+     * checks nothing, so it does not count.
+     */
+    private var anyLookupCompleted = false
+    /** True once a Fast Mode source lookup in this run failed (sign-in, blocked page, ...). */
+    private var anyLookupFailed = false
+    /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
+    private var fastModeRunId = 0
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
 
     // ALWAYS_ASK: which version the user picked for the current request.
@@ -1252,6 +1263,9 @@ class MainActivity : ComponentActivity() {
         autoRetryTarget = null
         fastModeActive = true
         fastModeQueue = sources.toMutableList()
+        fastModeRunId++
+        anyLookupCompleted = false
+        anyLookupFailed = false
         failedAttempts = emptySet()
         lastFailureMessage = null
         lastFailureOption = null
@@ -2360,6 +2374,9 @@ class MainActivity : ComponentActivity() {
         fastModeQueue = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
             .toMutableList()
+        fastModeRunId++
+        anyLookupCompleted = false
+        anyLookupFailed = false
         if (policy == FastModePolicy.ALWAYS_ASK) {
             appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
             val gate = CompletableDeferred<FastModePolicy?>()
@@ -2402,6 +2419,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun fastModeRun(request: HelperRequest, policy: FastModePolicy) {
+        val runId = fastModeRunId
         sourcePrefetch.start(
             request,
             preflightApkCube = fastModeQueue
@@ -2415,7 +2433,8 @@ class MainActivity : ComponentActivity() {
                 fastModeNext(request)
             }
         } finally {
-            sourcePrefetch.cancel()
+            // A newer run may have started its own prefetch while this one finished.
+            if (fastModeRunId == runId) sourcePrefetch.cancel()
         }
     }
 
@@ -2482,26 +2501,38 @@ class MainActivity : ComponentActivity() {
      * APKCube's downloader page can already say it has no match. In that case
      * skip the source entirely instead of opening its WebView. A missing or
      * uncertain preflight result keeps the normal WebView path.
+     *
+     * Side-effect free: the probe can suspend, so the caller records the miss
+     * only after confirming that its run is still the current one.
      */
-    private suspend fun skipApkCubeIfPreflightFoundNoMatch(
+    private suspend fun apkCubePreflightFoundNoMatch(
+        request: HelperRequest,
+        source: DownloadSource
+    ): Boolean {
+        if (source != DownloadSource.APK_CUBE) return false
+        return sourcePrefetch.takeApkCubeNoMatch(request)
+    }
+
+    private fun recordApkCubePreflightMiss(
         request: HelperRequest,
         source: DownloadSource,
         option: CandidateOption
-    ): Boolean {
-        if (source != DownloadSource.APK_CUBE) return false
-        if (!sourcePrefetch.takeApkCubeNoMatch(request)) return false
+    ) {
         val reason = "no listing for ${request.packageName} (APKCube preflight)"
         SourceNegativeCache.recordNotFound(this, source, request, option, reason)
         appendLog("Fast Mode: APKCube preflight found no match; skipping WebView.", LogLevel.Info)
         recordFailedAttempt(source, option)
-        return true
     }
 
     private suspend fun fastModeNext(request: HelperRequest) {
         val queue = fastModeQueue ?: return
+        // A newer request or run replaces the queue; an older loop still resuming from a
+        // lookup must then stop without touching the new run's state.
+        val runId = fastModeRunId
+        fun isCurrentRun() = fastModeActive && fastModeRunId == runId
         while (queue.isNotEmpty()) {
             // The user may have cancelled while a source was resolving.
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2515,9 +2546,15 @@ class MainActivity : ComponentActivity() {
                     LogLevel.Info
                 )
                 recordFailedAttempt(source, CandidateOption.REQUESTED)
+                // A known miss is an answer: the source was checked, it just lacks the build.
+                anyLookupCompleted = true
                 continue
             }
-            if (skipApkCubeIfPreflightFoundNoMatch(request, source, CandidateOption.REQUESTED)) {
+            val apkCubeMiss = apkCubePreflightFoundNoMatch(request, source)
+            if (!isCurrentRun()) return
+            if (apkCubeMiss) {
+                recordApkCubePreflightMiss(request, source, CandidateOption.REQUESTED)
+                anyLookupCompleted = true
                 continue
             }
             appendLog("Fast Mode: checking ${source.label} for ${request.requestedVersionLabel}...")
@@ -2526,9 +2563,11 @@ class MainActivity : ComponentActivity() {
             )
             val result = withContext(Dispatchers.IO) {
                 runSourceLookup { fastModeFindCandidate(request, source) }
-                    .getOrDefault(FastModeFindResult.None)
+                    .getOrElse { error -> FastModeFindResult.Failed(sourceFailureMessage(source, error)) }
             }
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
+            // Play has no parser: its link is for the user to follow and checks nothing.
+            if (result !is FastModeFindResult.Failed && source in parsers) anyLookupCompleted = true
             when (result) {
                 is FastModeFindResult.Exact -> {
                     val candidate = result.candidate
@@ -2552,7 +2591,7 @@ class MainActivity : ComponentActivity() {
                         )
                         val decision = decisionGate.await()
                         fastModeDecision = null
-                        if (!fastModeActive || decision == null) return
+                        if (!isCurrentRun() || decision == null) return
                         if (decision == FastModeChoice.USE) {
                             appendLog(
                                 "Fast Mode: opening ${source.label} to solve the captcha.",
@@ -2602,7 +2641,7 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                     val decision = decisionGate.await()
-                    if (!fastModeActive || decision == null) return
+                    if (!isCurrentRun() || decision == null) return
                     if (decision == FastModeChoice.USE) {
                         appendLog(
                             "Fast Mode: using ${candidate.versionDisplay} from ${source.label} " +
@@ -2627,13 +2666,27 @@ class MainActivity : ComponentActivity() {
                     recordFailedAttempt(source, CandidateOption.REQUESTED)
                     appendLog("Fast Mode: no exact match on ${source.label}.", LogLevel.Info)
                 }
+                // A source that failed (Aurora's sign-in, a blocked page) is not the same as
+                // one without the build; say why before the loop moves on. Logged here, after
+                // the active check, so a cancelled run cannot write into a newer request's log.
+                is FastModeFindResult.Failed -> {
+                    anyLookupFailed = true
+                    recordFailedAttempt(source, CandidateOption.REQUESTED)
+                    appendLog("Fast Mode: ${source.label}: ${result.message}", LogLevel.Warning)
+                }
             }
         }
+        if (!isCurrentRun()) return
         fastModeActive = false
         fastModeQueue = null
-        val message = "No source had the exact version ${request.requestedVersionLabel}."
+        val summary = fastModeNoMatchSummary(
+            anyLookupCompleted,
+            anyLookupFailed,
+            request.requestedVersionLabel
+        )
+        val message = summary.message
         lastFailureMessage = message
-        appendLog("Fast Mode: no source had the exact version. Use the sources below.", LogLevel.Warning)
+        appendLog(summary.logLine, LogLevel.Warning)
         val activeRequest = request
         uiState = if (activeRequest != null) {
             UiState.FastMode(
@@ -2651,8 +2704,12 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNextLatest(request: HelperRequest) {
         val queue = fastModeQueue ?: return
+        // A newer request or run replaces the queue; an older loop still resuming from a
+        // lookup must then stop without touching the new run's state.
+        val runId = fastModeRunId
+        fun isCurrentRun() = fastModeActive && fastModeRunId == runId
         while (queue.isNotEmpty()) {
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2668,7 +2725,10 @@ class MainActivity : ComponentActivity() {
                 recordFailedAttempt(source, CandidateOption.LATEST)
                 continue
             }
-            if (skipApkCubeIfPreflightFoundNoMatch(request, source, CandidateOption.LATEST)) {
+            val apkCubeMiss = apkCubePreflightFoundNoMatch(request, source)
+            if (!isCurrentRun()) return
+            if (apkCubeMiss) {
+                recordApkCubePreflightMiss(request, source, CandidateOption.LATEST)
                 continue
             }
 
@@ -2681,7 +2741,7 @@ class MainActivity : ComponentActivity() {
                     resolveSourceSection(request, source, CandidateOption.LATEST)
                 }.getOrNull()
             }
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
             val candidates = outcome?.candidates.orEmpty()
             val best = fastModeLatestCandidate(request, candidates)
             if (best != null) {
@@ -2711,8 +2771,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
             recordFailedAttempt(source, CandidateOption.LATEST)
-            appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
+            val failure = outcome?.errorMessage?.takeIf { candidates.isEmpty() }
+            if (failure != null) {
+                appendLog("Fast Mode: ${source.label}: $failure", LogLevel.Warning)
+            } else {
+                appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
+            }
         }
+        if (!isCurrentRun()) return
         fastModeActive = false
         fastModeQueue = null
         val message = "No source offered a newer version than ${request.requestedVersionLabel}."
@@ -2818,6 +2884,10 @@ class MainActivity : ComponentActivity() {
                 CandidateOption.REQUESTED,
                 reason
             )
+        }
+        // Returned, not logged: the caller logs it once it knows the run is still active.
+        outcome.errorMessage?.takeIf { outcome.candidates.isEmpty() }?.let { message ->
+            return FastModeFindResult.Failed(message)
         }
         return FastModeFindResult.None
     }
