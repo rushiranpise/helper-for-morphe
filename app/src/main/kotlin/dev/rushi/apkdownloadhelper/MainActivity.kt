@@ -79,6 +79,7 @@ import dev.rushi.apkdownloadhelper.sources.MorpheLinkParser
 import dev.rushi.apkdownloadhelper.sources.MorpheResolver
 import dev.rushi.apkdownloadhelper.sources.OkHttpSourceTextFetcher
 import dev.rushi.apkdownloadhelper.sources.SourceAppNotFoundException
+import dev.rushi.apkdownloadhelper.sources.SourceNotHostedException
 import dev.rushi.apkdownloadhelper.sources.SourceParserContext
 import dev.rushi.apkdownloadhelper.sources.SourcePrefetch
 import dev.rushi.apkdownloadhelper.sources.UptodownMobileApi
@@ -1738,10 +1739,16 @@ class MainActivity : ComponentActivity() {
             }
         lookup.exceptionOrNull()
             ?.takeIf { it is SourceAppNotFoundException }
-            ?.let {
+            ?.let { notFound ->
                 return ResolveOutcome(
                     candidates = emptyList(),
-                    notFoundMessage = "no listing for ${request.packageName}"
+                    // A listed build the source does not host says why, so the log does
+                    // not read as if the app were missing from the source.
+                    notFoundMessage = if (notFound is SourceNotHostedException) {
+                        notFound.message ?: "listed but not hosted"
+                    } else {
+                        "no listing for ${request.packageName}"
+                    }
                 )
             }
         lookup.exceptionOrNull()?.let { error ->
@@ -2767,7 +2774,10 @@ class MainActivity : ComponentActivity() {
             .filter { (_, candidate) ->
                 // Synthetic fallback web links are for manual browsing, not automated
                 // Fast Mode. A resolved captcha candidate can share that URL and stays.
+                // A web search (Morphe's resolver has no page for the build) is not a
+                // captcha: there is nothing to solve, so Fast Mode moves on.
                 !candidate.syntheticFallback &&
+                    !candidate.opensOnlyWebSearch &&
                     (candidate.directDownload || candidate.captchaUrl != null) &&
                     request.matchesRequestedVersionStrict(candidate)
             }

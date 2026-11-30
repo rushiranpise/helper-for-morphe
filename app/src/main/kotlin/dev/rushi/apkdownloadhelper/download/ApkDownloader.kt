@@ -478,7 +478,7 @@ internal class ApkDownloader(
                     val source = if (resumed) {
                         input
                     } else {
-                        validateApkLikeStream(input, contentType)
+                        validateApkLikeStream(input, contentType, response.request.url.toString())
                     }
                     FileOutputStream(target, resumed).use { output ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
