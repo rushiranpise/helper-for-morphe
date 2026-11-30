@@ -2499,6 +2499,13 @@ class MainActivity : ComponentActivity() {
             return
         }
         appendLog("Fast Mode stopped: a new request replaced ${previous.packageName}.", LogLevel.Info)
+        // A source switch asked for the old download must not start when that download's
+        // cancellation arrives: it would run for the new request.
+        pendingSwitchJob?.cancel()
+        pendingSwitchJob = null
+        pendingSwitchSource = null
+        pendingSwitchTarget = null
+        pendingSwitchOption = null
         // Its file cannot answer the new request, so stop the download. Its events keep the
         // same epoch until a new download starts; remember it so none of them (progress,
         // failure, cancellation) can touch the new request's run or screen.
