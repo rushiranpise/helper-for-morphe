@@ -1,13 +1,32 @@
-package dev.rushi.apkdownloadhelper.ui.shared.history
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,11 +38,20 @@ import dev.rushi.apkdownloadhelper.HelperButton
 import dev.rushi.apkdownloadhelper.HelperOutlinedButton
 import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
+import dev.rushi.apkdownloadhelper.fileNameMimeType
 import dev.rushi.apkdownloadhelper.formatHistoryTimestamp
-import dev.rushi.apkdownloadhelper.storage.*
+import dev.rushi.apkdownloadhelper.isHistoryUriUsable
+import dev.rushi.apkdownloadhelper.storage.AppLog
+import dev.rushi.apkdownloadhelper.storage.DownloadHistoryEntry
+import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
+import dev.rushi.apkdownloadhelper.storage.LogLevel
+import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
+import dev.rushi.apkdownloadhelper.ui.shared.card.InfoCard
 import dev.rushi.apkdownloadhelper.ui.shared.card.SurfaceCard
+import dev.rushi.apkdownloadhelper.ui.shared.chip.AppFilterChip
 import dev.rushi.apkdownloadhelper.ui.shared.chip.StatusBadge
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppDialog
+import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppDialogDefaults
 import dev.rushi.apkdownloadhelper.ui.shared.download.ScanResultCard
 import dev.rushi.apkdownloadhelper.ui.shared.download.scanResultDetail
 import dev.rushi.apkdownloadhelper.ui.shared.icon.ForwardChevronIcon
@@ -32,14 +60,134 @@ import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.theme.SemanticTone
 import java.util.Locale
 
+// ==========================================
+// DOWNLOAD HISTORY (settings subpage)
+// UI + open/share/clear logic live here.
+// ==========================================
+private enum class HistoryFilter(val label: String) {
+    All("All"),
+    Scanned("Scanned"),
+    Flagged("Flagged")
+}
+
 @Composable
-internal fun HistoryEntryCard(
+internal fun HistoryTabContent() {
+    val context = LocalContext.current
+    val historyRevision = DownloadHistoryStore.revision
+    val entries = remember(historyRevision) { DownloadHistoryStore.entries(context) }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
+
+    val filtered = entries.filter { entry ->
+        when (filter) {
+            HistoryFilter.All -> true
+            HistoryFilter.Scanned -> entry.scanVerdict != null
+            HistoryFilter.Flagged -> entry.scanVerdict?.malicious == true
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.download_history),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            HelperOutlinedButton(
+                text = "Clear",
+                onClick = { DownloadHistoryStore.clear(context.applicationContext) },
+                modifier = Modifier.width(AppDefaults.CompactButtonWidth)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HistoryFilter.entries.forEach { f ->
+                val count = when (f) {
+                    HistoryFilter.All -> entries.size
+                    HistoryFilter.Scanned -> entries.count { it.scanVerdict != null }
+                    HistoryFilter.Flagged -> entries.count { it.scanVerdict?.malicious == true }
+                }
+                AppFilterChip(
+                    selected = f == filter,
+                    onClick = { filter = f },
+                    label = "${f.label} · $count",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        if (entries.isEmpty()) {
+            InfoCard("No hand-offs recorded yet. Downloads and picked files you return to Morphe show up here.")
+        } else if (filtered.isEmpty()) {
+            InfoCard(
+                when (filter) {
+                    HistoryFilter.All -> "No hand-offs recorded yet."
+                    HistoryFilter.Scanned -> "None of these downloads were scanned by VirusTotal."
+                    HistoryFilter.Flagged -> "No flagged downloads — everything came back clean."
+                }
+            )
+        } else {
+            filtered.forEach { entry ->
+                val usable = remember(entry.uri) { context.isHistoryUriUsable(entry.uri) }
+                HistoryEntryCard(
+                    entry = entry,
+                    usable = usable,
+                    onOpen = { openHistoryEntry(context, entry) },
+                    onShare = { shareHistoryEntry(context, entry) }
+                )
+            }
+        }
+    }
+}
+
+private fun shareHistoryEntry(context: Context, entry: DownloadHistoryEntry) {
+    val uri = Uri.parse(entry.uri)
+    val share = Intent(Intent.ACTION_SEND).apply {
+        type = fileNameMimeType(entry.fileName)
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newUri(context.contentResolver, entry.fileName, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(
+            Intent.createChooser(share, "Share ${entry.fileName}")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        AppLog.record(LogLevel.Warning, "Could not share ${entry.fileName}.")
+    }
+}
+
+private fun openHistoryEntry(context: Context, entry: DownloadHistoryEntry) {
+    val uri = Uri.parse(entry.uri)
+    val open = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, fileNameMimeType(entry.fileName))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching {
+        context.startActivity(open)
+    }.onFailure {
+        AppLog.record(LogLevel.Warning, "Could not open ${entry.fileName}.")
+    }
+}
+
+@Composable
+private fun HistoryEntryCard(
     entry: DownloadHistoryEntry,
     usable: Boolean,
     onOpen: () -> Unit,
     onShare: () -> Unit
 ) {
-    val context = LocalContext.current
     var showScanResult by remember { mutableStateOf(false) }
     SurfaceCard(cornerRadius = AppDefaults.CompactCornerRadius) {
         Column(
@@ -112,11 +260,13 @@ internal fun HistoryEntryCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (verdict.result != null) {
-                            Modifier.clickable { showScanResult = true }
-                        } else {
-                            Modifier
-                        }),
+                        .then(
+                            if (verdict.result != null) {
+                                Modifier.clickable { showScanResult = true }
+                            } else {
+                                Modifier
+                            }
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AppDefaults.ContentPaddingSmall)
                 ) {
@@ -184,10 +334,10 @@ internal fun HistoryEntryCard(
             title = stringResource(R.string.scan_result),
             onDismiss = { showScanResult = false },
             actions = {
-                dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
+                DialogButton(
                     text = "Close",
                     onClick = { showScanResult = false },
-                    buttonColor = dev.rushi.apkdownloadhelper.ui.shared.dialog.AppDialogDefaults.confirmButtonContainer(),
+                    buttonColor = AppDialogDefaults.confirmButtonContainer(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }

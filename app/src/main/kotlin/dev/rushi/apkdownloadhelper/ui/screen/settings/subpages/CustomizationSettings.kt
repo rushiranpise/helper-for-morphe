@@ -1,4 +1,4 @@
-package dev.rushi.apkdownloadhelper.ui.screen.settings
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.storage.*
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AppListCard
 import dev.rushi.apkdownloadhelper.ui.shared.icon.ThemedIcon
+import dev.rushi.apkdownloadhelper.ui.shared.settings.SearchableSetting
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsGroup
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItemCard
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
@@ -29,6 +30,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import dev.rushi.apkdownloadhelper.updater.ArchiveApp
+import dev.rushi.apkdownloadhelper.updater.MorpheArchive
 
 // ==========================================
 // 1B. MORE CUSTOMIZATION TAB
@@ -43,19 +46,19 @@ internal fun CustomizationTabContent(
     val scheme = MaterialTheme.colorScheme
 
     var liveYoutubeApp by remember {
-        mutableStateOf<dev.rushi.apkdownloadhelper.updater.ArchiveApp?>(null)
+        mutableStateOf<ArchiveApp?>(null)
     }
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         liveYoutubeApp = withContext(Dispatchers.IO) {
             runCatching {
-                dev.rushi.apkdownloadhelper.updater.MorpheArchive
+                MorpheArchive
                     .loadCachedIndex(context)
             }.getOrNull()
         }?.apps?.firstOrNull { it.packageName == "com.google.android.youtube" }
     }
 
-    val previewApp = liveYoutubeApp ?: dev.rushi.apkdownloadhelper.updater.ArchiveApp(
+    val previewApp = liveYoutubeApp ?: ArchiveApp(
         packageName = "com.google.android.youtube",
         name = "YouTube",
         iconColor = "#FF0033",
@@ -130,11 +133,12 @@ internal fun CustomizationTabContent(
                 )
 
                 // Toggle + Live YouTube Preview inside the SAME card container
-                SettingsItemCard(
-                    onClick = {
-                        onSettingsChange(settings.copy(useGradientCardColors = !settings.useGradientCardColors))
-                    }
-                ) {
+                SearchableSetting(listOf("Use gradient card colors", "Tint app cards, loading skeletons, and app headers with each app's brand color.")) {
+                    SettingsItemCard(
+                        onClick = {
+                            onSettingsChange(settings.copy(useGradientCardColors = !settings.useGradientCardColors))
+                        }
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -203,6 +207,7 @@ internal fun CustomizationTabContent(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                    }
                     }
                 }
             }

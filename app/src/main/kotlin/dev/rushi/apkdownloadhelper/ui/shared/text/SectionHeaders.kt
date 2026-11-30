@@ -28,8 +28,8 @@ internal fun SectionTitle(
     icon: ImageVector? = null
 ) {
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(AppDefaults.ContentPaddingSmall),
+        modifier = modifier.padding(horizontal = AppDefaults.ContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -40,7 +40,7 @@ internal fun SectionTitle(
                 ThemedIcon(
                     icon = icon,
                     size = AppDefaults.IconSizeSmall,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
         }

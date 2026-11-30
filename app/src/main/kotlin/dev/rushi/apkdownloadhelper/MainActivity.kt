@@ -34,7 +34,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -111,10 +112,12 @@ import dev.rushi.apkdownloadhelper.storage.scheduleHandoffCleanup
 import dev.rushi.apkdownloadhelper.storage.temporaryDownloadsDir
 import dev.rushi.apkdownloadhelper.tracking.EXTRA_OPEN_TRACKING
 import dev.rushi.apkdownloadhelper.tracking.TrackingCheckScheduler
-import dev.rushi.apkdownloadhelper.ui.screen.settings.AboutTabContent
-import dev.rushi.apkdownloadhelper.ui.screen.settings.AdvancedTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.RequestLogsTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HelpInfoTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HelperDetailsTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.AdvancedTabContent
 import dev.rushi.apkdownloadhelper.ui.screen.findapps.AppBrowserScreen
-import dev.rushi.apkdownloadhelper.ui.screen.settings.AppearanceTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.AppearanceTabContent
 import dev.rushi.apkdownloadhelper.ui.model.BrowserDownloadCapture
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
@@ -137,7 +140,6 @@ import dev.rushi.apkdownloadhelper.ui.screen.helper.deleteStoredApkFromEverywher
 import dev.rushi.apkdownloadhelper.ui.screen.home.HomePagerScreen
 import dev.rushi.apkdownloadhelper.ui.screen.requests.RequestsScreen
 import dev.rushi.apkdownloadhelper.ui.theme.LocalMonochromeTheme
-import dev.rushi.apkdownloadhelper.ui.screen.settings.LogsTabContent
 import dev.rushi.apkdownloadhelper.ui.theme.AppAnimations
 import dev.rushi.apkdownloadhelper.ui.theme.LocalBlurEnabled
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
@@ -152,13 +154,14 @@ import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsCategory
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPage
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPageDetail
 import dev.rushi.apkdownloadhelper.ui.model.SourceCandidateGroup
-import dev.rushi.apkdownloadhelper.ui.screen.settings.SourcesSettingsScreen
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.SourcesSettingsScreen
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.SwitchCandidateDialog
 import dev.rushi.apkdownloadhelper.ui.model.SwitchCandidatePrompt
-import dev.rushi.apkdownloadhelper.ui.screen.settings.SystemTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.SystemTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.VirusTotalTabContent
 import dev.rushi.apkdownloadhelper.ui.model.UiState
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.UpdatePromptDialog
-import dev.rushi.apkdownloadhelper.ui.screen.update.UpdateScreen
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.UpdateScreen
 import dev.rushi.apkdownloadhelper.ui.model.VersionHistoryState
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 import dev.rushi.apkdownloadhelper.ui.screen.captcha.browserBuildMismatchMessage
@@ -202,8 +205,8 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.ui.screen.findapps.AppDetailScreen
 import dev.rushi.apkdownloadhelper.updater.ArchiveApp
-import dev.rushi.apkdownloadhelper.ui.screen.settings.CustomizationTabContent
-import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.CustomizationTabContent
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HistoryTabContent
 
 
 internal const val AURORA_AUTH_URL = "https://auroraoss.com/api/auth"
@@ -469,6 +472,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DownloadJobManager.liveHelperTaskId = taskId
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
@@ -553,7 +557,6 @@ class MainActivity : ComponentActivity() {
             if (selectedStoredApk != null) {
                 lastSelectedStoredApk = selectedStoredApk
             }
-            val pagerStateHolder = rememberSaveableStateHolder()
 
             // --- FIX: Holds the category on screen during the exit animation ---
             var lastActiveCategory by remember { mutableStateOf<SettingsCategory?>(null) }
@@ -617,14 +620,20 @@ class MainActivity : ComponentActivity() {
                             onChallengeTimeout = ::onBrowserChallengeTimeout
                         )
                     } else {
-                        val overlayVisible =
-                            showUpdates || activeSettingsCategory != null || showSourcesScreen ||
-                                showRequestsScreen || showTrackingScreen ||
-                                selectedArchiveApp != null || selectedStoredApk != null
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            if (!overlayVisible) {
-                                pagerStateHolder.SaveableStateProvider("home-pager") {
-                                    HomePagerScreen(
+                        val backgroundModifier =
+                            if (showUpdates || activeSettingsCategory != null || showSourcesScreen || showRequestsScreen || showTrackingScreen || selectedArchiveApp != null || selectedStoredApk != null) {
+                                Modifier
+                                    .focusProperties { canFocus = false }
+                                    .clearAndSetSemantics {}
+                            } else {
+                                Modifier
+                            }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(backgroundModifier)
+                        ) {
+                            HomePagerScreen(
                                 requestResetToken = requestResetToken,
                                 hideFindApps = helperSettings.hideFindAppsTab,
                                 animatedBackground = helperSettings.animatedBackground,
@@ -671,14 +680,6 @@ class MainActivity : ComponentActivity() {
                                         onUseInstalledApp = ::returnInstalledApp,
                                         onVersionHistory = ::loadVersionHistory,
                                         onDownloadVersion = ::downloadVersion,
-                                        onOpenHistoryEntry = ::openHistoryEntry,
-                                        onShareHistoryEntry = ::shareHistoryEntry,
-                                        onClearHistory = {
-                                            DownloadHistoryStore.clear(
-                                                applicationContext
-                                            )
-                                        },
-                                        onClearLogs = { AppLog.clear() },
                                         onCancel = {
                                             appendLog("Query canceled by user.", LogLevel.Warning)
                                             setResult(Activity.RESULT_CANCELED)
@@ -707,32 +708,26 @@ class MainActivity : ComponentActivity() {
                                 settingsContent = { bottomBarHeight ->
                                     SettingsPage(
                                         versionName = BuildConfig.VERSION_NAME,
+                                        settings = helperSettings,
+                                        onSettingsChange = ::updateHelperSettings,
+                                        onOpenUpdates = { showUpdates = true },
                                         onOpenCategory = { activeSettingsCategory = it }
                                     )
                                 },
                                 navigationCovered = {
-                                    showUpdates ||
-                                            activeSettingsCategory != null ||
-                                            showSourcesScreen ||
-                                            showRequestsScreen ||
-                                            showTrackingScreen ||
-                                            selectedArchiveApp != null ||
-                                            selectedStoredApk != null ||
-                                            (request != null && (
-                                                    uiState is UiState.Idle ||
-                                                            uiState is UiState.Loading ||
-                                                            uiState is UiState.Ready ||
-                                                            uiState is UiState.Downloading ||
-                                                            uiState is UiState.FastMode ||
-                                                            uiState is UiState.ScanAsk ||
-                                                            uiState is UiState.ScanResult
-                                                    ))
+                                    request != null && (
+                                        uiState is UiState.Idle ||
+                                            uiState is UiState.Loading ||
+                                            uiState is UiState.Ready ||
+                                            uiState is UiState.Downloading ||
+                                            uiState is UiState.FastMode ||
+                                            uiState is UiState.ScanAsk ||
+                                            uiState is UiState.ScanResult
+                                    )
                                 }
                             )
                         }
                     }
-                }
-            }
 
                     val offer = reuseOffer
                     if (offer != null) {
@@ -783,31 +778,25 @@ class MainActivity : ComponentActivity() {
                                             onSettingsChange = ::updateHelperSettings
                                         )
 
-                                        SettingsCategory.SECURITY_NETWORK -> AdvancedTabContent(
+                                        SettingsCategory.NETWORK -> AdvancedTabContent(
                                             settings = helperSettings,
                                             onSettingsChange = ::updateHelperSettings
                                         )
 
-                                        SettingsCategory.SYSTEM_LOGS -> LogsTabContent(
+                                        SettingsCategory.VIRUSTOTAL -> VirusTotalTabContent(
                                             settings = helperSettings,
-                                            onSettingsChange = ::updateHelperSettings,
-                                            logs = AppLog.entries,
-                                            onClearLogs = { AppLog.clear() },
-                                            historyEntries = DownloadHistoryStore.entries(
-                                                applicationContext
-                                            ),
-                                            onOpenHistoryEntry = ::openHistoryEntry,
-                                            onShareHistoryEntry = ::shareHistoryEntry,
-                                            onClearHistory = {
-                                                DownloadHistoryStore.clear(
-                                                    applicationContext
-                                                )
-                                            }
+                                            onSettingsChange = ::updateHelperSettings
                                         )
 
-                                        SettingsCategory.ABOUT -> AboutTabContent(
-                                            settings = helperSettings,
-                                            onSettingsChange = ::updateHelperSettings,
+                                        SettingsCategory.HISTORY -> HistoryTabContent()
+
+                                        SettingsCategory.REQUEST_LOGS -> RequestLogsTabContent()
+
+                                        SettingsCategory.HELPER_DETAILS -> HelperDetailsTabContent(
+                                            onOpenUpdates = { showUpdates = true }
+                                        )
+
+                                        SettingsCategory.HELP_INFO -> HelpInfoTabContent(
                                             onOpenUpdates = { showUpdates = true }
                                         )
                                     }
@@ -894,33 +883,127 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenFolder = { target ->
                                         val authority = target.uri.authority.orEmpty()
-                                        val folderUri: Uri? =
-                                            if (authority.startsWith("com.android.externalstorage")) {
-                                                helperSettings.downloadCustomTreeUri
-                                                    .takeIf { it.isNotBlank() }
-                                                    ?.let { raw ->
-                                                        val tree = Uri.parse(raw)
-                                                        DocumentsContract.buildDocumentUriUsingTree(
-                                                            tree,
-                                                            DocumentsContract.getTreeDocumentId(tree)
-                                                        )
-                                                    }
-                                            } else {
-                                                DocumentsContract.buildDocumentUri(
-                                                    "com.android.externalstorage.documents",
-                                                    "primary:${downloadsCopyRelativePath()}"
-                                                )
+                                        // A saved copy in a custom folder is a SAF document URI (any
+                                        // writable provider). MediaStore and FileProvider URIs are not.
+                                        val isCustom = runCatching {
+                                            DocumentsContract.isDocumentUri(this@MainActivity, target.uri)
+                                        }.getOrDefault(false)
+
+                                        // Tree the copy was saved under, taken from the saved URI itself so
+                                        // a later change of the custom folder cannot redirect it. The
+                                        // current custom tree is only a fallback on the same provider.
+                                        val folderTree: Uri? = if (!isCustom) {
+                                            null
+                                        } else if (runCatching { DocumentsContract.isTreeUri(target.uri) }.getOrDefault(false)) {
+                                            target.uri
+                                        } else {
+                                            helperSettings.downloadCustomTreeUri
+                                                .takeIf { it.isNotBlank() }
+                                                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                                ?.takeIf { it.authority == authority }
+                                        }
+                                        val folderDocId: String? = folderTree
+                                            ?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }
+                                            ?.takeIf { it.isNotBlank() }
+
+                                        // Folder of a normal Downloads copy: read from the stored item,
+                                        // default folder only when it cannot be resolved.
+                                        val downloadsRelative = if (isCustom) null else savedDownloadsRelativePath(target.uri)
+
+                                        val folderUri: Uri? = if (isCustom) {
+                                            if (folderTree != null && folderDocId != null) {
+                                                runCatching {
+                                                    DocumentsContract.buildDocumentUriUsingTree(folderTree, folderDocId)
+                                                }.getOrNull()
+                                            } else null
+                                        } else {
+                                            DocumentsContract.buildDocumentUri(
+                                                "com.android.externalstorage.documents",
+                                                "primary:$downloadsRelative"
+                                            )
+                                        }
+
+                                        // Real path only where the document ID is a path (primary external storage)
+                                        val realFolderPath: String? = if (isCustom) {
+                                            folderDocId
+                                                ?.takeIf {
+                                                    authority == "com.android.externalstorage.documents" &&
+                                                        it.startsWith("primary:", ignoreCase = true)
+                                                }
+                                                ?.substringAfter(':')
+                                                ?.trim('/')
+                                                ?.let { rel ->
+                                                    val base = android.os.Environment.getExternalStorageDirectory().absolutePath
+                                                    if (rel.isEmpty()) base else "$base/$rel"
+                                                }
+                                        } else {
+                                            "${android.os.Environment.getExternalStorageDirectory().absolutePath}/$downloadsRelative"
+                                        }
+
+                                        val fileManagerPackages = listOf(
+                                            "com.sec.android.app.myfiles",
+                                            "com.google.android.apps.nbu.files",
+                                            "com.mi.android.globalFileexplorer",
+                                            "com.oneplus.filemanager",
+                                            "com.coloros.filemanager",
+                                            "com.oplus.filemanager",
+                                            "com.vivo.easyshare",
+                                            "com.android.fileexplorer"
+                                        )
+
+                                        var opened = false
+
+                                        // 1. Samsung My Files direct folder path intent (works for both Downloads and primary custom folders)
+                                        if (realFolderPath != null) {
+                                            val samsungIntent = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES").apply {
+                                                putExtra("samsung.myfiles.intent.extra.START_PATH", realFolderPath)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             }
-                                        val opened = folderUri != null && runCatching {
-                                            startActivity(
-                                                Intent(Intent.ACTION_VIEW)
-                                                    .setDataAndType(folderUri, DocumentsContract.Document.MIME_TYPE_DIR)
-                                                    .addFlags(
+                                            opened = runCatching { startActivity(samsungIntent) }.isSuccess
+                                        }
+
+                                        // 2. Open exact folder URI directly in Google Files / OEM file managers
+                                        if (!opened && folderUri != null) {
+                                            for (pkg in fileManagerPackages) {
+                                                val dirIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(folderUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                                                    setPackage(pkg)
+                                                    addFlags(
                                                         Intent.FLAG_GRANT_READ_URI_PERMISSION or
                                                             Intent.FLAG_ACTIVITY_NEW_TASK
                                                     )
-                                            )
-                                        }.isSuccess
+                                                }
+                                                if (runCatching { startActivity(dirIntent) }.isSuccess) {
+                                                    opened = true
+                                                    break
+                                                }
+                                            }
+                                        }
+
+                                        // 3. System directory viewer (opens the exact folder in DocumentsUI / Files rather than dropping to home screen)
+                                        if (!opened && folderUri != null) {
+                                            opened = runCatching {
+                                                startActivity(
+                                                    Intent(Intent.ACTION_VIEW)
+                                                        .setDataAndType(folderUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                                                        .addFlags(
+                                                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                                                Intent.FLAG_ACTIVITY_NEW_TASK
+                                                        )
+                                                )
+                                            }.isSuccess
+                                        }
+
+                                        // 4. Final fallback: launch file manager app or system Downloads
+                                        if (!opened) {
+                                            val launchFileManager = fileManagerPackages
+                                                .asSequence()
+                                                .mapNotNull { packageManager.getLaunchIntentForPackage(it) }
+                                                .firstOrNull()
+                                            opened = launchFileManager != null && runCatching {
+                                                startActivity(launchFileManager.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                            }.isSuccess
+                                        }
                                         if (!opened) {
                                             runCatching {
                                                 startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))
@@ -944,7 +1027,7 @@ class MainActivity : ComponentActivity() {
                                             withContext(Dispatchers.Main) {
                                                 Toast.makeText(
                                                     this@MainActivity,
-                                                    if (result.isSuccess) "Exported to Downloads/Morphe Helper"
+                                                    if (result.isSuccess) "Exported to Downloads/helper-for-morphe"
                                                     else "Export failed: ${result.exceptionOrNull()?.message}",
                                                     Toast.LENGTH_SHORT
                                                 ).show()
@@ -1045,6 +1128,23 @@ class MainActivity : ComponentActivity() {
               }
             }
         }
+    }
+
+    /** Folder (relative to external storage) a Downloads copy actually lives in. */
+    private fun savedDownloadsRelativePath(uri: Uri): String {
+        val default = downloadsCopyRelativePath()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            uri.authority != android.provider.MediaStore.AUTHORITY
+        ) return default
+        return runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.MediaStore.MediaColumns.RELATIVE_PATH),
+                null,
+                null,
+                null
+            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()?.trim('/')?.takeIf { it.isNotBlank() } ?: default
     }
 
     override fun onResume() {
@@ -2013,7 +2113,8 @@ class MainActivity : ComponentActivity() {
                 candidate = pending.candidate,
                 settings = pending.settings,
                 requestIntentExtras = intent.getExtras(),
-                fastMode = fastModeActive
+                fastMode = fastModeActive,
+                callerTaskId = if (callingActivity != null) taskId else -1
             )
         )
         startForegroundService(
@@ -3326,9 +3427,9 @@ class MainActivity : ComponentActivity() {
                 history.packageName == request.packageName &&
                     request.matchesRequestedVersion(history.versionName, null)
             }
-            // The same file may be recorded twice (cache copy + Downloads
-            // copy); show each distinct file once, newest record first.
-            .distinctBy { it.fileName }
+            // Keep distinct URIs across storage locations (Internal, Downloads, Custom)
+            // so the user can choose which location's copy to hand off.
+            .distinctBy { it.uri }
             .filter { entry -> historyFileExists(entry) }
             .map { entry -> ReuseOption(entry, historyFileSize(entry)) }
         if (existing.isNotEmpty()) reuseOffer = existing
@@ -3382,6 +3483,13 @@ class MainActivity : ComponentActivity() {
         deliverResult(pending)
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        if (DownloadJobManager.liveHelperTaskId == taskId) {
+            DownloadJobManager.liveHelperTaskId = -1
+        }
+    }
+
     private fun deliverResult(pending: PendingDownloadResult): Boolean {
         if (getCallingActivity() == null) return false
         val uri = Uri.parse(pending.uri)
@@ -3410,34 +3518,6 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
-    private fun shareHistoryEntry(entry: DownloadHistoryEntry) {
-        val uri = Uri.parse(entry.uri)
-        val share = Intent(Intent.ACTION_SEND).apply {
-            type = fileNameMimeType(entry.fileName)
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newUri(contentResolver, entry.fileName, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching {
-            startActivity(Intent.createChooser(share, "Share ${entry.fileName}"))
-        }.onFailure {
-            appendLog("Could not share ${entry.fileName}.", LogLevel.Warning)
-        }
-    }
-
-    private fun openHistoryEntry(entry: DownloadHistoryEntry) {
-        val uri = Uri.parse(entry.uri)
-        val open = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, fileNameMimeType(entry.fileName))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching {
-            startActivity(open)
-        }.onFailure {
-            appendLog("Could not open ${entry.fileName}.", LogLevel.Warning)
-        }
-    }
-
     private suspend fun returnPreparedFile(
         request: HelperRequest,
         candidate: DownloadCandidate,
@@ -3460,7 +3540,14 @@ class MainActivity : ComponentActivity() {
                 )
                 prepared = cacheHandoff(file)
             }
-            recordHandOff(request, candidate, file, prepared.uri)
+            recordHandOff(
+                request,
+                candidate,
+                file,
+                prepared.uri,
+                storage = prepared.location,
+                isCached = !prepared.savedCopy && settings.downloadRetention == dev.rushi.apkdownloadhelper.storage.DownloadRetention.AFTER_HANDOFF
+            )
             prepared
         }
         val pending = PendingDownloadResult(

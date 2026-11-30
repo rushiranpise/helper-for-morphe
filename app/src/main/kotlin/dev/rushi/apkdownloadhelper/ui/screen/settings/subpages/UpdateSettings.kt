@@ -1,16 +1,12 @@
-package dev.rushi.apkdownloadhelper.ui.screen.update
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -35,21 +31,17 @@ import dev.rushi.apkdownloadhelper.HelperOutlinedButton
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.UpdateChannel
 import dev.rushi.apkdownloadhelper.storage.UpdateMode
+import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPageDetail
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.SettingsChoice
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.SettingsChoiceDialog
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.ShizukuPackageDialog
-import dev.rushi.apkdownloadhelper.ui.shared.layout.SubpageScaffold
-import dev.rushi.apkdownloadhelper.ui.shared.loading.ShimmerReleaseNotes
-import dev.rushi.apkdownloadhelper.ui.shared.release.ReleaseNotes
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsGroup
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
-import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItemCard
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSwitchItem
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsValueText
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.util.handleShizukuAction
-import dev.rushi.apkdownloadhelper.ui.util.openExternal
 import dev.rushi.apkdownloadhelper.updater.ShizukuHelper
 import dev.rushi.apkdownloadhelper.updater.UpdateInfo
 import dev.rushi.apkdownloadhelper.updater.UpdateManager
@@ -163,10 +155,8 @@ internal fun UpdateScreen(
         checkNow()
     }
 
-    BackHandler(onBack = onBack)
-
-    // Use SubpageScaffold to get the exact sticky header and bottom padding
-    SubpageScaffold(
+    // Same page shell as every other settings subpage (frosted header + bottom Close pill)
+    SettingsPageDetail(
         title = "Updates",
         onBack = onBack
     ) {
@@ -191,46 +181,14 @@ internal fun UpdateScreen(
                         title = "Latest version",
                         onClick = { },
                         subtitle = if (updateAvailable) {
-                            val channel = if (UpdateInfo.isPrerelease(info.version)) "Beta" else "Stable"
+                            val channel =
+                                if (UpdateInfo.isPrerelease(info.version)) "Beta" else "Stable"
                             "$channel update available"
                         } else {
                             "You are up to date"
                         },
                         trailingContent = { SettingsValueText("v${info.version}") }
                     )
-                }
-            }
-        }
-
-        if (latest == null && checking) {
-            SettingsSection(title = "Changelog", icon = Icons.Outlined.History) {
-                SettingsGroup {
-                    SettingsItemCard(onClick = null) {
-                        ShimmerReleaseNotes()
-                    }
-                }
-            }
-        }
-
-        latest?.let { info ->
-            SettingsSection(title = "Changelog", icon = Icons.Outlined.History) {
-                SettingsGroup {
-                    SettingsItemCard(onClick = null) {
-                        SelectionContainer {
-                            ReleaseNotes(
-                                version = info.version,
-                                notes = info.notes,
-                                prerelease = UpdateInfo.isPrerelease(info.version)
-                            )
-                        }
-                    }
-                    if (info.releaseUrl.isNotBlank()) {
-                        SettingsItem(
-                            icon = Icons.Outlined.OpenInNew,
-                            title = "Open release page",
-                            onClick = { openExternal(context, info.releaseUrl) }
-                        )
-                    }
                 }
             }
         }
@@ -306,7 +264,14 @@ internal fun UpdateScreen(
                     title = "Shizuku",
                     subtitle = "Silent installs need Shizuku running and this app approved.",
                     onClick = { handleShizukuAction(context, shizukuStatus) },
-                    trailingContent = { SettingsValueText(ShizukuHelper.statusLabel(context, shizukuStatus)) }
+                    trailingContent = {
+                        SettingsValueText(
+                            ShizukuHelper.statusLabel(
+                                context,
+                                shizukuStatus
+                            )
+                        )
+                    }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.PhoneAndroid,

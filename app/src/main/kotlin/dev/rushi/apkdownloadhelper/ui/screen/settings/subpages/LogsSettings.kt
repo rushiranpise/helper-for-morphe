@@ -1,4 +1,4 @@
-package dev.rushi.apkdownloadhelper.ui.screen.settings
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -13,8 +13,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.storage.*
-import dev.rushi.apkdownloadhelper.ui.shared.history.DownloadHistorySection
-import dev.rushi.apkdownloadhelper.ui.shared.history.RequestLogsCard
 import dev.rushi.apkdownloadhelper.ui.shared.selection.SelectorOption
 import dev.rushi.apkdownloadhelper.ui.shared.selection.SelectorRow
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsGroup
@@ -33,20 +31,9 @@ internal enum class LogsSubTab(val label: String, val icon: ImageVector) {
 @Composable
 internal fun LogsTabContent(
     settings: HelperSettings,
-    onSettingsChange: (HelperSettings) -> Unit,
-    logs: List<RequestLogEntry>,
-    onClearLogs: () -> Unit,
-    historyEntries: List<DownloadHistoryEntry>,
-    onOpenHistoryEntry: (DownloadHistoryEntry) -> Unit,
-    onShareHistoryEntry: (DownloadHistoryEntry) -> Unit,
-    onClearHistory: () -> Unit
+    onSettingsChange: (HelperSettings) -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val historyRevision = DownloadHistoryStore.revision
     var subTab by rememberSaveable { mutableStateOf(LogsSubTab.HISTORY) }
-    val displayedHistory = remember(historyEntries, historyRevision) {
-        DownloadHistoryStore.entries(context)
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -62,14 +49,7 @@ internal fun LogsTabContent(
             Spacer(Modifier.height(8.dp))
 
             when (subTab) {
-                LogsSubTab.HISTORY -> DownloadHistorySection(
-                    entries = displayedHistory,
-                    onClear = {
-                        onClearHistory()
-                    },
-                    onOpen = onOpenHistoryEntry,
-                    onShare = onShareHistoryEntry
-                )
+                LogsSubTab.HISTORY -> HistoryTabContent()
                 LogsSubTab.LOGGING -> SettingsGroup {
                     SettingsSwitchItem(
                         icon = Icons.Outlined.BugReport,
@@ -79,7 +59,7 @@ internal fun LogsTabContent(
                         onToggle = { onSettingsChange(settings.copy(logcatLogging = !settings.logcatLogging)) }
                     )
                 }
-                LogsSubTab.REQUEST_LOGS -> RequestLogsCard(logs = logs, onClearLogs = onClearLogs)
+                LogsSubTab.REQUEST_LOGS -> RequestLogsTabContent()
             }
         }
     }
