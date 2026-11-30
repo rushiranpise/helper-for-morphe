@@ -192,6 +192,9 @@ class MorpheLinkParserTest {
 
         // The browser opens the fallback page, never the page that only links to Play.
         assertEquals(fallback, candidate.url)
+        // It says why, and keeps the web search's own instruction.
+        assertTrue(candidate.note.orEmpty().startsWith("Morphe's link only points to Google Play."))
+        assertTrue(candidate.note.orEmpty().contains("pick a result yourself"))
     }
 
     @Test

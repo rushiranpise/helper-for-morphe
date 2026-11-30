@@ -1,4 +1,4 @@
-﻿package dev.rushi.apkdownloadhelper
+package dev.rushi.apkdownloadhelper
 
 import dev.rushi.apkdownloadhelper.download.*
 import dev.rushi.apkdownloadhelper.sources.*
@@ -1078,6 +1078,24 @@ class ApkMirrorParserTest {
                 option = CandidateOption.REQUESTED
             )
         }
+    }
+
+    @Test
+    fun findCandidatesFromResolvedUrl_releaseWithOnlyPlayOnlyVariantsIsNotHosted() {
+        val (fetcher, _) = playOnlyReleaseFetcher(secondVariantHosted = false)
+
+        val result = runBlocking {
+            runCatching {
+                ApkMirrorParser(parserContext(fetcher)).findCandidatesFromResolvedUrl(
+                    request = testRequest(packageName = packageName, versionName = "2.0.0"),
+                    url = "https://www.apkmirror.com/apk/example-org/example-app/2-0-0-release/",
+                    option = CandidateOption.REQUESTED
+                )
+            }
+        }
+
+        // Not a browser card for the release: APKMirror does not have the build.
+        assertTrue(result.exceptionOrNull() is SourceNotHostedException)
     }
 
     @Test

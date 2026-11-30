@@ -97,13 +97,19 @@ internal class MorpheLinkParser(
             option = option,
             resolvedSource = morpheLinkSourceOf(browserUrl)
         )
-        return listOf(
-            if (fromFallback) {
-                browser.copy(note = "Morphe did not return a link. Continue from the request's fallback page.")
-            } else {
-                browser
-            }
-        )
+        if (!fromFallback) return listOf(browser)
+        val why = if (notHosted != null) {
+            "Morphe's link only points to Google Play."
+        } else {
+            "Morphe did not return a link."
+        }
+        // A web-search fallback keeps its own explanation (pick a result yourself).
+        val next = if (browserUrl.isWebSearchPageUrl()) {
+            browser.note.orEmpty()
+        } else {
+            "Continue from the request's fallback page."
+        }
+        return listOf(browser.copy(note = "$why $next".trim()))
     }
 
     /** Direct files, GitHub releases and known source pages, in that order. */

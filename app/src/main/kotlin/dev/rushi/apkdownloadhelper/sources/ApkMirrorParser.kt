@@ -247,7 +247,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         val selected = apkMirrorSelectableVariants(request, variants, CandidateOption.LATEST)
         if (selected.isEmpty()) return null
         val multiVariant = selected.size > 1
-        var notHosted = false
+        var notHostedCount = 0
         return selected.mapNotNull { variant ->
             runCatching {
                 apkMirrorDirectCandidateFromReleaseUrl(
@@ -260,14 +260,19 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                 )
             }
                 .onFailure { Log.w(TAG, "APKMirror API variant failed: ${variant.url}", it) }
-                .onFailure { if (it is SourceNotHostedException) notHosted = true }
+                .onFailure { if (it is SourceNotHostedException) notHostedCount++ }
                 .getOrNull()
         }
             .distinctBy(DownloadCandidate::identityKey)
             .takeIf(List<DownloadCandidate>::isNotEmpty)
-            // Scraping the same release again would only find the same Play-only button,
-            // so this is APKMirror not having the build.
-            ?: if (notHosted) throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE) else null
+            // Only when every selected variant is Play-only does scraping the same release
+            // again find nothing more; a variant that failed for another reason may still
+            // be downloadable that way.
+            ?: if (notHostedCount == selected.size) {
+                throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
+            } else {
+                null
+            }
     }
 
     private suspend fun apkMirrorApiRequestedCandidates(
@@ -300,7 +305,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         val selected = apkMirrorSelectableVariants(request, variants, CandidateOption.REQUESTED)
         if (selected.isEmpty()) return null
         val multiVariant = selected.size > 1
-        var notHosted = false
+        var notHostedCount = 0
         return selected.mapNotNull { variant ->
             runCatching {
                 apkMirrorDirectCandidateFromReleaseUrl(
@@ -313,14 +318,19 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                 )
             }
                 .onFailure { Log.w(TAG, "APKMirror API requested variant failed: ${variant.url}", it) }
-                .onFailure { if (it is SourceNotHostedException) notHosted = true }
+                .onFailure { if (it is SourceNotHostedException) notHostedCount++ }
                 .getOrNull()
         }
             .distinctBy(DownloadCandidate::identityKey)
             .takeIf(List<DownloadCandidate>::isNotEmpty)
-            // Scraping the same release again would only find the same Play-only button,
-            // so this is APKMirror not having the build.
-            ?: if (notHosted) throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE) else null
+            // Only when every selected variant is Play-only does scraping the same release
+            // again find nothing more; a variant that failed for another reason may still
+            // be downloadable that way.
+            ?: if (notHostedCount == selected.size) {
+                throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
+            } else {
+                null
+            }
     }
 
 
@@ -440,7 +450,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                         resolved,
                         appPageUrl = apkMirrorAppPageOfReleaseUrl(resolved)
                     )
-                val candidates = runCatching {
+                val candidatesResult = runCatching {
                     apkMirrorCandidatesFromReleaseUrl(
                         request = request,
                         releaseUrl = resolved,
@@ -449,7 +459,10 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                     )
                 }
                     .onFailure { Log.w(TAG, "Morphe resolver release page failed: $resolved", it) }
-                    .getOrNull()
+                // Every variant only links to Google Play: APKMirror does not have it, and
+                // the in-app browser would only show the same button.
+                (candidatesResult.exceptionOrNull() as? SourceNotHostedException)?.let { throw it }
+                val candidates = candidatesResult.getOrNull()
                     .orEmpty()
                 candidates.ifEmpty {
                     listOf(apkMirrorResolvedWebCandidate(request, resolved, version, option))
