@@ -2489,8 +2489,7 @@ class MainActivity : ComponentActivity() {
      * was working for. That run's file can no longer be handed back (see
      * belongsToCurrentSession), so stop the run instead of leaving it marked active, which
      * would keep the new request from starting its own. A download already in flight is
-     * left alone: a newer download replaces it, and its completion is ignored. A repeat of
-     * the same request keeps the run.
+     * cancelled and its events ignored. A repeat of the same request keeps the run.
      */
     private fun retireFastModeForReplacedRequest(previous: HelperRequest?, next: HelperRequest?) {
         if (previous == null || (!fastModeActive && !autoRetryActive)) return
@@ -2500,9 +2499,13 @@ class MainActivity : ComponentActivity() {
             return
         }
         appendLog("Fast Mode stopped: a new request replaced ${previous.packageName}.", LogLevel.Info)
-        // The download keeps the same epoch until a new one starts; remember it so its
-        // failure or cancellation cannot advance or end the new request's run.
-        if (DownloadJobManager.activeJob != null) retiredDownloadEpoch = DownloadJobManager.currentEpoch
+        // Its file cannot answer the new request, so stop the download. Its events keep the
+        // same epoch until a new download starts; remember it so none of them (progress,
+        // failure, cancellation) can touch the new request's run or screen.
+        if (DownloadJobManager.activeJob != null) {
+            retiredDownloadEpoch = DownloadJobManager.currentEpoch
+            cancelDownload()
+        }
         sourcePrefetch.cancel()
         fastModeActive = false
         fastModeQueue = null
@@ -2892,6 +2895,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDownloadEvent(event: DownloadJobManager.Event?) {
+        // Progress and status updates carry no epoch. While no download has started since a
+        // replaced request's download was retired, any such update is that download's.
+        if (retiredDownloadEpoch == DownloadJobManager.currentEpoch &&
+            event != null &&
+            event !is DownloadJobManager.Event.Completed &&
+            event !is DownloadJobManager.Event.Failed &&
+            event !is DownloadJobManager.Event.Cancelled
+        ) {
+            return
+        }
         when (event) {
             null -> Unit
             is DownloadJobManager.Event.Paused -> {
