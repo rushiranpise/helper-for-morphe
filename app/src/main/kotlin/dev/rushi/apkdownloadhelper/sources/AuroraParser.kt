@@ -24,6 +24,10 @@ import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 private const val AURORA_SIGN_IN_ATTEMPTS = 2
 private const val AURORA_SIGN_IN_RETRY_DELAY_MS = 1_500L
 
+/** Aurora's token JSON as [AuthData], or null when the body holds no usable login. */
+internal fun parseAuroraAuthData(json: String): AuthData? =
+    gson.fromJson(json, AuthData::class.java)?.takeIf { !it.authToken.isNullOrBlank() }
+
 /** What a failed Aurora sign-in says, given the last attempt's failure (e.g. "HTTP 500"). */
 internal fun auroraSignInFailedMessage(lastFailure: String?): String =
     "Aurora sign-in failed" + (lastFailure?.let { " ($it)" } ?: "") +
@@ -172,12 +176,19 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
             val result = runCatching { playHttpClient.postAuth(AURORA_AUTH_URL, body) }
             val response = result.getOrNull()
             if (response != null && response.isSuccessful) {
-                return gson.fromJson(String(response.responseBytes), AuthData::class.java).also {
-                    playAuthData = it
+                // A 200 with an empty or broken body is a failed sign-in too: retry it, and
+                // never cache it.
+                val decoded = runCatching { parseAuroraAuthData(String(response.responseBytes)) }
+                decoded.getOrNull()?.let { auth ->
+                    playAuthData = auth
+                    return auth
                 }
+                lastError = decoded.exceptionOrNull()
+                lastFailure = "unreadable sign-in response"
+            } else {
+                lastError = result.exceptionOrNull()
+                lastFailure = response?.let { "HTTP ${it.code}" } ?: lastError?.message ?: "no response"
             }
-            lastError = result.exceptionOrNull()
-            lastFailure = response?.let { "HTTP ${it.code}" } ?: lastError?.message ?: "no response"
             Log.w(TAG, "Aurora sign-in attempt ${attempt + 1} failed: $lastFailure", lastError)
         }
         throw SourceSignInException(auroraSignInFailedMessage(lastFailure), lastError)

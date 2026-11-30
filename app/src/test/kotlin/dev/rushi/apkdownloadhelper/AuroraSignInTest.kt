@@ -5,6 +5,7 @@ import dev.rushi.apkdownloadhelper.sources.*
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,6 +23,23 @@ class AuroraSignInTest {
         val error = SourceSignInException(auroraSignInFailedMessage("HTTP 500"))
         // Without the special case this would read "Aurora returned HTTP 500 during check".
         assertEquals(error.message, sourceFailureMessage(DownloadSource.AURORA, error))
+    }
+
+    @Test
+    fun `an empty or tokenless sign-in body is not a login`() {
+        assertNull(parseAuroraAuthData("null"))
+        assertNull(parseAuroraAuthData("""{"email":"x@example.com"}"""))
+    }
+
+    @Test
+    fun `a sign-in body with a token is a login`() {
+        val auth = parseAuroraAuthData("""{"email":"x@example.com","authToken":"t"}""")
+        assertEquals("t", auth?.authToken)
+    }
+
+    @Test
+    fun `a broken sign-in body throws so the retry loop can catch it`() {
+        assertTrue(runCatching { parseAuroraAuthData("{not json") }.isFailure)
     }
 
     @Test

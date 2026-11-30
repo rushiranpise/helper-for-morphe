@@ -2704,7 +2704,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
             recordFailedAttempt(source, CandidateOption.LATEST)
-            appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
+            val failure = outcome?.errorMessage?.takeIf { candidates.isEmpty() }
+            if (failure != null) {
+                appendLog("Fast Mode: ${source.label}: $failure", LogLevel.Warning)
+            } else {
+                appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
+            }
         }
         fastModeActive = false
         fastModeQueue = null
