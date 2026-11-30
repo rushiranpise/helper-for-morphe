@@ -1,8 +1,6 @@
 package dev.rushi.apkdownloadhelper
 
-import android.app.ActivityManager
 import android.app.Notification
-import android.content.BroadcastReceiver
 import android.view.View
 import android.widget.RemoteViews
 import android.app.NotificationChannel
@@ -1467,6 +1465,8 @@ internal class DownloadService : Service() {
     /**
      * Tapping a notification brings the Morphe task (with the helper screen on top)
      * to the front. With no known caller task, falls back to launching this app.
+     * An activity does the routing because Android 12+ blocks notification
+     * trampolines that start an activity from a broadcast receiver.
      */
     private fun returnToMorpheIntent(job: DownloadJobManager.DownloadJob?): PendingIntent {
         if (job == null || job.callerTaskId == -1) {
@@ -1474,52 +1474,15 @@ internal class DownloadService : Service() {
         }
         // PendingIntent identity ignores extras, so the job epoch goes into the data URI:
         // one job shares it across its notifications, another job gets its own.
-        return PendingIntent.getBroadcast(
+        return PendingIntent.getActivity(
             this,
             3,
-            Intent(this, ReturnToRequestReceiver::class.java)
+            Intent(this, ReturnToRequestActivity::class.java)
                 .setData(Uri.parse("apk-helper://return/${job.epoch}"))
-                .putExtra(ReturnToRequestReceiver.EXTRA_TASK_ID, job.callerTaskId)
-                .putExtra(ReturnToRequestReceiver.EXTRA_CALLER_PACKAGE, job.request.callerPackage),
+                .putExtra(ReturnToRequestActivity.EXTRA_TASK_ID, job.callerTaskId)
+                .putExtra(ReturnToRequestActivity.EXTRA_CALLER_PACKAGE, job.request.callerPackage),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    class ReturnToRequestReceiver : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            // 1) Bring the existing Morphe task (helper screen on top) to the front.
-            val taskId = intent.getIntExtra(EXTRA_TASK_ID, -1)
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            if (taskId != -1 && am != null) {
-                // moveTaskToFront gives no sign when the task is missing, and appTasks does
-                // not list Morphe's task (the helper screen sits inside it). So the helper
-                // screen reports itself while alive, and only then is the task moved.
-                val taskExists = DownloadJobManager.liveHelperTaskId == taskId
-                if (taskExists) {
-                    val moved = runCatching {
-                        @Suppress("DEPRECATION")
-                        am.moveTaskToFront(taskId, ActivityManager.MOVE_TASK_WITH_HOME)
-                        true
-                    }.getOrDefault(false)
-                    if (moved) return
-                }
-            }
-            // 2) The task is gone: open Morphe itself.
-            // 3) Morphe not launchable: open this app.
-            val callerPackage = intent.getStringExtra(EXTRA_CALLER_PACKAGE)
-            val fallback = (callerPackage
-                ?.takeIf { it.isNotBlank() }
-                ?.let { context.packageManager.getLaunchIntentForPackage(it) }
-                ?: context.packageManager.getLaunchIntentForPackage(context.packageName))
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ?: return
-            runCatching { context.startActivity(fallback) }
-        }
-
-        companion object {
-            const val EXTRA_TASK_ID = "task_id"
-            const val EXTRA_CALLER_PACKAGE = "caller_package"
-        }
     }
 
     private fun requestContentIntent(extras: Bundle?): PendingIntent {
