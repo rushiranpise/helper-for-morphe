@@ -365,6 +365,7 @@ internal fun CaptchaBrowserScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(top = 6.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
