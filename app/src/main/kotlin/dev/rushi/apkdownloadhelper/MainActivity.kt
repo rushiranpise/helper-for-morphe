@@ -428,8 +428,14 @@ class MainActivity : ComponentActivity() {
     private var autoRetryTarget: DownloadCandidate? = null
     private var fastModeActive = false
     private var fastModeQueue: MutableList<DownloadSource>? = null
-    /** True once a Fast Mode source lookup in this run finished without failing. */
+    /**
+     * True once this Fast Mode run knows the answer for at least one source: a lookup that
+     * finished without failing, or a cached or preflight miss. A browser-only source (Play)
+     * checks nothing, so it does not count.
+     */
     private var anyLookupCompleted = false
+    /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
+    private var fastModeRunId = 0
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
 
     // ALWAYS_ASK: which version the user picked for the current request.
@@ -1253,6 +1259,7 @@ class MainActivity : ComponentActivity() {
         autoRetryTarget = null
         fastModeActive = true
         fastModeQueue = sources.toMutableList()
+        fastModeRunId++
         anyLookupCompleted = false
         failedAttempts = emptySet()
         lastFailureMessage = null
@@ -2356,6 +2363,7 @@ class MainActivity : ComponentActivity() {
         fastModeQueue = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
             .toMutableList()
+        fastModeRunId++
         anyLookupCompleted = false
         if (policy == FastModePolicy.ALWAYS_ASK) {
             appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
@@ -2496,9 +2504,13 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNext(request: HelperRequest) {
         val queue = fastModeQueue ?: return
+        // A newer request or run replaces the queue; an older loop still resuming from a
+        // lookup must then stop without touching the new run's state.
+        val runId = fastModeRunId
+        fun isCurrentRun() = fastModeActive && fastModeRunId == runId
         while (queue.isNotEmpty()) {
             // The user may have cancelled while a source was resolving.
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2512,9 +2524,13 @@ class MainActivity : ComponentActivity() {
                     LogLevel.Info
                 )
                 recordFailedAttempt(source, CandidateOption.REQUESTED)
+                // A known miss is an answer: the source was checked, it just lacks the build.
+                anyLookupCompleted = true
                 continue
             }
             if (skipApkCubeIfPreflightFoundNoMatch(request, source, CandidateOption.REQUESTED)) {
+                if (!isCurrentRun()) return
+                anyLookupCompleted = true
                 continue
             }
             appendLog("Fast Mode: checking ${source.label} for ${request.requestedVersionLabel}...")
@@ -2525,8 +2541,9 @@ class MainActivity : ComponentActivity() {
                 runSourceLookup { fastModeFindCandidate(request, source) }
                     .getOrElse { error -> FastModeFindResult.Failed(sourceFailureMessage(source, error)) }
             }
-            if (!fastModeActive) return
-            if (result !is FastModeFindResult.Failed) anyLookupCompleted = true
+            if (!isCurrentRun()) return
+            // Play has no parser: its link is for the user to follow and checks nothing.
+            if (result !is FastModeFindResult.Failed && source in parsers) anyLookupCompleted = true
             when (result) {
                 is FastModeFindResult.Exact -> {
                     val candidate = result.candidate
@@ -2550,7 +2567,7 @@ class MainActivity : ComponentActivity() {
                         )
                         val decision = decisionGate.await()
                         fastModeDecision = null
-                        if (!fastModeActive || decision == null) return
+                        if (!isCurrentRun() || decision == null) return
                         if (decision == FastModeChoice.USE) {
                             appendLog(
                                 "Fast Mode: opening ${source.label} to solve the captcha.",
@@ -2600,7 +2617,7 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                     val decision = decisionGate.await()
-                    if (!fastModeActive || decision == null) return
+                    if (!isCurrentRun() || decision == null) return
                     if (decision == FastModeChoice.USE) {
                         appendLog(
                             "Fast Mode: using ${candidate.versionDisplay} from ${source.label} " +
@@ -2634,6 +2651,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (!isCurrentRun()) return
         fastModeActive = false
         fastModeQueue = null
         val message = if (anyLookupCompleted) {
