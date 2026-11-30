@@ -1,6 +1,8 @@
 package dev.rushi.apkdownloadhelper
 
+import dev.rushi.apkdownloadhelper.download.LeanbackLauncherTracker
 import dev.rushi.apkdownloadhelper.download.ManifestDeviceDeclarations
+import dev.rushi.apkdownloadhelper.download.isUsesFeatureRequired
 import dev.rushi.apkdownloadhelper.download.supportedFormFactors
 import dev.rushi.apkdownloadhelper.play.*
 import dev.rushi.apkdownloadhelper.sources.AptoideParser
@@ -291,7 +293,38 @@ class DeviceTargetingTest {
         assertFalse(entry("tv").fitsFormFactorOf(testRequest().copy(formFactor = FormFactor.WEARABLE)))
     }
 
+    @Test
+    fun `a download whose manifest did not match is never reused`() {
+        assertFalse(entry("tv").copy(formFactorMismatch = true).fitsFormFactorOf(tvRequest))
+    }
+
     // --- What a downloaded build's manifest says ---
+
+    @Test
+    fun `uses-feature required defaults to true and an unresolved value counts as optional`() {
+        assertTrue(isUsesFeatureRequired(null))
+        assertTrue(isUsesFeatureRequired("true"))
+        assertFalse(isUsesFeatureRequired("false"))
+        assertFalse(isUsesFeatureRequired("resourceId:0x7f050001"))
+    }
+
+    @Test
+    fun `only an activity's leanback launcher entry counts, not one in queries`() {
+        val queries = LeanbackLauncherTracker().apply {
+            start("queries"); start("intent")
+            start("category", "android.intent.category.LEANBACK_LAUNCHER")
+            end("category"); end("intent"); end("queries")
+            start("activity"); start("intent-filter")
+            start("category", "android.intent.category.LAUNCHER")
+        }
+        assertFalse(queries.found)
+
+        val alias = LeanbackLauncherTracker().apply {
+            start("activity-alias"); start("intent-filter")
+            start("category", "android.intent.category.LEANBACK_LAUNCHER")
+        }
+        assertTrue(alias.found)
+    }
 
     @Test
     fun `a phone-only manifest supports only phones`() {

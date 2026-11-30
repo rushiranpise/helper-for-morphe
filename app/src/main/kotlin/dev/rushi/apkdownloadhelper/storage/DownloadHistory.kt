@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
+import dev.rushi.apkdownloadhelper.download.readSupportedFormFactors
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
@@ -44,7 +45,12 @@ internal data class DownloadHistoryEntry(
      * Morphe's form factor for the request this file was downloaded for ("tv", ...).
      * Null for phone builds and for every entry recorded before form factors existed.
      */
-    val formFactor: String? = null
+    val formFactor: String? = null,
+    /**
+     * True when the file's manifest showed it is not for [formFactor]'s device type (a
+     * manual download delivered with a warning). Such a file is never offered again.
+     */
+    val formFactorMismatch: Boolean = false
 )
 
 /**
@@ -54,6 +60,7 @@ internal data class DownloadHistoryEntry(
  * every entry was a phone entry, so for those requests nothing changes.
  */
 internal fun DownloadHistoryEntry.fitsFormFactorOf(request: HelperRequest): Boolean {
+    if (formFactorMismatch) return false
     val wanted = request.formFactor?.takeIf { it.isNonMobile }?.extraValue
     val stored = formFactor?.takeIf { it != DownloadHelperContract.FORM_FACTOR_MOBILE }
     return wanted == stored
@@ -140,6 +147,10 @@ internal fun Context.recordHandOff(
     scanVerdict: ScanVerdict? = null
 ) {
     val obb = obbContentsIn(file)
+    val wantedFormFactor = request.formFactor?.takeIf { it.isNonMobile }
+    // A manifest that cannot be read is not judged, as in validation.
+    val formFactorMismatch = wantedFormFactor != null &&
+        readSupportedFormFactors(file)?.let { wantedFormFactor !in it } == true
     val details = runCatching {
         val d = inspectArchiveFile(this, file)
         if (d.packageName.isNullOrBlank() && d.appName.isNullOrBlank() &&
@@ -183,7 +194,8 @@ internal fun Context.recordHandOff(
             scanVerdict = scanVerdict,
             obbContents = obb,
             details = details,
-            formFactor = request.formFactor?.takeIf { it.isNonMobile }?.extraValue
+            formFactor = wantedFormFactor?.extraValue,
+            formFactorMismatch = formFactorMismatch
         )
     )
 }

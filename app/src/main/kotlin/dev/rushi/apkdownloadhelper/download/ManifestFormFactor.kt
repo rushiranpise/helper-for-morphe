@@ -98,29 +98,68 @@ internal fun parseManifestDeviceDeclarations(manifest: ByteArray): ManifestDevic
         streamer.result()
     }.getOrNull()
 
-private class DeviceDeclarationStreamer : XmlStreamer {
-    private val features = linkedMapOf<String, Boolean>()
-    private var leanbackLauncher = false
-    private var split = false
+/**
+ * Whether a `uses-feature` is required, from its raw `android:required` value. A missing
+ * attribute means required (Android's default); a literal `false` means optional. A value
+ * the parser could not resolve (a resource reference, read without the resource table) is
+ * treated as optional, so a build is never rejected on a guess.
+ */
+internal fun isUsesFeatureRequired(rawValue: String?): Boolean = when (rawValue?.trim()?.lowercase(Locale.US)) {
+    null -> true
+    "true" -> true
+    else -> false
+}
 
-    fun result() = ManifestDeviceDeclarations(features, leanbackLauncher, split)
+/**
+ * Tracks whether a LEANBACK_LAUNCHER category sits in an activity's (or activity
+ * alias's) intent filter. The same category inside `<queries>` only asks to see TV
+ * launcher apps and says nothing about this app's own devices.
+ */
+internal class LeanbackLauncherTracker {
+    private var activityDepth = 0
+    private var intentFilterDepth = 0
+    var found = false
+        private set
 
-    override fun onStartTag(tag: XmlNodeStartTag) {
-        val attributes = tag.attributes ?: return
-        when (tag.name) {
-            "manifest" -> split = !attributes.getString("split").isNullOrBlank()
-            "uses-feature" -> {
-                val name = attributes.getString("name")?.takeIf(String::isNotBlank) ?: return
-                val required = attributes.getString("required")?.lowercase(Locale.US) != "false"
-                features[name] = (features[name] ?: false) || required
-            }
-            "category" -> if (attributes.getString("name") == LEANBACK_LAUNCHER_CATEGORY) {
-                leanbackLauncher = true
+    fun start(tagName: String?, categoryName: String? = null) {
+        when (tagName) {
+            "activity", "activity-alias" -> activityDepth++
+            "intent-filter" -> if (activityDepth > 0) intentFilterDepth++
+            "category" -> if (intentFilterDepth > 0 && categoryName == LEANBACK_LAUNCHER_CATEGORY) {
+                found = true
             }
         }
     }
 
-    override fun onEndTag(tag: XmlNodeEndTag) = Unit
+    fun end(tagName: String?) {
+        when (tagName) {
+            "activity", "activity-alias" -> if (activityDepth > 0) activityDepth--
+            "intent-filter" -> if (intentFilterDepth > 0) intentFilterDepth--
+        }
+    }
+}
+
+private class DeviceDeclarationStreamer : XmlStreamer {
+    private val features = linkedMapOf<String, Boolean>()
+    private val leanback = LeanbackLauncherTracker()
+    private var split = false
+
+    fun result() = ManifestDeviceDeclarations(features, leanback.found, split)
+
+    override fun onStartTag(tag: XmlNodeStartTag) {
+        val attributes = tag.attributes
+        when (tag.name) {
+            "manifest" -> split = !attributes?.getString("split").isNullOrBlank()
+            "uses-feature" -> {
+                val name = attributes?.getString("name")?.takeIf(String::isNotBlank) ?: return
+                val required = isUsesFeatureRequired(attributes.getString("required"))
+                features[name] = (features[name] ?: false) || required
+            }
+            else -> leanback.start(tag.name, attributes?.getString("name"))
+        }
+    }
+
+    override fun onEndTag(tag: XmlNodeEndTag) = leanback.end(tag.name)
     override fun onCData(cData: XmlCData) = Unit
     override fun onNamespaceStart(tag: XmlNamespaceStartTag) = Unit
     override fun onNamespaceEnd(tag: XmlNamespaceEndTag) = Unit
