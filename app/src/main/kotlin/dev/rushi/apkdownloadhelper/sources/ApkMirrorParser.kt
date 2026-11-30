@@ -903,18 +903,33 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         // per-dpi). Numbering them only matters when there is more than one, which
         // is exactly the case where two cards can otherwise look identical.
         val multiVariant = selectedVariants.size > 1
-        return selectedVariants
+        // A Play-only variant says nothing about its siblings: keep the hosted ones, and
+        // report the release as not hosted only when every selected variant is Play-only.
+        var notHosted: SourceNotHostedException? = null
+        var notHostedCount = 0
+        val candidates = selectedVariants
             .mapNotNull { variant ->
-                apkMirrorDirectCandidateFromReleaseUrl(
-                    request = request,
-                    releaseUrl = releaseUrl,
-                    versionName = versionName,
-                    option = option,
-                    variant = variant,
-                    variantNumber = variant?.number?.takeIf { multiVariant }
-                )
+                try {
+                    apkMirrorDirectCandidateFromReleaseUrl(
+                        request = request,
+                        releaseUrl = releaseUrl,
+                        versionName = versionName,
+                        option = option,
+                        variant = variant,
+                        variantNumber = variant?.number?.takeIf { multiVariant }
+                    )
+                } catch (error: SourceNotHostedException) {
+                    Log.w(TAG, "APKMirror variant is Play-only: ${variant?.url ?: releaseUrl}")
+                    notHosted = error
+                    notHostedCount++
+                    null
+                }
             }
             .distinctBy(DownloadCandidate::identityKey)
+        if (candidates.isEmpty() && notHostedCount == selectedVariants.size) {
+            notHosted?.let { throw it }
+        }
+        return candidates
     }
 
     private fun apkMirrorDirectCandidateFromReleaseUrl(

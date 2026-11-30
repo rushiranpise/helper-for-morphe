@@ -437,6 +437,70 @@ class ApkMirrorParserTest {
         </div>
     """.trimIndent()
 
+    private fun playOnlyReleaseFetcher(secondVariantHosted: Boolean): Pair<FakeSourceTextFetcher, String> {
+        val releaseUrl = "https://www.apkmirror.com/apk/example-org/example-app/2-0-0-release/"
+        val playOnly = "$releaseUrl/example-app-2-0-0-android-apk-download/"
+        val second = "$releaseUrl/example-app-2-0-0-2-android-apk-download/"
+        val finalUrl = "https://www.apkmirror.com/download.php?id=200&key=b"
+        val playButton = """<html><body><a class="downloadButton" href="/wp-content/themes/APKMirror/download.php?id=1&amp;key=k">Play Store Download</a></body></html>"""
+        val fetcher = FakeSourceTextFetcher(
+            pages = mapOf(
+                searchUrl to """<html><body><a href="/apk/example-org/example-app/">Example App</a></body></html>""",
+                appPageUrl to """<html><body><span id="$packageName">Example App</span></body></html>""",
+                uploadsUrl to """<html><body><a href="/apk/example-org/example-app/2-0-0-release/">2.0.0</a></body></html>""",
+                releaseUrl to
+                    """<html><body><div class="table topmargin variants-table">
+                         <div class="table-row headerFont">
+                           <div class="table-cell">Variant</div>
+                           <div class="table-cell">Architecture</div>
+                           <div class="table-cell">Minimum Version</div>
+                           <div class="table-cell">Screen DPI</div>
+                         </div>
+                         ${apkMirrorVariantRow("APK", "universal", "Android 10+", "nodpi", playOnly)}
+                         ${apkMirrorVariantRow("APK", "universal", "Android 10+", "nodpi", second)}
+                       </div></body></html>""",
+                playOnly to playButton,
+                second to if (secondVariantHosted) {
+                    """<html><body><a class="downloadButton" href="$second/download/">Download APK</a></body></html>"""
+                } else {
+                    playButton
+                },
+                "$second/download/" to """<html><body><a id="download-link" href="$finalUrl"></a></body></html>"""
+            )
+        )
+        return fetcher to finalUrl
+    }
+
+    @Test
+    fun findCandidates_requested_keepsHostedVariantBesideAPlayOnlyOne() = runBlocking {
+        val (fetcher, finalUrl) = playOnlyReleaseFetcher(secondVariantHosted = true)
+
+        val candidates = ApkMirrorParser(parserContext(fetcher)).findCandidates(
+            testRequest(packageName = packageName, versionName = "2.0.0"),
+            CandidateOption.REQUESTED
+        )
+
+        assertEquals(1, candidates.size)
+        assertTrue(candidates.single().directDownload)
+        assertTrue(candidates.single().url.startsWith(finalUrl))
+    }
+
+    @Test
+    fun findCandidates_requested_isNotHostedOnlyWhenEveryVariantIsPlayOnly() {
+        val (fetcher, _) = playOnlyReleaseFetcher(secondVariantHosted = false)
+
+        val result = runBlocking {
+            runCatching {
+                ApkMirrorParser(parserContext(fetcher)).findCandidates(
+                    testRequest(packageName = packageName, versionName = "2.0.0"),
+                    CandidateOption.REQUESTED
+                )
+            }
+        }
+
+        assertTrue(result.exceptionOrNull() is SourceNotHostedException)
+    }
+
     @Test
     fun findCandidates_requested_matchesVariantBuildCodeExactly() = runBlocking {
         val releaseUrl = "https://www.apkmirror.com/apk/example-org/example-app/2-0-0-release/"
