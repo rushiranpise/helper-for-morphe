@@ -31,8 +31,35 @@ internal data class HelperRequest(
     /** Screen density in dpi, used to rank density-specific source variants. */
     val deviceDpi: Int? = null,
     /** APKMirror only: opt in to density-specific rows instead of nodpi. */
-    val preferDensitySpecificVariants: Boolean = false
+    val preferDensitySpecificVariants: Boolean = false,
+    /**
+     * Device the build is for (protocol 3). Null when the caller did not say, which is
+     * every Morphe before protocol 3: the helper then behaves exactly as it always has.
+     */
+    val formFactor: FormFactor? = null,
+    /**
+     * Build code of the requested version for the device ABI (protocol 3), when the
+     * patch bundle declares one. It is the code to try before the others.
+     */
+    val deviceVersionCode: Long? = null,
+    /** Lowest Android API level the requested version runs on (protocol 3), when declared. */
+    val minSdk: Int? = null,
+    /** The app's accent color as 0xAARRGGBB (protocol 3), when the bundle declares one. */
+    val appColor: Int? = null,
+    /**
+     * Morphe's own web-search link for the requested build (protocol 3). It already names
+     * the device build code and a non-phone form factor, and answers with redirects.
+     */
+    val webSearchUrl: String? = null,
+    /**
+     * The kind of device the helper itself runs on, set by [withRunningFormFactor].
+     * Only consulted when [formFactor] names a non-phone build.
+     */
+    val runningFormFactor: FormFactor? = null
 ) {
+    fun withRunningFormFactor(formFactor: FormFactor): HelperRequest =
+        copy(runningFormFactor = formFactor)
+
     fun withDeviceDpi(
         dpi: Int,
         preferDensitySpecificVariants: Boolean = this.preferDensitySpecificVariants
@@ -42,10 +69,18 @@ internal data class HelperRequest(
     )
 
     val availableAbis: List<String>
-        get() = supportedAbis
-            .ifEmpty { Build.SUPPORTED_ABIS.toList() }
-            .mapNotNull { it.trim().takeIf(String::isNotBlank) }
-            .distinct()
+        get() {
+            val deviceAbis = supportedAbis
+                .ifEmpty { Build.SUPPORTED_ABIS.toList() }
+                .mapNotNull { it.trim().takeIf(String::isNotBlank) }
+            // A TV, watch or car build requested from a phone runs on that other device,
+            // whose ABIs Morphe does not know: 32-bit ARM first, then the phone's.
+            return if (targetsOtherDevice) {
+                (OTHER_DEVICE_PREFERRED_ABIS + deviceAbis).distinct()
+            } else {
+                deviceAbis.distinct()
+            }
+        }
 
     val requestedVersionName: String?
         get() = versionName
@@ -80,9 +115,16 @@ internal data class HelperRequest(
 
     val requestedVersionCodes: Set<Long>
         get() = buildSet {
+            // The build for this device's ABI goes first, so sources that try codes in
+            // order ask for the one that runs here before any other ABI's build. Morphe
+            // picks that code from the phone's ABIs, so for a build that runs on another
+            // device it is just one of the codes, in Morphe's order.
+            val deviceCode = deviceVersionCode?.takeIf { it > 0L }
+            if (!targetsOtherDevice) deviceCode?.let(::add)
             versionCode?.takeIf { it > 0L }?.let(::add)
             embeddedVersionCode?.takeIf { it > 0L }?.let(::add)
             addAll(versionCodes.filter { it > 0L })
+            if (targetsOtherDevice) deviceCode?.let(::add)
         }
 
     val knownVersionNames: List<String>
@@ -298,8 +340,41 @@ internal data class HelperRequest(
                     ?: "https://www.apkmirror.com/?post_type=app_release&searchtype=app&s=$packageName",
                 sourceHintUrls = intent
                     .getStringArrayListExtra(DownloadHelperContract.EXTRA_SOURCE_HINT_URLS)
-                    .orEmpty()
+                    .orEmpty(),
+                formFactor = FormFactor.fromExtra(
+                    intent.getStringExtra(DownloadHelperContract.EXTRA_FORM_FACTOR)
+                ),
+                deviceVersionCode = intent.positiveLongExtra(DownloadHelperContract.EXTRA_DEVICE_VERSION_CODE),
+                minSdk = intent.positiveIntExtra(DownloadHelperContract.EXTRA_MIN_SDK),
+                appColor = if (intent.hasExtra(DownloadHelperContract.EXTRA_APP_COLOR)) {
+                    intent.getIntExtra(DownloadHelperContract.EXTRA_APP_COLOR, 0)
+                } else {
+                    null
+                },
+                webSearchUrl = webSearchUrlOrNull(
+                    intent.getStringExtra(DownloadHelperContract.EXTRA_WEB_SEARCH_URL)
+                )
             )
+        }
+
+        /** A web-search link worth following: an http(s) URL, otherwise null. */
+        internal fun webSearchUrlOrNull(value: String?): String? =
+            value?.trim()?.takeIf {
+                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+            }
+
+        /** A positive long extra sent as either a long or an int, or null when absent. */
+        private fun Intent.positiveLongExtra(name: String): Long? {
+            if (!hasExtra(name)) return null
+            return getLongExtra(name, 0L).takeIf { it > 0L }
+                ?: getIntExtra(name, 0).toLong().takeIf { it > 0L }
+        }
+
+        /** A positive int extra sent as either an int or a long, or null when absent. */
+        private fun Intent.positiveIntExtra(name: String): Int? {
+            if (!hasExtra(name)) return null
+            return getIntExtra(name, 0).takeIf { it > 0 }
+                ?: getLongExtra(name, 0L).takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
         }
     }
 }

@@ -1,6 +1,7 @@
 package dev.rushi.apkdownloadhelper.sources
 
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
@@ -68,8 +69,10 @@ internal class ResolvedLinkCache(
  *
  * Each is `pkg~version~abi`, with a build code appended when the request carries one.
  * Morphe added the build code (and an optional form factor after it) so the resolver
- * can pick one APKMirror variant instead of a release page. The helper has no form
- * factor in the intent.
+ * can pick one APKMirror variant instead of a release page. A request that names a
+ * form factor other than a phone (protocol 3) gets it appended to every query, the way
+ * Morphe builds its own link; a phone request or one without a form factor does not,
+ * so those queries are unchanged.
  *
  * A patch source can declare one build per ABI (Hushfacebook names an arm64-v8a build
  * and an armeabi-v7a build for the same version), and Morphe then sends every code
@@ -84,11 +87,54 @@ internal fun morpheResolveQueries(request: HelperRequest): List<String> {
         ?: "any"
     val abi = request.availableAbis.firstOrNull()?.takeIf(String::isNotBlank) ?: "arm64-v8a"
     val base = listOf(request.packageName, version, abi)
-    val buildCodes = (listOfNotNull(request.versionCode) + request.versionCodes)
+    // The device's own build first when Morphe names it, then the rest in Morphe's order.
+    // Morphe picks that code from the phone's ABIs, so for a build that runs on another
+    // device it goes last instead.
+    val deviceCode = listOfNotNull(request.deviceVersionCode)
+    val buildCodes = (
+        (if (request.targetsOtherDevice) emptyList() else deviceCode) +
+            listOfNotNull(request.versionCode) +
+            request.versionCodes +
+            (if (request.targetsOtherDevice) deviceCode else emptyList())
+        )
         .filter { it > 0L }
         .distinct()
-    return buildCodes.map { code -> (base + code.toString()).joinToString("~") } +
-        base.joinToString("~")
+    val formFactor = request.formFactor?.takeIf { it.isNonMobile }?.extraValue
+    fun query(parts: List<String>) = (parts + listOfNotNull(formFactor)).joinToString("~")
+    return buildCodes.map { code -> query(base + code.toString()) } + query(base)
+}
+
+/**
+ * Morphe's own web-search link for [request] (protocol 3), when it points at the
+ * resolver. It names the build and form factor exactly as Morphe chose them, so it is
+ * asked before the queries this helper builds. Anything that is not a resolver link is
+ * ignored rather than followed.
+ */
+internal fun morpheManagerSearchUrl(request: HelperRequest): String? {
+    val url = request.webSearchUrl ?: return null
+    if (urlHostOf(url) != RESOLVER_HOST) return null
+    val path = runCatching { java.net.URI(url).rawPath.orEmpty() }.getOrNull() ?: return null
+    return url.takeIf { path.startsWith("/v2/web-search/") }
+}
+
+/** The resolver URL for one of [morpheResolveQueries]. */
+internal fun morpheResolveUrl(query: String): String =
+    "https://$RESOLVER_HOST/v2/web-search/" + URLEncoder.encode(query, "UTF-8")
+        .replace("+", "%20")
+        .replace("%7E", "~")
+
+/**
+ * Every resolver link to try for [request], best first: Morphe's own link when it sent
+ * one (protocol 3), then the helper's queries. Without that link the list is exactly
+ * the helper's queries, as before.
+ */
+internal fun morpheResolveStartUrls(request: HelperRequest): List<String> {
+    val managerUrl = listOfNotNull(morpheManagerSearchUrl(request))
+    val helperUrls = morpheResolveQueries(request).map(::morpheResolveUrl)
+    // Morphe names the build for the phone's ABI. For a build that runs on another
+    // device the helper's own queries, which ask for 32-bit ARM first, go ahead of it.
+    val ordered = if (request.targetsOtherDevice) helperUrls + managerUrl else managerUrl + helperUrls
+    return ordered.distinct()
 }
 
 /** The best of [morpheResolveQueries]: the query a request with at most one build code sends. */
@@ -189,8 +235,6 @@ internal fun apkMirrorAppPageOfReleaseUrl(releaseUrl: String): String? {
  */
 internal object MorpheResolver {
 
-    private const val API = "https://$RESOLVER_HOST"
-
     /** Morphe's own dialog identifies itself this way; anything else is refused. */
     private const val USER_AGENT = "Morphe-Manager/1.0"
 
@@ -215,42 +259,40 @@ internal object MorpheResolver {
      * no query names a build, the first answer of any kind is kept, as before.
      */
     fun resolve(request: HelperRequest): String? {
-        val queries = morpheResolveQueries(request)
+        val startUrls = morpheResolveStartUrls(request)
         var fallback: String? = null
-        for (query in queries) {
-            val resolved = resolveQuery(query) ?: continue
-            if (queries.size == 1 || resolvedUrlNamesOneBuild(resolved)) return resolved
+        for (startUrl in startUrls) {
+            val resolved = resolveStartUrl(startUrl) ?: continue
+            if (startUrls.size == 1 || resolvedUrlNamesOneBuild(resolved)) return resolved
             if (fallback == null) fallback = resolved
         }
         return fallback
     }
 
-    private fun resolveQuery(query: String): String? {
-        cache.get(query)?.let { return it }
+    private fun resolveStartUrl(startUrl: String): String? {
+        cache.get(startUrl)?.let { return it }
 
         // Sources can resolve in parallel. Coalesce the same query so they wait
         // for one resolver chain instead of each starting their own.
-        val task = FutureTask { resolveUncached(query) }
-        val running = inFlight.putIfAbsent(query, task)
+        val task = FutureTask { resolveUncached(startUrl) }
+        val running = inFlight.putIfAbsent(startUrl, task)
         if (running != null) {
             return runCatching { running.get() }.getOrNull()
         }
         return try {
             task.run()
             val resolved = task.get()
-            if (resolved != null) cache.put(query, resolved)
+            if (resolved != null) cache.put(startUrl, resolved)
             resolved
         } catch (error: Exception) {
             null
         } finally {
-            inFlight.remove(query, task)
+            inFlight.remove(startUrl, task)
         }
     }
 
-    private fun resolveUncached(query: String): String? = runCatching {
-        var url = "$API/v2/web-search/" + URLEncoder.encode(query, "UTF-8")
-            .replace("+", "%20")
-            .replace("%7E", "~")
+    private fun resolveUncached(startUrl: String): String? = runCatching {
+        var url = startUrl
 
         repeat(MAX_HOPS) {
             val response = client.newCall(

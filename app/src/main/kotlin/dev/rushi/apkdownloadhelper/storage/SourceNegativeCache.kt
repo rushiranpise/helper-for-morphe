@@ -5,6 +5,7 @@ import dev.rushi.apkdownloadhelper.BuildConfig
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.formFactorKeySuffix
 
 /**
  * Remembers explicit "this source does not have it" answers for a short time.
@@ -86,5 +87,8 @@ internal object SourceNegativeCache {
         append('|').        append(request.requestedVersionNames.sorted().joinToString(","))
         append('|').append(request.requestedVersionCodes.sorted().joinToString(","))
         append('|').append(request.requestedFileKinds.sorted().joinToString(","))
+        // A phone miss says nothing about the TV build and vice versa. Phone requests and
+        // requests without a form factor keep the old key, so existing entries still match.
+        append(request.formFactorKeySuffix)
     }
 }

@@ -8,6 +8,22 @@ missing.
 
 ## Unreleased
 
+TV, Wear OS and car builds, for Morphe Manager versions that say which device a patch is for.
+
+### New
+
+- **Form factor support (helper protocol 3)**: when Morphe asks for a TV, Wear OS or car build, the helper looks for that build instead of the phone build that often shares its package name. Morphe's resolver is asked for that device type, APKMirror prefers the matching edition listing, and Aurora asks Google Play as a TV, Wear OS watch or Android Automotive car, including TV partner features such as the one BBC iPlayer for Android TV requires.
+- **Other sources**: Aptoide is asked for builds that run on a TV. APKPure, APKCube and Uptodown cannot tell TV or watch builds from phone builds; their cards say so, and Fast Mode tries the sources that can pick the right build first.
+- **Device badge**: the request header shows TV, Wear OS or Car for those requests, and uses the app's accent color when Morphe sends one.
+- **Builds for another device**: requested from a phone, 32-bit ARM builds are accepted first and the phone's Android version no longer rejects them. The downloaded file is checked for the requested device type: Fast Mode moves on to the next source, a manual download is delivered with a warning in the log.
+- **Play card**: for a TV, watch or car app requested from a phone, it explains that Google Play can install it on that device.
+
+### Changed
+
+- Morphe's own search link and the build code for the device's ABI are tried first when Morphe sends them.
+- Download history remembers the device type, so a phone APK is never offered for reuse on a TV request.
+- Requests from Morphe versions without form-factor support behave exactly as before.
+
 ### Fixed
 
 - Aurora retries its Google Play sign-in once when the login service fails, and when it still fails it says "Aurora sign-in failed" instead of "no exact match", so a down service no longer looks like Play not having the app. Fast Mode logs why a source failed before moving on.

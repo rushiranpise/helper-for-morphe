@@ -36,10 +36,12 @@ import dev.rushi.apkdownloadhelper.download.httpLoggingInterceptor
 import dev.rushi.apkdownloadhelper.download.normalizedArchiveExtension
 import dev.rushi.apkdownloadhelper.download.packageSplitArchive
 import dev.rushi.apkdownloadhelper.download.readDownloadedApkMetadata
+import dev.rushi.apkdownloadhelper.download.readSupportedFormFactors
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.versionNameEquals
 import dev.rushi.apkdownloadhelper.download.withManualModeHint
 import dev.rushi.apkdownloadhelper.storage.AppLog
+import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.LogLevel
 import dev.rushi.apkdownloadhelper.storage.PREFS_NAME
@@ -48,6 +50,7 @@ import dev.rushi.apkdownloadhelper.storage.VirusTotalScanMode
 import dev.rushi.apkdownloadhelper.storage.cacheHandoff
 import dev.rushi.apkdownloadhelper.storage.DOWNLOADS_FOLDER_NAME
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePath
+import dev.rushi.apkdownloadhelper.storage.fileMissesFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.prepareDownloadHandoff
 import dev.rushi.apkdownloadhelper.storage.recordHandOff
 import dev.rushi.apkdownloadhelper.storage.restoreAndPersistRateLimiter
@@ -59,6 +62,9 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.isNonMobileRequest
+import dev.rushi.apkdownloadhelper.ui.model.pendingFormFactor
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +84,8 @@ import kotlin.math.roundToInt
 
 internal const val ACTION_START_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.START_DOWNLOAD"
 internal const val ACTION_CANCEL_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.CANCEL_DOWNLOAD"
+/** Optional with [ACTION_CANCEL_DOWNLOAD]: cancel only the download with this epoch. */
+internal const val EXTRA_CANCEL_EPOCH = "dev.rushi.apkdownloadhelper.extra.CANCEL_EPOCH"
 internal const val ACTION_RETRY_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.RETRY_DOWNLOAD"
 internal const val ACTION_PAUSE_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.PAUSE_DOWNLOAD"
 internal const val ACTION_RESUME_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.RESUME_DOWNLOAD"
@@ -106,7 +114,18 @@ internal data class PendingDownloadResult(
     val versionName: String?,
     val sourceName: String,
     val requestPackage: String,
-    val callerPackage: String
+    val callerPackage: String,
+    /**
+     * The request's TV / Wear OS / car form factor ("tv", ...). Null for phone requests
+     * and for results saved before form factors existed, which were all phone results.
+     */
+    val formFactor: String? = null,
+    /**
+     * True when the file's manifest showed it is not for [formFactor]'s device type. It is
+     * still handed to the request it was downloaded for (with the validation warning), but
+     * never reused for a later one.
+     */
+    val formFactorMismatch: Boolean = false
 )
 
 /**
@@ -266,7 +285,9 @@ internal object DownloadJobManager {
             versionName = prefs.getString("version_name", null),
             sourceName = prefs.getString("source_name", "") ?: "",
             requestPackage = prefs.getString("request_package", "") ?: "",
-            callerPackage = prefs.getString("caller_package", "") ?: ""
+            callerPackage = prefs.getString("caller_package", "") ?: "",
+            formFactor = prefs.getString("form_factor", null),
+            formFactorMismatch = prefs.getBoolean("form_factor_mismatch", false)
         )
     }
 
@@ -280,6 +301,8 @@ internal object DownloadJobManager {
             .putString("source_name", result.sourceName)
             .putString("request_package", result.requestPackage)
             .putString("caller_package", result.callerPackage)
+            .putString("form_factor", result.formFactor)
+            .putBoolean("form_factor_mismatch", result.formFactorMismatch)
             .apply()
     }
 
@@ -415,6 +438,14 @@ internal class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_CANCEL_DOWNLOAD -> {
+                // A cancel aimed at one download (by its epoch) must not hit a newer one
+                // that started before this intent was handled.
+                val onlyEpoch = intent.getLongExtra(EXTRA_CANCEL_EPOCH, -1L)
+                if (onlyEpoch >= 0L && DownloadJobManager.activeJob?.epoch != onlyEpoch) {
+                    // stopSelf(startId) does nothing if a later start (a new download) came in.
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 cancelDownload()
                 return START_NOT_STICKY
             }
@@ -726,7 +757,9 @@ internal class DownloadService : Service() {
             versionName = candidate.versionName,
             sourceName = candidate.source.label,
             requestPackage = request.packageName,
-            callerPackage = request.callerPackage
+            callerPackage = request.callerPackage,
+            formFactor = request.pendingFormFactor,
+            formFactorMismatch = fileMissesFormFactorOf(request, file)
         )
         DownloadJobManager.persistPendingResult(result, applicationContext)
         recordHandOff(
@@ -1060,6 +1093,8 @@ internal class DownloadService : Service() {
             onProgress = { copied, total -> updateDownloadProgress(candidate, copied, total) },
             onConnections = { connections -> currentConnections = connections }
         )
+        forgetHistoryOf(outputFile)
+        if (outputFile.exists()) outputFile.delete()
         if (!stagedFile.renameTo(outputFile)) {
             stagedFile.copyTo(outputFile, overwrite = true)
             stagedFile.delete()
@@ -1125,8 +1160,24 @@ internal class DownloadService : Service() {
         }
 
         emitPostDownloadStatus(candidate, "Packaging split bundle (.apks)…")
+        forgetHistoryOf(outputFile)
         packageSplitArchive(outputFile, staged)
         return outputFile
+    }
+
+    /**
+     * A new download is about to replace [file]. History records and a pending result that
+     * hand off the cache file share its FileProvider URI, so they would serve the new bytes
+     * (perhaps another device type's build): drop them first. Records for saved copies in
+     * Downloads or a custom folder have their own URIs and stay.
+     */
+    private fun forgetHistoryOf(file: File) {
+        if (!file.exists()) return
+        val uri = runCatching { cacheHandoff(file).uri.toString() }.getOrNull() ?: return
+        DownloadHistoryStore.removeByUris(applicationContext, setOf(uri))
+        if (DownloadJobManager.readPendingResult(applicationContext)?.uri == uri) {
+            DownloadJobManager.clearPendingResult(applicationContext)
+        }
     }
 
     private fun retryNotification(attempt: Int, delayMs: Long) {
@@ -1655,10 +1706,28 @@ internal fun validateDownloadedArtifact(
             .withManualModeHint()
     }
 
+    // Morphe asked for a TV, wearable or car build: make sure the file is one. A file
+    // whose manifest cannot be read is not judged. Fast Mode moves on to the next
+    // source; a manual download is delivered with a warning, since the user chose it.
+    request.formFactor?.takeIf { request.isNonMobileRequest }?.let { wanted ->
+        val supported = readSupportedFormFactors(file)
+        if (supported != null && wanted !in supported) {
+            val found = supported.joinToString(" / ") { it.label }.ifBlank { "unknown" }
+            val message = "Downloaded build is for $found, but Morphe asked for a ${wanted.label} build."
+            if (checkVersionCode) {
+                file.delete()
+                error("$message Try another source.")
+            }
+            AppLog.record(LogLevel.Warning, message)
+        }
+    }
+
     // A bundle whose base APK needs a newer Android than this device cannot be
     // installed or patched. Delete it and fail so Fast Mode moves to the next
-    // source instead of handing back an unusable build.
-    metadata.minSdkVersion?.let { requiredSdk ->
+    // source instead of handing back an unusable build. A TV, wearable or car
+    // build asked for from another kind of device runs on that device, whose
+    // Android version this one says nothing about, so it is not checked here.
+    metadata.minSdkVersion?.takeUnless { request.targetsOtherDevice }?.let { requiredSdk ->
         if (requiredSdk > Build.VERSION.SDK_INT) {
             file.delete()
             error(

@@ -90,6 +90,8 @@ import dev.rushi.apkdownloadhelper.sources.runSourceLookup
 import dev.rushi.apkdownloadhelper.storage.AppLog
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryEntry
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
+import dev.rushi.apkdownloadhelper.storage.fileMissesFormFactorOf
+import dev.rushi.apkdownloadhelper.storage.fitsFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.FastModePolicy
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.LogLevel
@@ -122,6 +124,12 @@ import dev.rushi.apkdownloadhelper.ui.model.BrowserDownloadCapture
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.CandidateResult
+import dev.rushi.apkdownloadhelper.ui.model.formFactorBlindSources
+import dev.rushi.apkdownloadhelper.ui.model.playStoreOtherDeviceNote
+import dev.rushi.apkdownloadhelper.ui.model.withFormFactorCaveats
+import dev.rushi.apkdownloadhelper.ui.model.runningDeviceFormFactor
+import dev.rushi.apkdownloadhelper.ui.model.pendingFormFactor
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import dev.rushi.apkdownloadhelper.ui.screen.captcha.CaptchaBrowserScreen
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
@@ -433,6 +441,10 @@ class MainActivity : ComponentActivity() {
     private var autoRetryTarget: DownloadCandidate? = null
     private var fastModeActive = false
     private var fastModeQueue: MutableList<DownloadSource>? = null
+    /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
+    private var fastModeRunId = 0
+    /** Epoch of a download whose request a newer request replaced (see retireFastModeForReplacedRequest). */
+    private var retiredDownloadEpoch: Long? = null
     /**
      * True once this Fast Mode run knows the answer for at least one source: a lookup that
      * finished without failing, or a cached or preflight miss. A browser-only source (Play)
@@ -441,8 +453,6 @@ class MainActivity : ComponentActivity() {
     private var anyLookupCompleted = false
     /** True once a Fast Mode source lookup in this run failed (sign-in, blocked page, ...). */
     private var anyLookupFailed = false
-    /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
-    private var fastModeRunId = 0
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
 
     // ALWAYS_ASK: which version the user picked for the current request.
@@ -481,7 +491,7 @@ class MainActivity : ComponentActivity() {
         request = HelperRequest.from(intent)?.withDeviceDpi(
             resources.displayMetrics.densityDpi,
             helperSettings.preferDensitySpecificVariants
-        )
+        )?.withRunningFormFactor(runningDeviceFormFactor(this))
         if (intent?.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false) == true) {
             showUpdates = true
         }
@@ -1194,10 +1204,12 @@ class MainActivity : ComponentActivity() {
             installedPackageRefreshToken++
             return
         }
+        val previousRequest = request
         request = HelperRequest.from(intent)?.withDeviceDpi(
             resources.displayMetrics.densityDpi,
             helperSettings.preferDensitySpecificVariants
-        )
+        )?.withRunningFormFactor(runningDeviceFormFactor(this))
+        retireFastModeForReplacedRequest(previousRequest, request)
         requestResetToken++
         startRequestLog(request)
         val activeRequest = request
@@ -1250,7 +1262,9 @@ class MainActivity : ComponentActivity() {
                             fallbackCandidate = resolved.fallbackCandidate
                         )
                     }
-                    ?: ResolveState.Done(resolved.candidates)
+                    // A source that cannot tell a TV, watch or car build from the phone
+                    // build says so on its cards; phone and older requests are unchanged.
+                    ?: ResolveState.Done(activeRequest.withFormFactorCaveats(resolved.candidates))
             recordResolveState(source, option, state)
             updateResolveState(source, option, state)
         }
@@ -2066,7 +2080,8 @@ class MainActivity : ComponentActivity() {
         option = CandidateOption.LATEST,
         directDownload = false,
         versionStatus = VersionStatus.LATEST,
-        formatMatches = true
+        formatMatches = true,
+        note = playStoreOtherDeviceNote(request)
     )
 
     private fun downloadAndReturn(candidate: DownloadCandidate) {
@@ -2122,11 +2137,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun cancelDownload() {
+    private fun cancelDownload(onlyEpoch: Long? = null) {
         appendLog("Cancelling download…", LogLevel.Warning)
         runCatching {
             startService(
                 Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_DOWNLOAD)
+                    .apply { onlyEpoch?.let { putExtra(EXTRA_CANCEL_EPOCH, it) } }
             )
         }.onFailure {
             appendLog("Could not cancel the download.", LogLevel.Error)
@@ -2472,12 +2488,23 @@ class MainActivity : ComponentActivity() {
         // Walk whatever the user has enabled globally; sources that cannot
         // deliver a direct APK (Play/Aurora links, captcha-gated services)
         // simply resolve to nothing and the walk moves on.
+        // For a TV, Wear OS or car build, sources that can ask for that build go first;
+        // the rest keep the user's order behind them. Unchanged for every other request.
+        val formFactorBlind = request.formFactorBlindSources()
         fastModeQueue = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
+            .sortedBy { it in formFactorBlind }
             .toMutableList()
         fastModeRunId++
+        val runId = fastModeRunId
         anyLookupCompleted = false
         anyLookupFailed = false
+        if (formFactorBlind.isNotEmpty()) {
+            appendLog(
+                "Fast Mode: trying sources that can pick a ${request.formFactor?.label} build first.",
+                LogLevel.Info
+            )
+        }
         if (policy == FastModePolicy.ALWAYS_ASK) {
             appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
             val gate = CompletableDeferred<FastModePolicy?>()
@@ -2497,7 +2524,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val chosen = gate.await()
                 fastModeVersionDecision = null
-                if (!fastModeActive || chosen == null) return@launch
+                if (!isCurrentFastModeRun(runId) || chosen == null) return@launch
                 fastModeRunPolicy = chosen
                 appendLog("Fast Mode: resolving ${chosen.name.lowercase(Locale.US)} version.", LogLevel.Info)
                 uiState = UiState.FastMode(FastModeProgress(detail = "Auto-searching sources…"))
@@ -2519,6 +2546,13 @@ class MainActivity : ComponentActivity() {
         fastModeVersionDecision?.complete(policy)
     }
 
+    /**
+     * A run started under [runId] still owns Fast Mode. A newer request or run replaces the
+     * queue and bumps the id; an older loop resuming from a lookup must then stop without
+     * touching the new run's state, prefetch or screen.
+     */
+    private fun isCurrentFastModeRun(runId: Int) = fastModeActive && fastModeRunId == runId
+
     private suspend fun fastModeRun(request: HelperRequest, policy: FastModePolicy) {
         val runId = fastModeRunId
         sourcePrefetch.start(
@@ -2534,7 +2568,7 @@ class MainActivity : ComponentActivity() {
                 fastModeNext(request)
             }
         } finally {
-            // A newer run may have started its own prefetch while this one finished.
+            // A newer run has its own prefetch; leave it running.
             if (fastModeRunId == runId) sourcePrefetch.cancel()
         }
     }
@@ -2571,6 +2605,58 @@ class MainActivity : ComponentActivity() {
             UiState.Idle
         }
     }
+
+    /**
+     * A new Morphe request for another device type replaces the one a Fast Mode run, source
+     * switch or download was working for. That file can no longer be handed back (see
+     * belongsToCurrentSession), so stop the run instead of leaving it marked active, which
+     * would keep the new request from starting its own. A download already in flight is
+     * cancelled and its events ignored. Any other replacement keeps the earlier behaviour.
+     */
+    private fun retireFastModeForReplacedRequest(previous: HelperRequest?, next: HelperRequest?) {
+        // Only a change of device type: requests without one (older Morphe Manager) and
+        // phone requests keep the behaviour they had before form factors existed.
+        if (previous == null || next == null || next.pendingFormFactor == previous.pendingFormFactor) return
+        // A pending source switch has already cleared fastModeActive, and a manual download
+        // never set it, but their downloads still belong to the old request.
+        val oldWorkRunning = fastModeActive || autoRetryActive || pendingSwitchSource != null ||
+            DownloadJobManager.activeJob != null
+        if (!oldWorkRunning) return
+        appendLog(
+            "Stopped the download work for the previous request: a request for another " +
+                "device type replaced it.",
+            LogLevel.Info
+        )
+        // A source switch asked for the old download must not start when that download's
+        // cancellation arrives: it would run for the new request.
+        pendingSwitchJob?.cancel()
+        pendingSwitchJob = null
+        pendingSwitchSource = null
+        pendingSwitchTarget = null
+        pendingSwitchOption = null
+        // Its file cannot answer the new request, so stop the download. Its events keep the
+        // same epoch until a new download starts; remember it so none of them (progress,
+        // failure, cancellation) can touch the new request's run or screen.
+        DownloadJobManager.activeJob?.let { job ->
+            retiredDownloadEpoch = job.epoch
+            // Only this download: a newer one may start before the service handles it.
+            cancelDownload(onlyEpoch = job.epoch)
+        }
+        sourcePrefetch.cancel()
+        fastModeActive = false
+        fastModeQueue = null
+        fastModeDecision?.complete(null)
+        fastModeDecision = null
+        fastModeVersionDecision?.complete(null)
+        fastModeVersionDecision = null
+        autoRetryActive = false
+        autoRetryQueue = null
+        autoRetryTarget = null
+    }
+
+    /** True for a terminal event from the download of a request a newer request replaced. */
+    private fun isRetiredDownload(epoch: Long): Boolean =
+        retiredDownloadEpoch != null && epoch == retiredDownloadEpoch
 
     private fun fastModeChoose(choice: FastModeChoice) {
         fastModeDecision?.complete(choice)
@@ -2627,13 +2713,11 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNext(request: HelperRequest) {
         val queue = fastModeQueue ?: return
-        // A newer request or run replaces the queue; an older loop still resuming from a
-        // lookup must then stop without touching the new run's state.
         val runId = fastModeRunId
-        fun isCurrentRun() = fastModeActive && fastModeRunId == runId
         while (queue.isNotEmpty()) {
-            // The user may have cancelled while a source was resolving.
-            if (!isCurrentRun()) return
+            // The user may have cancelled, or a new request replaced this run, while a
+            // source was resolving.
+            if (!isCurrentFastModeRun(runId)) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2652,7 +2736,7 @@ class MainActivity : ComponentActivity() {
                 continue
             }
             val apkCubeMiss = apkCubePreflightFoundNoMatch(request, source)
-            if (!isCurrentRun()) return
+            if (!isCurrentFastModeRun(runId)) return
             if (apkCubeMiss) {
                 recordApkCubePreflightMiss(request, source, CandidateOption.REQUESTED)
                 anyLookupCompleted = true
@@ -2666,7 +2750,7 @@ class MainActivity : ComponentActivity() {
                 runSourceLookup { fastModeFindCandidate(request, source) }
                     .getOrElse { error -> FastModeFindResult.Failed(sourceFailureMessage(source, error)) }
             }
-            if (!isCurrentRun()) return
+            if (!isCurrentFastModeRun(runId)) return
             // Play has no parser: its link is for the user to follow and checks nothing.
             if (result !is FastModeFindResult.Failed && source in parsers) anyLookupCompleted = true
             when (result) {
@@ -2692,7 +2776,7 @@ class MainActivity : ComponentActivity() {
                         )
                         val decision = decisionGate.await()
                         fastModeDecision = null
-                        if (!isCurrentRun() || decision == null) return
+                        if (!isCurrentFastModeRun(runId) || decision == null) return
                         if (decision == FastModeChoice.USE) {
                             appendLog(
                                 "Fast Mode: opening ${source.label} to solve the captcha.",
@@ -2742,7 +2826,7 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                     val decision = decisionGate.await()
-                    if (!isCurrentRun() || decision == null) return
+                    if (!isCurrentFastModeRun(runId) || decision == null) return
                     if (decision == FastModeChoice.USE) {
                         appendLog(
                             "Fast Mode: using ${candidate.versionDisplay} from ${source.label} " +
@@ -2777,7 +2861,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (!isCurrentRun()) return
+        if (!isCurrentFastModeRun(runId)) return
         fastModeActive = false
         fastModeQueue = null
         val summary = fastModeNoMatchSummary(
@@ -2805,12 +2889,9 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNextLatest(request: HelperRequest) {
         val queue = fastModeQueue ?: return
-        // A newer request or run replaces the queue; an older loop still resuming from a
-        // lookup must then stop without touching the new run's state.
         val runId = fastModeRunId
-        fun isCurrentRun() = fastModeActive && fastModeRunId == runId
         while (queue.isNotEmpty()) {
-            if (!isCurrentRun()) return
+            if (!isCurrentFastModeRun(runId)) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2827,7 +2908,7 @@ class MainActivity : ComponentActivity() {
                 continue
             }
             val apkCubeMiss = apkCubePreflightFoundNoMatch(request, source)
-            if (!isCurrentRun()) return
+            if (!isCurrentFastModeRun(runId)) return
             if (apkCubeMiss) {
                 recordApkCubePreflightMiss(request, source, CandidateOption.LATEST)
                 continue
@@ -2842,7 +2923,7 @@ class MainActivity : ComponentActivity() {
                     resolveSourceSection(request, source, CandidateOption.LATEST)
                 }.getOrNull()
             }
-            if (!isCurrentRun()) return
+            if (!isCurrentFastModeRun(runId)) return
             val candidates = outcome?.candidates.orEmpty()
             val best = fastModeLatestCandidate(request, candidates)
             if (best != null) {
@@ -2879,7 +2960,7 @@ class MainActivity : ComponentActivity() {
                 appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
             }
         }
-        if (!isCurrentRun()) return
+        if (!isCurrentFastModeRun(runId)) return
         fastModeActive = false
         fastModeQueue = null
         val message = "No source offered a newer version than ${request.requestedVersionLabel}."
@@ -2994,6 +3075,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDownloadEvent(event: DownloadJobManager.Event?) {
+        // Progress and status updates carry no epoch. While no download has started since a
+        // replaced request's download was retired, any such update is that download's.
+        if (retiredDownloadEpoch == DownloadJobManager.currentEpoch &&
+            event != null &&
+            event !is DownloadJobManager.Event.Completed &&
+            event !is DownloadJobManager.Event.Failed &&
+            event !is DownloadJobManager.Event.Cancelled
+        ) {
+            return
+        }
         when (event) {
             null -> Unit
             is DownloadJobManager.Event.Paused -> {
@@ -3211,6 +3302,10 @@ class MainActivity : ComponentActivity() {
                 // the owner processes the event swallows it).
                 val failedRequest = request
                 if (failedRequest == null || event.candidate.packageName != failedRequest.packageName) return
+                if (isRetiredDownload(event.epoch)) {
+                    appendLog("Ignoring a failure from the previous request's download: ${event.message}", LogLevel.Info)
+                    return
+                }
                 appendLog(event.message, LogLevel.Error)
                 if (autoRetryActive) {
                     recordFailedAttempt(event.candidate.source, event.candidate.option)
@@ -3372,6 +3467,10 @@ class MainActivity : ComponentActivity() {
                 // the owner processes the event swallows it).
                 val cancelledRequest = request
                 if (cancelledRequest == null || event.candidate.packageName != cancelledRequest.packageName) return
+                if (isRetiredDownload(event.epoch)) {
+                    appendLog("The previous request's download was cancelled.", LogLevel.Info)
+                    return
+                }
                 appendLog("Download cancelled.", LogLevel.Warning)
                 autoRetryActive = false
                 autoRetryQueue = null
@@ -3421,18 +3520,24 @@ class MainActivity : ComponentActivity() {
      * never gets an offer.
      */
     private fun offerExistingDownloadIfPresent(request: HelperRequest) {
-        if (request.callerPackage.isEmpty() || request.requestedVersionName == null) return
+        if (request.callerPackage.isEmpty() || request.requestedVersionName == null) {
+            reuseOffer = null
+            return
+        }
         val existing = DownloadHistoryStore.entries(applicationContext)
             .filter { history ->
                 history.packageName == request.packageName &&
-                    request.matchesRequestedVersion(history.versionName, null)
+                    request.matchesRequestedVersion(history.versionName, null) &&
+                    // A phone APK must not be offered for a TV request, nor the reverse.
+                    history.fitsFormFactorOf(request)
             }
             // Keep distinct URIs across storage locations (Internal, Downloads, Custom)
             // so the user can choose which location's copy to hand off.
             .distinctBy { it.uri }
             .filter { entry -> historyFileExists(entry) }
             .map { entry -> ReuseOption(entry, historyFileSize(entry)) }
-        if (existing.isNotEmpty()) reuseOffer = existing
+        // Replace any offer left from an earlier request, even with nothing.
+        reuseOffer = existing.takeIf { it.isNotEmpty() }
     }
 
     private fun historyFileExists(entry: DownloadHistoryEntry): Boolean {
@@ -3462,6 +3567,19 @@ class MainActivity : ComponentActivity() {
         reuseOffer = null
         val request = request ?: return
         val entry = option.entry
+        if (entry.packageName != request.packageName || !entry.fitsFormFactorOf(request)) {
+            appendLog("That earlier download does not fit this request; not reusing it.", LogLevel.Warning)
+            return
+        }
+        // The offer was captured when the request arrived; a download since then may have
+        // replaced the file and dropped this record. Hand it off only if it is still there.
+        val stillRecorded = DownloadHistoryStore.entries(this).any {
+            it.uri == entry.uri && it.timestamp == entry.timestamp
+        }
+        if (!stillRecorded) {
+            appendLog("That earlier download has been replaced since; not reusing it.", LogLevel.Warning)
+            return
+        }
         appendLog(
             "Reusing previously downloaded ${entry.fileName} for ${request.packageName} " +
                 "instead of re-downloading.",
@@ -3477,7 +3595,8 @@ class MainActivity : ComponentActivity() {
             versionName = entry.versionName,
             sourceName = entry.sourceName,
             requestPackage = request.packageName,
-            callerPackage = request.callerPackage
+            callerPackage = request.callerPackage,
+            formFactor = request.pendingFormFactor
         )
         DownloadJobManager.persistPendingResult(pending, applicationContext)
         deliverResult(pending)
@@ -3524,6 +3643,7 @@ class MainActivity : ComponentActivity() {
         file: File,
         settings: HelperSettings
     ) {
+        val formFactorMismatch = withContext(Dispatchers.IO) { fileMissesFormFactorOf(request, file) }
         val handoff = withContext(Dispatchers.IO) {
             var prepared = prepareDownloadHandoff(file, settings)
             val canGrant = runCatching {
@@ -3557,7 +3677,9 @@ class MainActivity : ComponentActivity() {
             versionName = candidate.versionName,
             sourceName = candidate.source.label,
             requestPackage = request.packageName,
-            callerPackage = request.callerPackage
+            callerPackage = request.callerPackage,
+            formFactor = request.pendingFormFactor,
+            formFactorMismatch = formFactorMismatch
         )
         DownloadJobManager.persistPendingResult(pending, applicationContext)
         scheduleHandoffCleanup(file, handoff, settings)
@@ -3618,6 +3740,11 @@ class MainActivity : ComponentActivity() {
 
     private fun returnInstalledApp(candidate: DownloadCandidate) {
         val activeRequest = request ?: return
+        if (activeRequest.targetsOtherDevice) {
+            // The app installed here is this device's build, not the one Morphe asked for.
+            appendLog("The installed app is this device's build, not a ${activeRequest.formFactor?.label} build.", LogLevel.Warning)
+            return
+        }
         if (!isPackageInstalled(candidate.packageName)) {
             appendLog("${candidate.packageName} is not installed yet.", LogLevel.Warning)
             installedPackageRefreshToken++
