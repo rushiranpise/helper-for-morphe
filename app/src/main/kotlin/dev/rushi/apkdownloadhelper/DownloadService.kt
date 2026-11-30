@@ -83,6 +83,8 @@ import kotlin.math.roundToInt
 
 internal const val ACTION_START_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.START_DOWNLOAD"
 internal const val ACTION_CANCEL_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.CANCEL_DOWNLOAD"
+/** Optional with [ACTION_CANCEL_DOWNLOAD]: cancel only the download with this epoch. */
+internal const val EXTRA_CANCEL_EPOCH = "dev.rushi.apkdownloadhelper.extra.CANCEL_EPOCH"
 internal const val ACTION_RETRY_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.RETRY_DOWNLOAD"
 internal const val ACTION_PAUSE_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.PAUSE_DOWNLOAD"
 internal const val ACTION_RESUME_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.RESUME_DOWNLOAD"
@@ -424,6 +426,14 @@ internal class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_CANCEL_DOWNLOAD -> {
+                // A cancel aimed at one download (by its epoch) must not hit a newer one
+                // that started before this intent was handled.
+                val onlyEpoch = intent.getLongExtra(EXTRA_CANCEL_EPOCH, -1L)
+                if (onlyEpoch >= 0L && DownloadJobManager.activeJob?.epoch != onlyEpoch) {
+                    // stopSelf(startId) does nothing if a later start (a new download) came in.
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 cancelDownload()
                 return START_NOT_STICKY
             }

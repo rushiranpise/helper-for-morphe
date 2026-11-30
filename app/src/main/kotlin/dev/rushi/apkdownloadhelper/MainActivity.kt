@@ -2018,11 +2018,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun cancelDownload() {
+    private fun cancelDownload(onlyEpoch: Long? = null) {
         appendLog("Cancelling download…", LogLevel.Warning)
         runCatching {
             startService(
                 Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_DOWNLOAD)
+                    .apply { onlyEpoch?.let { putExtra(EXTRA_CANCEL_EPOCH, it) } }
             )
         }.onFailure {
             appendLog("Could not cancel the download.", LogLevel.Error)
@@ -2485,20 +2486,26 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A new Morphe request for another app or device type replaces the one a Fast Mode run
-     * was working for. That run's file can no longer be handed back (see
+     * A new Morphe request for another device type replaces the one a Fast Mode run, source
+     * switch or download was working for. That file can no longer be handed back (see
      * belongsToCurrentSession), so stop the run instead of leaving it marked active, which
      * would keep the new request from starting its own. A download already in flight is
-     * cancelled and its events ignored. A repeat of the same request keeps the run.
+     * cancelled and its events ignored. Any other replacement keeps the earlier behaviour.
      */
     private fun retireFastModeForReplacedRequest(previous: HelperRequest?, next: HelperRequest?) {
-        if (previous == null || (!fastModeActive && !autoRetryActive)) return
-        if (next != null && next.packageName == previous.packageName &&
-            next.pendingFormFactor == previous.pendingFormFactor
-        ) {
-            return
-        }
-        appendLog("Fast Mode stopped: a new request replaced ${previous.packageName}.", LogLevel.Info)
+        // Only a change of device type: requests without one (older Morphe Manager) and
+        // phone requests keep the behaviour they had before form factors existed.
+        if (previous == null || next == null || next.pendingFormFactor == previous.pendingFormFactor) return
+        // A pending source switch has already cleared fastModeActive, and a manual download
+        // never set it, but their downloads still belong to the old request.
+        val oldWorkRunning = fastModeActive || autoRetryActive || pendingSwitchSource != null ||
+            DownloadJobManager.activeJob != null
+        if (!oldWorkRunning) return
+        appendLog(
+            "Stopped the download work for the previous request: a request for another " +
+                "device type replaced it.",
+            LogLevel.Info
+        )
         // A source switch asked for the old download must not start when that download's
         // cancellation arrives: it would run for the new request.
         pendingSwitchJob?.cancel()
@@ -2509,9 +2516,10 @@ class MainActivity : ComponentActivity() {
         // Its file cannot answer the new request, so stop the download. Its events keep the
         // same epoch until a new download starts; remember it so none of them (progress,
         // failure, cancellation) can touch the new request's run or screen.
-        if (DownloadJobManager.activeJob != null) {
-            retiredDownloadEpoch = DownloadJobManager.currentEpoch
-            cancelDownload()
+        DownloadJobManager.activeJob?.let { job ->
+            retiredDownloadEpoch = job.epoch
+            // Only this download: a newer one may start before the service handles it.
+            cancelDownload(onlyEpoch = job.epoch)
         }
         sourcePrefetch.cancel()
         fastModeActive = false
