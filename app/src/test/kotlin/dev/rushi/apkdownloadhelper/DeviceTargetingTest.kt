@@ -4,6 +4,7 @@ import dev.rushi.apkdownloadhelper.download.LeanbackLauncherTracker
 import dev.rushi.apkdownloadhelper.download.ManifestDeviceDeclarations
 import dev.rushi.apkdownloadhelper.download.isUsesFeatureRequired
 import dev.rushi.apkdownloadhelper.download.belongsTo
+import dev.rushi.apkdownloadhelper.download.belongsToCurrentSession
 import dev.rushi.apkdownloadhelper.download.supportedFormFactors
 import dev.rushi.apkdownloadhelper.play.*
 import dev.rushi.apkdownloadhelper.sources.AptoideParser
@@ -315,6 +316,23 @@ class DeviceTargetingTest {
         assertFalse(pending(null).belongsTo(tvRequest))
         assertTrue(pending("tv").belongsTo(tvRequest))
         assertFalse(pending("tv").belongsTo(phone))
+    }
+
+    @Test
+    fun `a pending result known to be the wrong device's build is not reused`() {
+        assertFalse(pending("tv").copy(formFactorMismatch = true).belongsTo(tvRequest))
+    }
+
+    @Test
+    fun `a live completion answers only a request for the same device type`() {
+        val phone = testRequest(versionName = "1.0")
+        val epoch = DownloadJobManager.currentEpoch
+        assertTrue(pending(null).belongsToCurrentSession(phone, epoch))
+        assertFalse(pending(null).belongsToCurrentSession(tvRequest, epoch))
+        assertTrue(pending("tv").belongsToCurrentSession(tvRequest, epoch))
+        assertFalse(pending("tv").belongsToCurrentSession(phone, epoch))
+        // The request it was downloaded for still gets it, with the validation warning.
+        assertTrue(pending("tv").copy(formFactorMismatch = true).belongsToCurrentSession(tvRequest, epoch))
     }
 
     // --- What a downloaded build's manifest says ---

@@ -88,6 +88,7 @@ import dev.rushi.apkdownloadhelper.sources.runSourceLookup
 import dev.rushi.apkdownloadhelper.storage.AppLog
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryEntry
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
+import dev.rushi.apkdownloadhelper.storage.fileMissesFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.fitsFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.FastModePolicy
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
@@ -3395,6 +3396,7 @@ class MainActivity : ComponentActivity() {
         file: File,
         settings: HelperSettings
     ) {
+        val formFactorMismatch = withContext(Dispatchers.IO) { fileMissesFormFactorOf(request, file) }
         val handoff = withContext(Dispatchers.IO) {
             var prepared = prepareDownloadHandoff(file, settings)
             val canGrant = runCatching {
@@ -3422,7 +3424,8 @@ class MainActivity : ComponentActivity() {
             sourceName = candidate.source.label,
             requestPackage = request.packageName,
             callerPackage = request.callerPackage,
-            formFactor = request.pendingFormFactor
+            formFactor = request.pendingFormFactor,
+            formFactorMismatch = formFactorMismatch
         )
         DownloadJobManager.persistPendingResult(pending, applicationContext)
         scheduleHandoffCleanup(file, handoff, settings)

@@ -143,6 +143,16 @@ internal object DownloadHistoryStore {
     }
 }
 
+/**
+ * True when [file]'s manifest shows it does not run on the TV / Wear OS / car device
+ * [request] asked for (a manual download delivered with a warning). Phone requests and a
+ * manifest that cannot be read are not judged, as in validation.
+ */
+internal fun fileMissesFormFactorOf(request: HelperRequest, file: File): Boolean {
+    val wanted = request.formFactor?.takeIf { it.isNonMobile } ?: return false
+    return readSupportedFormFactors(file)?.let { wanted !in it } == true
+}
+
 internal fun Context.recordHandOff(
     request: HelperRequest,
     candidate: DownloadCandidate,
@@ -152,9 +162,7 @@ internal fun Context.recordHandOff(
 ) {
     val obb = obbContentsIn(file)
     val wantedFormFactor = request.formFactor?.takeIf { it.isNonMobile }
-    // A manifest that cannot be read is not judged, as in validation.
-    val formFactorMismatch = wantedFormFactor != null &&
-        readSupportedFormFactors(file)?.let { wantedFormFactor !in it } == true
+    val formFactorMismatch = fileMissesFormFactorOf(request, file)
     val details = runCatching {
         val d = inspectArchiveFile(this, file)
         if (d.packageName.isNullOrBlank() && d.appName.isNullOrBlank() &&

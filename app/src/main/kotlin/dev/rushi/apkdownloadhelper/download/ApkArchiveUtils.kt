@@ -615,11 +615,9 @@ internal fun String?.versionNameEquals(
 internal fun PendingDownloadResult.belongsTo(request: HelperRequest?): Boolean {
     if (request == null) return false
     if (requestPackage != request.packageName) return false
-    // A phone file never answers a TV / Wear OS / car request, nor the reverse. Phone
-    // requests (no form factor or "mobile") and older results (none stored) match as before.
-    if (formFactor?.takeIf { it != DownloadHelperContract.FORM_FACTOR_MOBILE } != request.pendingFormFactor) {
-        return false
-    }
+    if (!matchesFormFactorOf(request)) return false
+    // A file already known to be the wrong device's build went to its own request only.
+    if (formFactorMismatch) return false
     val requestedName = request.requestedVersionName
         ?: return request.requestedVersionCodes.isEmpty()
     val candidateName = versionName ?: return true
@@ -641,7 +639,17 @@ internal fun PendingDownloadResult.belongsToCurrentSession(
 ): Boolean =
     request != null &&
         requestPackage == request.packageName &&
+        // A newer request for another device type can replace the one this file was
+        // downloaded for without starting a new download (the epoch stays the same).
+        matchesFormFactorOf(request) &&
         epoch == DownloadJobManager.currentEpoch
+
+/**
+ * A phone file never answers a TV / Wear OS / car request, nor the reverse. Phone requests
+ * (no form factor or "mobile") and older results (none stored) match as before.
+ */
+internal fun PendingDownloadResult.matchesFormFactorOf(request: HelperRequest): Boolean =
+    formFactor?.takeIf { it != DownloadHelperContract.FORM_FACTOR_MOBILE } == request.pendingFormFactor
 
 internal fun String.withoutTrailingVersionCode(): String =
     replace(Regex("""\s*\(\s*\d+\s*\)\s*$"""), "")

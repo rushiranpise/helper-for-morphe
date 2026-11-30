@@ -41,6 +41,7 @@ import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.versionNameEquals
 import dev.rushi.apkdownloadhelper.download.withManualModeHint
 import dev.rushi.apkdownloadhelper.storage.AppLog
+import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.LogLevel
 import dev.rushi.apkdownloadhelper.storage.PREFS_NAME
@@ -48,6 +49,7 @@ import dev.rushi.apkdownloadhelper.storage.ScanVerdict
 import dev.rushi.apkdownloadhelper.storage.VirusTotalScanMode
 import dev.rushi.apkdownloadhelper.storage.cacheHandoff
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePath
+import dev.rushi.apkdownloadhelper.storage.fileMissesFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.prepareDownloadHandoff
 import dev.rushi.apkdownloadhelper.storage.recordHandOff
 import dev.rushi.apkdownloadhelper.storage.restoreAndPersistRateLimiter
@@ -114,7 +116,13 @@ internal data class PendingDownloadResult(
      * The request's TV / Wear OS / car form factor ("tv", ...). Null for phone requests
      * and for results saved before form factors existed, which were all phone results.
      */
-    val formFactor: String? = null
+    val formFactor: String? = null,
+    /**
+     * True when the file's manifest showed it is not for [formFactor]'s device type. It is
+     * still handed to the request it was downloaded for (with the validation warning), but
+     * never reused for a later one.
+     */
+    val formFactorMismatch: Boolean = false
 )
 
 /**
@@ -271,7 +279,8 @@ internal object DownloadJobManager {
             sourceName = prefs.getString("source_name", "") ?: "",
             requestPackage = prefs.getString("request_package", "") ?: "",
             callerPackage = prefs.getString("caller_package", "") ?: "",
-            formFactor = prefs.getString("form_factor", null)
+            formFactor = prefs.getString("form_factor", null),
+            formFactorMismatch = prefs.getBoolean("form_factor_mismatch", false)
         )
     }
 
@@ -286,6 +295,7 @@ internal object DownloadJobManager {
             .putString("request_package", result.requestPackage)
             .putString("caller_package", result.callerPackage)
             .putString("form_factor", result.formFactor)
+            .putBoolean("form_factor_mismatch", result.formFactorMismatch)
             .apply()
     }
 
@@ -728,7 +738,8 @@ internal class DownloadService : Service() {
             sourceName = candidate.source.label,
             requestPackage = request.packageName,
             callerPackage = request.callerPackage,
-            formFactor = request.pendingFormFactor
+            formFactor = request.pendingFormFactor,
+            formFactorMismatch = fileMissesFormFactorOf(request, file)
         )
         DownloadJobManager.persistPendingResult(result, applicationContext)
         recordHandOff(request, candidate, file, uri, lastScanVerdict)
@@ -1042,6 +1053,7 @@ internal class DownloadService : Service() {
             onProgress = { copied, total -> updateDownloadProgress(candidate, copied, total) },
             onConnections = { connections -> currentConnections = connections }
         )
+        forgetHistoryOf(outputFile)
         if (outputFile.exists()) outputFile.delete()
         if (!stagedFile.renameTo(outputFile)) {
             stagedFile.copyTo(outputFile, overwrite = true)
@@ -1109,8 +1121,21 @@ internal class DownloadService : Service() {
         }
 
         emitPostDownloadStatus(candidate, "Packaging split bundle (.apks)…")
+        forgetHistoryOf(outputFile)
         packageSplitArchive(outputFile, staged)
         return outputFile
+    }
+
+    /**
+     * A new download is about to replace [file]. History records that hand off the cache
+     * file share its FileProvider URI, so they would serve the new bytes (perhaps another
+     * device type's build) until the new record lands: drop them first. Records for saved
+     * copies in Downloads or a custom folder have their own URIs and stay.
+     */
+    private fun forgetHistoryOf(file: File) {
+        if (!file.exists()) return
+        val uri = runCatching { cacheHandoff(file).uri.toString() }.getOrNull() ?: return
+        DownloadHistoryStore.removeByUris(applicationContext, setOf(uri))
     }
 
     private fun retryNotification(attempt: Int, delayMs: Long) {
