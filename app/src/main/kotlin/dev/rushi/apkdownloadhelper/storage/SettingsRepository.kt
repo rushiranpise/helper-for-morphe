@@ -605,6 +605,10 @@ internal const val DOWNLOADS_FOLDER_NAME = "helper-for-morphe"
 internal fun downloadsCopyRelativePath(): String =
     "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOADS_FOLDER_NAME"
 
+/** Current and legacy folder paths of the visible copies inside Downloads. */
+internal fun downloadsCopyRelativePaths(): List<String> =
+    downloadsCopyFolderNames().map { "${Environment.DIRECTORY_DOWNLOADS}/$it" }
+
 /** Folder names earlier versions saved visible copies to. New files never go there. */
 private val LEGACY_DOWNLOADS_FOLDER_NAMES = listOf("Morphe Helper")
 

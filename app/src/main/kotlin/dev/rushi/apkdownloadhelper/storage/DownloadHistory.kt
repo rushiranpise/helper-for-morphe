@@ -66,7 +66,9 @@ private fun String.isLegacyPublicDownloadsUri(): Boolean = runCatching {
     val parsed = Uri.parse(this)
     parsed.scheme == "content" &&
         parsed.authority == "${BuildConfig.APPLICATION_ID}.files" &&
-        parsed.path?.startsWith("/public_downloads/${downloadsCopyRelativePath()}/") == true
+        downloadsCopyRelativePaths().any { relativePath ->
+            parsed.path?.startsWith("/public_downloads/$relativePath/") == true
+        }
 }.getOrDefault(false)
 
 internal data class StoredDetails(

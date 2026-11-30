@@ -73,7 +73,11 @@ internal fun Context.scheduleHandoffCleanup(
 ) {
     when {
         // The saved copy is now the only copy, so drop the temporary one immediately.
-        handoff.savedCopy -> runCatching { file.delete() }
+        // A failed delete stays in the pending list so a later sweep can retry it.
+        handoff.savedCopy -> {
+            val deleted = runCatching { file.delete() }.getOrDefault(false)
+            if (!deleted && file.exists()) scheduleTemporaryDelete(file)
+        }
         // After hand-off: no saved copy, keep the temp file for 10 minutes only.
         settings.downloadRetention == DownloadRetention.AFTER_HANDOFF -> scheduleTemporaryDelete(file)
     }
