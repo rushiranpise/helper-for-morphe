@@ -120,6 +120,17 @@ class DeviceTargetingTest {
     }
 
     @Test
+    fun `the log names the device Play is told about`() {
+        val tv = shippedProfile("play_profile_tv_kirkwood").withExtraFeatures(TV_PARTNER_FEATURES)
+        assertEquals(
+            "Google TV Streamer, Android 14 (SDK 34), armeabi-v7a,armeabi, television, partner features BBC",
+            playProfileDescription(tv)
+        )
+        assertTrue(playProfileDescription(shippedProfile("play_profile_wear")).contains(", watch"))
+        assertTrue(playProfileDescription(shippedProfile("play_profile_car")).contains(", automotive"))
+    }
+
+    @Test
     fun `partner features are added without dropping existing ones`() {
         val properties = Properties().apply { setProperty("Features", "android.software.leanback,a.b") }
             .withExtraFeatures(TV_PARTNER_FEATURES)

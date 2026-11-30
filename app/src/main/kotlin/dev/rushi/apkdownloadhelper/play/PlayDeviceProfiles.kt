@@ -96,6 +96,36 @@ internal fun userLocaleNames(locales: List<Locale>): List<String> =
         )
     }.distinct()
 
+/**
+ * A short, non-identifying description of the device Play is told about, for the log:
+ * maker, model, Android version, ABIs and the device-type and partner features it lists.
+ */
+internal fun playProfileDescription(properties: Properties): String {
+    val features = properties.getProperty("Features").orEmpty().split(',').map(String::trim).toSet()
+    val deviceTypes = listOfNotNull(
+        "television".takeIf { "android.hardware.type.television" in features || "android.software.leanback" in features },
+        "watch".takeIf { "android.hardware.type.watch" in features },
+        "automotive".takeIf { "android.hardware.type.automotive" in features }
+    ).ifEmpty { listOf("phone") }
+    val partner = TV_PARTNER_FEATURES.filter { it in features }.map { it.substringAfterLast('.') }
+    return buildString {
+        val maker = properties.getProperty("Build.MANUFACTURER").orEmpty().trim()
+        val model = properties.getProperty("Build.MODEL").orEmpty().trim()
+        append(
+            when {
+                model.isEmpty() -> maker.ifEmpty { "unknown device" }
+                maker.isEmpty() || model.startsWith(maker, ignoreCase = true) -> model
+                else -> "$maker $model"
+            }
+        )
+        append(", Android ").append(properties.getProperty("Build.VERSION.RELEASE").orEmpty())
+        append(" (SDK ").append(properties.getProperty("Build.VERSION.SDK_INT").orEmpty()).append(')')
+        append(", ").append(properties.getProperty("Platforms").orEmpty())
+        append(", ").append(deviceTypes.joinToString("/"))
+        if (partner.isNotEmpty()) append(", partner features ").append(partner.joinToString(","))
+    }
+}
+
 /** Android versions of the shipped watch and car profiles; see their .properties files. */
 internal const val WEAR_PROFILE_SDK = 35
 internal const val CAR_PROFILE_SDK = 35

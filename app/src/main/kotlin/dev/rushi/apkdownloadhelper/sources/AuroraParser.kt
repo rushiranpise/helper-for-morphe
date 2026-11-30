@@ -14,6 +14,9 @@ import dev.rushi.apkdownloadhelper.download.playStoreUrl
 import dev.rushi.apkdownloadhelper.gson
 import dev.rushi.apkdownloadhelper.play.PlayHttpClient
 import dev.rushi.apkdownloadhelper.play.playDeviceProperties
+import dev.rushi.apkdownloadhelper.play.playProfileDescription
+import dev.rushi.apkdownloadhelper.storage.AppLog
+import dev.rushi.apkdownloadhelper.storage.LogLevel
 import dev.rushi.apkdownloadhelper.play.playProfileKey
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
@@ -167,6 +170,9 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         playAuthData[key]?.let { return it }
 
         val properties = checkNotNull(playDeviceProperties(appContext, request)) { "No Play device profile." }
+        // Says which device Play is told about, so a report shows whether a TV, watch or
+        // car build was asked for as this device or as a shipped profile.
+        AppLog.record(LogLevel.Info, "Aurora: signing in to Google Play as ${playProfileDescription(properties)} [$key].")
 
         val response = playHttpClient.postAuth(AURORA_AUTH_URL, gson.toJson(properties).toByteArray())
         check(response.isSuccessful) { "Aurora auth failed: HTTP ${response.code}" }
