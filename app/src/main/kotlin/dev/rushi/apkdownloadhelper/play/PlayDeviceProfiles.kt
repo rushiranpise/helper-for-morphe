@@ -52,6 +52,18 @@ private fun shippedProfileOf(kind: PlayProfileKind): ShippedPlayProfile? = when 
     else -> null
 }
 
+/**
+ * The profile to try when Play offers nothing for [kind]. A TV build asked for on a TV is
+ * first asked for as that TV (its own identity, plus partner features), so the build suits
+ * it. Some apps are only listed for approved TV models (BBC iPlayer for Android TV is not
+ * offered to every Android TV), and Play then answers that the app is not supported; the
+ * shipped Google TV Streamer profile is the fallback. Every other kind has none.
+ */
+internal fun fallbackPlayProfileKind(kind: PlayProfileKind): PlayProfileKind? = when (kind) {
+    PlayProfileKind.THIS_TV_WITH_PARTNER_FEATURES -> PlayProfileKind.OTHER_TV
+    else -> null
+}
+
 internal fun playProfileKind(request: HelperRequest): PlayProfileKind = when {
     !request.isNonMobileRequest -> PlayProfileKind.THIS_DEVICE
     request.targetsThisNonMobileDevice ->
@@ -135,8 +147,10 @@ internal const val CAR_PROFILE_SDK = 35
  * when Play should not be asked ([PlayProfileKind.UNAVAILABLE]). Cheap, so a cached
  * login is found without building the profile again.
  */
-internal fun playProfileKey(request: HelperRequest): String? {
-    val kind = playProfileKind(request)
+internal fun playProfileKey(
+    request: HelperRequest,
+    kind: PlayProfileKind = playProfileKind(request)
+): String? {
     if (kind == PlayProfileKind.UNAVAILABLE) return null
     val shipped = shippedProfileOf(kind) ?: return kind.cacheKey
     // A raised Android version is part of what Play sees, so it is part of the key.
@@ -147,8 +161,11 @@ internal fun playProfileKey(request: HelperRequest): String? {
  * The device profile Play is told about for [request], or null when Play should not be
  * asked ([PlayProfileKind.UNAVAILABLE]).
  */
-internal fun playDeviceProperties(context: Context, request: HelperRequest): Properties? {
-    val kind = playProfileKind(request)
+internal fun playDeviceProperties(
+    context: Context,
+    request: HelperRequest,
+    kind: PlayProfileKind = playProfileKind(request)
+): Properties? {
     return when (kind) {
         PlayProfileKind.THIS_DEVICE -> NativeDeviceInfoProvider(context).getNativeDeviceProperties()
         PlayProfileKind.THIS_TV_WITH_PARTNER_FEATURES ->

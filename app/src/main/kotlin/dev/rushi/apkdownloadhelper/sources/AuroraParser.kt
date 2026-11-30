@@ -13,6 +13,9 @@ import dev.rushi.apkdownloadhelper.download.normalizedHttpUrlOrNull
 import dev.rushi.apkdownloadhelper.download.playStoreUrl
 import dev.rushi.apkdownloadhelper.gson
 import dev.rushi.apkdownloadhelper.play.PlayHttpClient
+import dev.rushi.apkdownloadhelper.play.PlayProfileKind
+import dev.rushi.apkdownloadhelper.play.fallbackPlayProfileKind
+import dev.rushi.apkdownloadhelper.play.playProfileKind
 import dev.rushi.apkdownloadhelper.play.playDeviceProperties
 import dev.rushi.apkdownloadhelper.play.playProfileDescription
 import dev.rushi.apkdownloadhelper.storage.AppLog
@@ -42,18 +45,42 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         request: HelperRequest,
         option: CandidateOption
     ): List<DownloadCandidate> = when (option) {
-        CandidateOption.LATEST -> findAurora(request)
-        CandidateOption.REQUESTED -> findAuroraRequested(request)
+        CandidateOption.LATEST -> withProfileFallback(request) { kind -> findAurora(request, kind) }
+        CandidateOption.REQUESTED -> withProfileFallback(request) { kind -> findAuroraRequested(request, kind) }
         CandidateOption.MANUAL -> emptyList()
     }
 
-    private fun findAuroraRequested(request: HelperRequest): List<DownloadCandidate> {
+    /**
+     * Runs [lookup] with the request's own Play profile and, when that finds nothing and the
+     * profile has a fallback ([fallbackPlayProfileKind]), once more with the fallback. A TV
+     * build asked for on a TV is asked for as that TV first, then as the shipped Google TV
+     * Streamer: some apps are only listed for approved TV models. Every other request runs
+     * once, as before.
+     */
+    private fun withProfileFallback(
+        request: HelperRequest,
+        lookup: (PlayProfileKind) -> List<DownloadCandidate>
+    ): List<DownloadCandidate> {
+        val primary = playProfileKind(request)
+        val fallback = fallbackPlayProfileKind(primary) ?: return lookup(primary)
+        val first = runCatching { lookup(primary) }
+        first.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        AppLog.record(
+            LogLevel.Info,
+            "Aurora: Google Play has nothing for this device's own profile" +
+                (first.exceptionOrNull()?.message?.let { " ($it)" } ?: "") +
+                "; trying the shipped ${request.formFactor?.label ?: "device"} profile."
+        )
+        return lookup(fallback)
+    }
+
+    private fun findAuroraRequested(request: HelperRequest, kind: PlayProfileKind): List<DownloadCandidate> {
         val targetCodes = request.requestedVersionCodes.ifEmpty {
             listOfNotNull(request.versionCode).toSet()
         }
         if (targetCodes.isEmpty()) return emptyList()
 
-        val auth = runCatching { playAuth(request) }.getOrNull() ?: return emptyList()
+        val auth = runCatching { playAuth(request, kind) }.getOrNull() ?: return emptyList()
         val app = runCatching {
             AppDetailsHelper(auth)
                 .using(playHttpClient)
@@ -111,8 +138,8 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
         return emptyList()
     }
 
-    private fun findAurora(request: HelperRequest): List<DownloadCandidate> {
-        val auth = playAuth(request) ?: return emptyList()
+    private fun findAurora(request: HelperRequest, kind: PlayProfileKind): List<DownloadCandidate> {
+        val auth = playAuth(request, kind) ?: return emptyList()
         val app = AppDetailsHelper(auth)
             .using(playHttpClient)
             .getAppByPackageName(request.packageName)
@@ -162,14 +189,14 @@ internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourcePar
      * A request without a form factor, or for a phone build, uses this device's own
      * profile exactly as before.
      */
-    private fun playAuth(request: HelperRequest): AuthData? {
-        val key = playProfileKey(request) ?: run {
+    private fun playAuth(request: HelperRequest, kind: PlayProfileKind = playProfileKind(request)): AuthData? {
+        val key = playProfileKey(request, kind) ?: run {
             Log.i(TAG, "Aurora: no Play device profile for a ${request.formFactor?.label} build from this device")
             return null
         }
         playAuthData[key]?.let { return it }
 
-        val properties = checkNotNull(playDeviceProperties(appContext, request)) { "No Play device profile." }
+        val properties = checkNotNull(playDeviceProperties(appContext, request, kind)) { "No Play device profile." }
         // Says which device Play is told about, so a report shows whether a TV, watch or
         // car build was asked for as this device or as a shipped profile.
         AppLog.record(LogLevel.Info, "Aurora: signing in to Google Play as ${playProfileDescription(properties)} [$key].")

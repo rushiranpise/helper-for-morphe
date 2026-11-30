@@ -215,7 +215,7 @@ For a `tv`, `wearable` or `automotive` request the helper looks for that device'
 - APKPure, APKCube and Uptodown list phone and TV builds together, so their cards say the build may be the phone one, and Fast Mode tries them after the sources above.
 - Aurora asks Google Play as that kind of device, using profiles shipped in `res/raw`: a Google TV Streamer for TV (plus partner features such as `com.google.android.feature.tv.BBC`), and Google's Play-enabled Wear OS 5.1 and Android Automotive 15 builds for watches and cars. Each file's header says where its values come from.
 - When the helper is not running on that kind of device, 32-bit ARM builds are accepted first (TVs and watches are often 32-bit only), the phone's Android version is not used to reject the build, and the downloaded manifest is checked for the requested device type.
-- When the helper runs on a TV itself, it uses the TV's own ABIs, Android version and Play profile.
+- When the helper runs on a TV itself, it uses the TV's own ABIs, Android version and Play profile (plus partner features). Some TV apps are only listed for approved models, so when Play has nothing for this TV the Google TV Streamer profile is tried once.
 
 The helper also accepts older local draft keys for compatibility, including `REQUESTED_FILE_TYPE`, `INSTALL_STOCK_AFTER_DOWNLOAD`, `VERSION_CODE`, `COMPATIBLE_VERSION_CODES`, and `SOURCE_HINT_URLS`.
 

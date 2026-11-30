@@ -120,6 +120,25 @@ class DeviceTargetingTest {
     }
 
     @Test
+    fun `only a tv build on a tv falls back to the shipped tv profile`() {
+        // BBC iPlayer for Android TV is only listed for approved TV models: Play answers
+        // "not supported" for a Thomson box's own identity but serves the Google TV Streamer.
+        assertEquals(PlayProfileKind.OTHER_TV, fallbackPlayProfileKind(PlayProfileKind.THIS_TV_WITH_PARTNER_FEATURES))
+        assertEquals(null, fallbackPlayProfileKind(PlayProfileKind.THIS_DEVICE))
+        assertEquals(null, fallbackPlayProfileKind(PlayProfileKind.OTHER_TV))
+        assertEquals(null, fallbackPlayProfileKind(PlayProfileKind.OTHER_WATCH))
+        assertEquals(null, fallbackPlayProfileKind(PlayProfileKind.OTHER_CAR))
+    }
+
+    @Test
+    fun `the fallback signs in separately from the tv's own login`() {
+        val onTv = tvRequest.withRunningFormFactor(FormFactor.TV)
+        assertEquals("device-tv", playProfileKey(onTv))
+        assertEquals("tv:34", playProfileKey(onTv, PlayProfileKind.OTHER_TV))
+        assertEquals("tv:36", playProfileKey(onTv.copy(minSdk = 36), PlayProfileKind.OTHER_TV))
+    }
+
+    @Test
     fun `the log names the device Play is told about`() {
         val tv = shippedProfile("play_profile_tv_kirkwood").withExtraFeatures(TV_PARTNER_FEATURES)
         assertEquals(
