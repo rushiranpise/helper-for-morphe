@@ -39,7 +39,11 @@ internal fun ContributorsDialog(onDismiss: () -> Unit) {
     var reloadKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(reloadKey) {
-        if (ContributorsRepository.cached != null) return@LaunchedEffect
+        ContributorsRepository.cached?.let {
+            people = it
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         people = ContributorsRepository.fetch(REPO_SLUG)
         loading = false
