@@ -69,7 +69,6 @@ internal fun SettingsPage(
     var searchExpanded by remember { mutableStateOf(false) }
 
     val settingsSearch = remember { SettingsSearch { query } }
-    settingsSearch.resetCount()
     val scrollState = rememberScrollState()
     var headerHeightDp by remember { mutableStateOf(0.dp) }
     val headerHaze = remember { HazeState() }

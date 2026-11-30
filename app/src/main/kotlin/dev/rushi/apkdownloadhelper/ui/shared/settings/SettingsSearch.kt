@@ -5,45 +5,63 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 
 @Stable
 internal class SettingsSearch(private val query: () -> String) {
+    private val matchedRows = mutableStateMapOf<Any, Boolean>()
+
     val isActive: Boolean get() = query().isNotBlank()
-    var shown by mutableIntStateOf(0)
-        private set
 
-    fun resetCount() {
-        shown = 0
-    }
+    /** Composed settings rows that match the current query, each counted once. */
+    val shown: Int get() = matchedRows.values.count { it }
 
-    @Composable
     fun matches(texts: List<String?>): Boolean {
         val q = query().trim()
-        val matched = q.isEmpty() || texts.any { it != null && it.contains(q, ignoreCase = true) }
-        if (q.isNotEmpty() && matched) {
-            shown++
-            LocalSectionMatchCounter.current?.increment()
+        return q.isEmpty() || texts.any { it != null && it.contains(q, ignoreCase = true) }
+    }
+
+    /** Called from an effect, never during composition. */
+    fun registerRow(key: Any, matched: Boolean) {
+        if (query().isNotBlank()) {
+            matchedRows[key] = matched
+        } else {
+            matchedRows.remove(key)
         }
-        return matched
+    }
+
+    fun unregisterRow(key: Any) {
+        matchedRows.remove(key)
     }
 }
 
+@Stable
 internal class SectionMatchCounter {
-    var count by mutableIntStateOf(0)
-        private set
+    private val matchedRows = mutableStateMapOf<Any, Boolean>()
 
-    fun reset() {
-        count = 0
+    /** Rows matching the current query below this section, including nested sections. */
+    val count: Int get() = matchedRows.values.count { it }
+
+    fun registerRow(key: Any, matched: Boolean) {
+        matchedRows[key] = matched
     }
 
-    fun increment() {
-        count++
+    fun unregisterRow(key: Any) {
+        matchedRows.remove(key)
     }
 }
 
 internal val LocalSettingsSearch = staticCompositionLocalOf<SettingsSearch?> { null }
-internal val LocalSectionMatchCounter = compositionLocalOf<SectionMatchCounter?> { null }
+
+/** Every enclosing section, so a nested match also counts toward each parent. */
+internal val LocalSectionMatchCounters =
+    compositionLocalOf<List<SectionMatchCounter>> { emptyList() }
 
 @Composable
 internal fun SearchableSetting(
@@ -51,16 +69,28 @@ internal fun SearchableSetting(
     content: @Composable () -> Unit
 ) {
     val search = LocalSettingsSearch.current
-    val matches = search?.matches(texts) ?: true
+    val matched = search?.matches(texts) ?: true
     if (search == null) {
         content()
-    } else {
-        AnimatedVisibility(
-            visible = matches,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            content()
+        return
+    }
+
+    val rowKey = remember { Any() }
+    val counters = LocalSectionMatchCounters.current
+    // Register in an effect so visibility/header counts never mutate during composition.
+    DisposableEffect(search, rowKey, matched, counters) {
+        search.registerRow(rowKey, matched)
+        counters.forEach { it.registerRow(rowKey, matched) }
+        onDispose {
+            search.unregisterRow(rowKey)
+            counters.forEach { it.unregisterRow(rowKey) }
         }
+    }
+    AnimatedVisibility(
+        visible = matched,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        content()
     }
 }

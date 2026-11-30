@@ -34,10 +34,11 @@ internal fun SettingsSection(
     content: @Composable () -> Unit
 ) {
     val search = LocalSettingsSearch.current
+    val parentCounters = LocalSectionMatchCounters.current
     val counter = remember { SectionMatchCounter() }
-    counter.reset()
+    val counters = remember(parentCounters, counter) { parentCounters + counter }
 
-    CompositionLocalProvider(LocalSectionMatchCounter provides counter) {
+    CompositionLocalProvider(LocalSectionMatchCounters provides counters) {
         val isSearching = search?.isActive == true
         val showHeader = !isSearching || counter.count > 0
 
