@@ -2419,6 +2419,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun fastModeRun(request: HelperRequest, policy: FastModePolicy) {
+        val runId = fastModeRunId
         sourcePrefetch.start(
             request,
             preflightApkCube = fastModeQueue
@@ -2432,7 +2433,8 @@ class MainActivity : ComponentActivity() {
                 fastModeNext(request)
             }
         } finally {
-            sourcePrefetch.cancel()
+            // A newer run may have started its own prefetch while this one finished.
+            if (fastModeRunId == runId) sourcePrefetch.cancel()
         }
     }
 
@@ -2499,19 +2501,27 @@ class MainActivity : ComponentActivity() {
      * APKCube's downloader page can already say it has no match. In that case
      * skip the source entirely instead of opening its WebView. A missing or
      * uncertain preflight result keeps the normal WebView path.
+     *
+     * Side-effect free: the probe can suspend, so the caller records the miss
+     * only after confirming that its run is still the current one.
      */
-    private suspend fun skipApkCubeIfPreflightFoundNoMatch(
+    private suspend fun apkCubePreflightFoundNoMatch(
+        request: HelperRequest,
+        source: DownloadSource
+    ): Boolean {
+        if (source != DownloadSource.APK_CUBE) return false
+        return sourcePrefetch.takeApkCubeNoMatch(request)
+    }
+
+    private fun recordApkCubePreflightMiss(
         request: HelperRequest,
         source: DownloadSource,
         option: CandidateOption
-    ): Boolean {
-        if (source != DownloadSource.APK_CUBE) return false
-        if (!sourcePrefetch.takeApkCubeNoMatch(request)) return false
+    ) {
         val reason = "no listing for ${request.packageName} (APKCube preflight)"
         SourceNegativeCache.recordNotFound(this, source, request, option, reason)
         appendLog("Fast Mode: APKCube preflight found no match; skipping WebView.", LogLevel.Info)
         recordFailedAttempt(source, option)
-        return true
     }
 
     private suspend fun fastModeNext(request: HelperRequest) {
@@ -2540,8 +2550,10 @@ class MainActivity : ComponentActivity() {
                 anyLookupCompleted = true
                 continue
             }
-            if (skipApkCubeIfPreflightFoundNoMatch(request, source, CandidateOption.REQUESTED)) {
-                if (!isCurrentRun()) return
+            val apkCubeMiss = apkCubePreflightFoundNoMatch(request, source)
+            if (!isCurrentRun()) return
+            if (apkCubeMiss) {
+                recordApkCubePreflightMiss(request, source, CandidateOption.REQUESTED)
                 anyLookupCompleted = true
                 continue
             }
@@ -2692,8 +2704,12 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNextLatest(request: HelperRequest) {
         val queue = fastModeQueue ?: return
+        // A newer request or run replaces the queue; an older loop still resuming from a
+        // lookup must then stop without touching the new run's state.
+        val runId = fastModeRunId
+        fun isCurrentRun() = fastModeActive && fastModeRunId == runId
         while (queue.isNotEmpty()) {
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2709,7 +2725,10 @@ class MainActivity : ComponentActivity() {
                 recordFailedAttempt(source, CandidateOption.LATEST)
                 continue
             }
-            if (skipApkCubeIfPreflightFoundNoMatch(request, source, CandidateOption.LATEST)) {
+            val apkCubeMiss = apkCubePreflightFoundNoMatch(request, source)
+            if (!isCurrentRun()) return
+            if (apkCubeMiss) {
+                recordApkCubePreflightMiss(request, source, CandidateOption.LATEST)
                 continue
             }
 
@@ -2722,7 +2741,7 @@ class MainActivity : ComponentActivity() {
                     resolveSourceSection(request, source, CandidateOption.LATEST)
                 }.getOrNull()
             }
-            if (!fastModeActive) return
+            if (!isCurrentRun()) return
             val candidates = outcome?.candidates.orEmpty()
             val best = fastModeLatestCandidate(request, candidates)
             if (best != null) {
@@ -2759,6 +2778,7 @@ class MainActivity : ComponentActivity() {
                 appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
             }
         }
+        if (!isCurrentRun()) return
         fastModeActive = false
         fastModeQueue = null
         val message = "No source offered a newer version than ${request.requestedVersionLabel}."
