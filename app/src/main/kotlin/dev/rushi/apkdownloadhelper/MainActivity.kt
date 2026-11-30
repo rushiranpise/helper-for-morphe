@@ -1090,10 +1090,12 @@ class MainActivity : ComponentActivity() {
             installedPackageRefreshToken++
             return
         }
+        val previousRequest = request
         request = HelperRequest.from(intent)?.withDeviceDpi(
             resources.displayMetrics.densityDpi,
             helperSettings.preferDensitySpecificVariants
         )?.withRunningFormFactor(runningDeviceFormFactor(this))
+        retireFastModeForReplacedRequest(previousRequest, request)
         requestResetToken++
         startRequestLog(request)
         val activeRequest = request
@@ -2466,6 +2468,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * A new Morphe request for another app or device type replaces the one a Fast Mode run
+     * was working for. That run's file can no longer be handed back (see
+     * belongsToCurrentSession), so stop the run instead of leaving it marked active, which
+     * would keep the new request from starting its own. A download already in flight is
+     * left alone: a newer download replaces it, and its completion is ignored. A repeat of
+     * the same request keeps the run.
+     */
+    private fun retireFastModeForReplacedRequest(previous: HelperRequest?, next: HelperRequest?) {
+        if (previous == null || (!fastModeActive && !autoRetryActive)) return
+        if (next != null && next.packageName == previous.packageName &&
+            next.pendingFormFactor == previous.pendingFormFactor
+        ) {
+            return
+        }
+        appendLog("Fast Mode stopped: a new request replaced ${previous.packageName}.", LogLevel.Info)
+        sourcePrefetch.cancel()
+        fastModeActive = false
+        fastModeQueue = null
+        fastModeDecision?.complete(null)
+        fastModeDecision = null
+        fastModeVersionDecision?.complete(null)
+        fastModeVersionDecision = null
+        autoRetryActive = false
+        autoRetryQueue = null
+        autoRetryTarget = null
+    }
+
     private fun fastModeChoose(choice: FastModeChoice) {
         fastModeDecision?.complete(choice)
     }
@@ -3310,6 +3340,15 @@ class MainActivity : ComponentActivity() {
         val entry = option.entry
         if (entry.packageName != request.packageName || !entry.fitsFormFactorOf(request)) {
             appendLog("That earlier download does not fit this request; not reusing it.", LogLevel.Warning)
+            return
+        }
+        // The offer was captured when the request arrived; a download since then may have
+        // replaced the file and dropped this record. Hand it off only if it is still there.
+        val stillRecorded = DownloadHistoryStore.entries(this).any {
+            it.uri == entry.uri && it.timestamp == entry.timestamp
+        }
+        if (!stillRecorded) {
+            appendLog("That earlier download has been replaced since; not reusing it.", LogLevel.Warning)
             return
         }
         appendLog(

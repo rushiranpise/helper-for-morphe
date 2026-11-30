@@ -1127,15 +1127,18 @@ internal class DownloadService : Service() {
     }
 
     /**
-     * A new download is about to replace [file]. History records that hand off the cache
-     * file share its FileProvider URI, so they would serve the new bytes (perhaps another
-     * device type's build) until the new record lands: drop them first. Records for saved
-     * copies in Downloads or a custom folder have their own URIs and stay.
+     * A new download is about to replace [file]. History records and a pending result that
+     * hand off the cache file share its FileProvider URI, so they would serve the new bytes
+     * (perhaps another device type's build): drop them first. Records for saved copies in
+     * Downloads or a custom folder have their own URIs and stay.
      */
     private fun forgetHistoryOf(file: File) {
         if (!file.exists()) return
         val uri = runCatching { cacheHandoff(file).uri.toString() }.getOrNull() ?: return
         DownloadHistoryStore.removeByUris(applicationContext, setOf(uri))
+        if (DownloadJobManager.readPendingResult(applicationContext)?.uri == uri) {
+            DownloadJobManager.clearPendingResult(applicationContext)
+        }
     }
 
     private fun retryNotification(attempt: Int, delayMs: Long) {
