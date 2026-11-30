@@ -30,6 +30,7 @@ When Morphe needs an original APK it opens this app with the package and version
 | Version | The version Morphe asked for, marked `Unpatched` |
 | Format | `APK`, `APKS` or `XAPK`, as the source publishes it |
 | Architecture | Which CPU splits the source offers, when it publishes per-architecture builds |
+| Device | `TV`, `Wear OS` or `Car` when Morphe asks for another device type; hidden for phone requests |
 
 **Selected source** is where the file comes from. Tap **Download source** to switch to another enabled source; the number beside it is how many are available. Enabled sources and their order are managed in Settings -> Sources.
 
@@ -49,7 +50,8 @@ Whatever the route, the downloaded file is checked before it can be handed over:
 - the **package name** must be the one Morphe asked for;
 - the **version** must be the requested version (unless you picked a newer one deliberately);
 - variants Morphe cannot patch, such as APKMirror's `-SECONDARY` builds, are rejected;
-- the **version code** is enforced only in Fast Mode, where a mismatch asks before continuing.
+- the **version code** is enforced only in Fast Mode, where a mismatch asks before continuing;
+- a TV, Wear OS or car build must match the requested device type: Fast Mode moves to the next source, while a manual download is delivered with a warning in the log.
 
 With VirusTotal enabled the file is also scanned, and the verdict is recorded in the history. Once it passes, the file is handed back and the cache is cleared according to your auto-clear setting. You do not need to do anything further in Morphe: the patch resumes by itself.
 
@@ -58,6 +60,7 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 ### Request handling
 
 - Handles `app.morphe.manager.action.DOWNLOAD_ORIGINAL_APK` requests, including split-archive requests (APK/APKM/APKS/XAPK), ABI hints, compatible version lists, and stock-install requirements.
+- **TV, Wear OS and car requests**: when Morphe's protocol 3 request names a device type, Helper looks for that device's build instead of the phone build that often shares its package name, and shows a TV / Wear OS / Car badge in the header.
 - Shows the requested app's **real icon** (the Play Store icon when it is not installed, Android default when it has no listing), name, package, version, build, format, and ABI in a compact stat-card header. File-format and architecture hints are shown as `+N` pills when multiple values are allowed.
 - Lets you choose one or more file kinds (APK / APKM / APKS / XAPK); Fast Mode tries them in the order you select.
 - **Reuse instead of re-download**: when a matching file from a previous run still exists (and auto-clear is off), Helper offers it — listing every candidate by source and file size, with the VirusTotal verdict if one exists — so a failed patch or an identical re-request is instant. The offer also works in Fast Mode (which pauses until you decide). "Download new" always wins if you prefer a fresh copy.
@@ -65,6 +68,7 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 ### Sources
 
 - Eight sources: **APKMirror, Uptodown, APKPure, APKCube, Aptoide, Morphe Link, Aurora, Play**.
+- **Device-aware lookups**: TV, Wear OS and car requests ask Morphe's resolver, APKMirror, Aptoide and Aurora for the matching device build first. Sources that cannot tell builds apart are tried later and say so on their cards.
 - Every source can be individually **enabled/disabled** from Settings → Sources; disabled sources disappear from the picker, manual links, Fast Mode, and the default-source dropdown. If you disable *everything*, Play Store remains as the fallback.
 
 - **Six start enabled**: APKMirror, Uptodown, APKPure, APKCube, Morphe Link and Aurora.
@@ -120,6 +124,7 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 - Download progress is followed by distinct **extracting / scanning** phases with their own percent bars instead of sitting at a stuck 100%.
 - Files are validated against the source-published **SHA-256** when available (shown as a verified badge), and against the real APK manifest before handoff.
 - Downloads are staged in Helper's private storage by default, or saved as a visible copy in `Downloads/Morphe Helper` or a custom folder. Retention can clear them after 1 hour, 24 hours, or 7 days. A storage card shows both sizes and clears each with one tap; a startup sweep clears stale files and reports how much it freed.
+- **Storage locations**: history cards say whether a file is cached, in internal storage, in `Downloads/Morphe Helper`, or in a custom folder. Settings can clear each location separately, and switching to after-handoff warns when saved files are still present.
 
 - **Game data (OBB) is reported, never installed.** Android serves expansion files only from `Android/obb/<package>/`, which no other app may write on Android 11 and later, so no helper can place them for you. When the file handed over carries them, the history entry says `Includes game data (2 files · 1.2 GB)` and the request log records it. Copy those files into `Android/obb/<package>/` if a patched game closes on launch. A bare `APK` never contains expansion data, so pick a container format (`XAPK`, `APKS`) for games that need it.
 ### Find New Apps
@@ -159,7 +164,7 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 - **Sources**: enable, disable, reorder or set a **default source** on the dedicated Sources page.
 - **Appearance**: System / Dark / Light, Material You colors, true black backgrounds, and the app icon.
 - **More customization**: Find apps layout and visibility controls for the stats, disclaimer, cards and preview.
-- **Downloads**: private storage, a visible copy in `Downloads/Morphe Helper`, or a custom folder; retention can clear files after 1 hour, 24 hours, 7 days, or keep them until you clear storage. A storage card shows cache and Downloads sizes and clears both with one tap. Also holds Fast Mode and the APKMirror density preference.
+- **Downloads**: private storage, a visible copy in `Downloads/Morphe Helper`, or a custom folder; retention can clear files after 1 hour, 24 hours, 7 days, or keep them until you clear storage. Storage cards show cache and Downloads sizes and clear each location on its own. Also holds Fast Mode and the APKMirror density preference.
 - **Security & network**: Wi-Fi only, mobile data only, or both; network routing; AdGuard DNS (on by default, can be turned off); and VirusTotal scanning with API key and scan mode.
 - **System & logs**: mirror request/HTTP details to Logcat, plus history, request logs and diagnostics.
 - **About**: update channel (stable or beta), update notifications, and optional automatic install through Shizuku.
@@ -268,7 +273,8 @@ The CSV/JSON output reports whether each source matched the requested version, o
 Thanks to the people who contributed to this release:
 
 - [thegodfather-hub](https://github.com/thegodfather-hub): reported the Requests toast overlap (#69).
-- [darkbyteprojects](https://github.com/darkbyteprojects): Settings and Helper screen redesigns (#53, #55).
+- [darkbyteprojects](https://github.com/darkbyteprojects): Settings and Helper screen redesigns, storage locations and notification return (#53, #55, #70).
+- [pholcroft](https://github.com/pholcroft): TV, Wear OS and car build support (#72).
 - [Akash-Sriram](https://github.com/Akash-Sriram): search caching, captcha cookie handling, split packaging, instant tabs and search badges (#54, #56, #57).
 - [parchito](https://github.com/parchito): resolver build-code handling (#59).
 

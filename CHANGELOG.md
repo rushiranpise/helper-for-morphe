@@ -6,9 +6,9 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
-## Unreleased
+## 7.2.0 - 2026-11-30
 
-TV, Wear OS and car builds, for Morphe Manager versions that say which device a patch is for.
+TV, Wear OS and car build support, clearer storage locations, and fixes for notifications, source lookups and settings search.
 
 ### New
 
@@ -17,6 +17,7 @@ TV, Wear OS and car builds, for Morphe Manager versions that say which device a 
 - **Device badge**: the request header shows TV, Wear OS or Car for those requests, and uses the app's accent color when Morphe sends one.
 - **Builds for another device**: requested from a phone, 32-bit ARM builds are accepted first and the phone's Android version no longer rejects them. The downloaded file is checked for the requested device type: Fast Mode moves on to the next source, a manual download is delivered with a warning in the log.
 - **Play card**: for a TV, watch or car app requested from a phone, it explains that Google Play can install it on that device.
+- **Storage locations**: each saved file's history card now says where it lives: cached, internal storage, Downloads, or a custom folder. Settings can clear each location on its own, and switching to "After hand-off" warns when files are still saved.
 
 ### Changed
 
@@ -28,6 +29,18 @@ TV, Wear OS and car builds, for Morphe Manager versions that say which device a 
 
 - Aurora retries its Google Play sign-in once when the login service fails, and when it still fails it says "Aurora sign-in failed" instead of "no exact match", so a down service no longer looks like Play not having the app. Fast Mode logs why a source failed before moving on.
 - APKMirror builds that APKMirror lists but does not host (the variant's only button reads "Play Store Download" and leads to Google Play) no longer ask you to solve a captcha that cannot produce a file. APKMirror and Morphe Link now report the build as not available, so Fast Mode moves straight on to the next source.
+- Notification taps now return to the helper task Morphe opened instead of launching a duplicate helper screen.
+- Fast Mode keeps a replaced request's results out of the new run, and its no-match message says when a source failed instead of reporting only misses.
+- A failed cleanup no longer leaves the old cached file in place, and copies handed out through older FileProvider URIs are recognized as Downloads files.
+- The captcha browser stays above the navigation bar.
+- Settings search counts every matching row and no longer flashes a false no-results state, while contributors open from the cached list.
+- The storage card refreshes after a storage setting changes instead of showing the previous measurement.
+- The requested patches page no longer shows a black area, and its scroll-to-top button is reachable.
+
+### Contributors
+
+- [darkbyteprojects](https://github.com/darkbyteprojects): storage locations, per-location cleanup and notification return (#70).
+- [pholcroft](https://github.com/pholcroft): TV, Wear OS and car build support (#72).
 
 ## 7.1.0 - 2026-11-28
 
