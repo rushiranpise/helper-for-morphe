@@ -1,4 +1,4 @@
-package dev.rushi.apkdownloadhelper.ui.shared.history
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -23,18 +23,20 @@ import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.HelperOutlinedButton
 import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.storage.AppLog
-import dev.rushi.apkdownloadhelper.storage.RequestLogEntry
 import dev.rushi.apkdownloadhelper.ui.shared.card.InfoCard
 import dev.rushi.apkdownloadhelper.ui.shared.card.SurfaceCard
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.theme.color
 
+// ==========================================
+// REQUEST LOGS (settings subpage)
+// UI + share/clear logic live here.
+// ==========================================
 @Composable
-internal fun RequestLogsCard(
-    logs: List<RequestLogEntry>,
-    onClearLogs: () -> Unit
-) {
+internal fun RequestLogsTabContent() {
     val context = LocalContext.current
+    val logs = AppLog.entries
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
@@ -66,7 +68,7 @@ internal fun RequestLogsCard(
             )
             HelperOutlinedButton(
                 text = "Clear",
-                onClick = onClearLogs,
+                onClick = { AppLog.clear() },
                 modifier = Modifier.width(AppDefaults.CompactButtonWidth)
             )
         }

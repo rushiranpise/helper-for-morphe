@@ -1,31 +1,25 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,72 +30,128 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
-import dev.rushi.apkdownloadhelper.R
+import dev.rushi.apkdownloadhelper.storage.HelperSettings
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.AboutSection
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.DownloadingSection
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.GeneralSection
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.HistoryLogsSection
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.SecurityNetworkSection
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.SourceSection
+import dev.rushi.apkdownloadhelper.ui.screen.settings.sections.UpdateSection
 import dev.rushi.apkdownloadhelper.ui.shared.button.BottomCloseBar
-import dev.rushi.apkdownloadhelper.ui.shared.layout.HeaderBar
-import dev.rushi.apkdownloadhelper.ui.shared.layout.PinnedHeaderPage
+import dev.rushi.apkdownloadhelper.ui.shared.card.InfoCard
+import dev.rushi.apkdownloadhelper.ui.shared.input.FloatingSearchHeader
 import dev.rushi.apkdownloadhelper.ui.shared.scroll.verticalScrollFade
 import dev.rushi.apkdownloadhelper.ui.shared.settings.LocalSettingsSearch
-import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsGroup
-import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSearch
+import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
 import dev.rushi.apkdownloadhelper.ui.theme.AppColors
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
-import dev.rushi.apkdownloadhelper.ui.theme.hazeSourceIfEnabled
 import dev.rushi.apkdownloadhelper.ui.theme.glassFill
-import dev.rushi.apkdownloadhelper.ui.theme.pressScale
-import dev.rushi.apkdownloadhelper.ui.theme.rememberMorphePillShape
+import dev.rushi.apkdownloadhelper.ui.theme.hazeSourceIfEnabled
 
 @Composable
 internal fun SettingsPage(
     versionName: String,
+    settings: HelperSettings,
+    onSettingsChange: (HelperSettings) -> Unit,
+    onOpenUpdates: () -> Unit,
     onOpenCategory: (SettingsCategory) -> Unit
 ) {
-    val search = SettingsSearch { "" }
-    val scrollState = rememberScrollState()
+    var query by remember { mutableStateOf("") }
+    var searchExpanded by remember { mutableStateOf(false) }
 
-    PinnedHeaderPage(
-        header = {
-            HeaderBar(title = "Settings")
-        },
-        scrollState = scrollState,
-        backgroundColor = Color.Transparent
-    ) { insets ->
-        CompositionLocalProvider(LocalSettingsSearch provides search) {
+    val settingsSearch = remember { SettingsSearch { query } }
+    val scrollState = rememberScrollState()
+    var headerHeightDp by remember { mutableStateOf(0.dp) }
+    val headerHaze = remember { HazeState() }
+
+    val isScrolled by remember(scrollState) {
+        derivedStateOf { scrollState.value > 0 }
+    }
+    val searchActive = settingsSearch.isActive
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSettingsSearch provides settingsSearch) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .hazeSourceIfEnabled(headerHaze)
                     .verticalScrollFade(scrollState)
                     .verticalScroll(scrollState)
                     .padding(
-                        start = insets.horizontal,
-                        top = insets.top + 16.dp,
-                        end = insets.horizontal,
-                        bottom = 120.dp
+                        top = headerHeightDp + 10.dp,
+                        start = AppDefaults.ContentPadding,
+                        end = AppDefaults.ContentPadding,
+                        bottom = 160.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                SettingsGroup {
-                    SettingsCategory.entries.forEach { categoryItem ->
-                        SettingsItem(
-                            onClick = { onOpenCategory(categoryItem) },
-                            icon = categoryItem.icon,
-                            title = categoryItem.title,
-                            subtitle = categoryItem.subtitle
-                        )
-                    }
+                // Each section owns its own cards, dialogs, logic and search matches.
+                SourceSection(settings, onSettingsChange, onOpenCategory, searchActive)
+                GeneralSection(settings, onSettingsChange, onOpenCategory, searchActive)
+                DownloadingSection(settings, onSettingsChange, onOpenCategory, searchActive)
+                SecurityNetworkSection(settings, onSettingsChange, onOpenCategory, searchActive)
+                UpdateSection(settings, onSettingsChange, onOpenUpdates)
+                HistoryLogsSection(settings, onSettingsChange, onOpenCategory, searchActive)
+                AboutSection(onOpenUpdates, onOpenCategory, searchActive)
+
+                AnimatedVisibility(
+                    visible = searchActive && settingsSearch.shown == 0,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    InfoCard("No settings match \"$query\".")
                 }
             }
         }
+
+        FloatingSearchHeader(
+            isScrolled = isScrolled,
+            hazeState = headerHaze,
+            searchExpanded = searchExpanded,
+            onSearchExpandedChange = { searchExpanded = it },
+            query = query,
+            onQueryChange = { query = it },
+            searchPlaceholder = "Search settings",
+            onHeaderHeightChanged = { headerHeightDp = it },
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/** While searching, a section shows its subpage's matching items under the category title. */
+@Composable
+internal fun SubpageMatchSection(
+    category: SettingsCategory,
+    onOpenCategory: (SettingsCategory) -> Unit,
+    content: @Composable () -> Unit
+) {
+    SettingsSection(
+        title = category.title,
+        icon = category.icon,
+        onTitleClick = { onOpenCategory(category) }
+    ) {
+        content()
     }
 }
 

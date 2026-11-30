@@ -2,6 +2,7 @@ package dev.rushi.apkdownloadhelper.storage
 
 import android.content.Context
 import android.net.Uri
+import dev.rushi.apkdownloadhelper.BuildConfig
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -50,7 +51,11 @@ internal data class DownloadHistoryEntry(
      * True when the file's manifest showed it is not for [formFactor]'s device type (a
      * manual download delivered with a warning). Such a file is never offered again.
      */
-    val formFactorMismatch: Boolean = false
+    val formFactorMismatch: Boolean = false,
+    /** [DownloadLocation] name the file was saved to; null on older entries. */
+    val storage: String? = null,
+    /** True when saved only as a temporary cache file in "After hand-off" mode. */
+    val isCached: Boolean = false
 )
 
 /**
@@ -65,6 +70,31 @@ internal fun DownloadHistoryEntry.fitsFormFactorOf(request: HelperRequest): Bool
     val stored = formFactor?.takeIf { it != DownloadHelperContract.FORM_FACTOR_MOBILE }
     return wanted == stored
 }
+
+internal fun DownloadHistoryEntry.storageLocation(): DownloadLocation =
+    storage?.let { name -> DownloadLocation.entries.firstOrNull { it.name == name } }
+        ?: when {
+            uri.contains("media/external/downloads") -> DownloadLocation.EXTERNAL
+            uri.isLegacyPublicDownloadsUri() -> DownloadLocation.EXTERNAL
+            uri.startsWith("content://com.android.externalstorage") ||
+                uri.contains("/tree/") -> DownloadLocation.CUSTOM
+            else -> DownloadLocation.INTERNAL
+        }
+
+/**
+ * Older builds handed out Downloads copies through this app's FileProvider, using the
+ * `public_downloads` root (external-path ".") from file_paths.xml. Only that root, under
+ * the Helper's own Downloads folder, is public; other FileProvider roots (cache, files,
+ * external files, updates) stay INTERNAL.
+ */
+private fun String.isLegacyPublicDownloadsUri(): Boolean = runCatching {
+    val parsed = Uri.parse(this)
+    parsed.scheme == "content" &&
+        parsed.authority == "${BuildConfig.APPLICATION_ID}.files" &&
+        downloadsCopyRelativePaths().any { relativePath ->
+            parsed.path?.startsWith("/public_downloads/$relativePath/") == true
+        }
+}.getOrDefault(false)
 
 internal data class StoredDetails(
     val packageName: String? = null,
@@ -158,7 +188,9 @@ internal fun Context.recordHandOff(
     candidate: DownloadCandidate,
     file: File,
     uri: Uri,
-    scanVerdict: ScanVerdict? = null
+    scanVerdict: ScanVerdict? = null,
+    storage: DownloadLocation? = null,
+    isCached: Boolean = false
 ) {
     val obb = obbContentsIn(file)
     val wantedFormFactor = request.formFactor?.takeIf { it.isNonMobile }
@@ -192,6 +224,10 @@ internal fun Context.recordHandOff(
                 "Android/obb/${candidate.packageName}, which this app cannot write."
         )
     }
+    val actualFileName = runCatching {
+        androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.name
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: file.name
+
     DownloadHistoryStore.add(
         this,
         DownloadHistoryEntry(
@@ -200,14 +236,16 @@ internal fun Context.recordHandOff(
             packageName = candidate.packageName,
             versionName = candidate.versionName,
             sourceName = candidate.source.label,
-            fileName = file.name,
+            fileName = actualFileName,
             fileKind = candidate.fileKind,
             uri = uri.toString(),
             scanVerdict = scanVerdict,
             obbContents = obb,
             details = details,
             formFactor = wantedFormFactor?.extraValue,
-            formFactorMismatch = formFactorMismatch
+            formFactorMismatch = formFactorMismatch,
+            storage = storage?.name,
+            isCached = isCached
         )
     )
 }

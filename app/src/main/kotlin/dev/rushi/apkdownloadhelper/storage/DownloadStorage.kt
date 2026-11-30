@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -19,7 +20,8 @@ import java.io.File
 /** Where a completed download was handed off and whether a saved copy exists. */
 internal data class DownloadHandoff(
     val uri: Uri,
-    val savedCopy: Boolean
+    val savedCopy: Boolean,
+    val location: DownloadLocation = DownloadLocation.INTERNAL
 )
 
 /**
@@ -34,12 +36,9 @@ internal fun Context.prepareDownloadHandoff(
         null
     } else {
         when (settings.downloadLocation) {
-            DownloadLocation.TEMPORARY -> null
-            DownloadLocation.EXTERNAL -> storageResult { copyToExternalDownloads(file) }
-                .onFailure { logStorageFailure("external storage", it) }
-                .getOrNull()
-            DownloadLocation.DOWNLOADS -> storageResult { copyToDownloads(file) }
-                .onFailure { logStorageFailure("Downloads", it) }
+            DownloadLocation.INTERNAL -> null
+            DownloadLocation.EXTERNAL -> storageResult { copyToDownloads(file) }
+                .onFailure { logStorageFailure("Downloads/$DOWNLOADS_FOLDER_NAME", it) }
                 .getOrNull()
             DownloadLocation.CUSTOM -> storageResult {
                 copyToCustomFolder(file, settings.downloadCustomTreeUri)
@@ -50,7 +49,7 @@ internal fun Context.prepareDownloadHandoff(
     }
 
     return if (savedUri != null) {
-        DownloadHandoff(savedUri, savedCopy = true)
+        DownloadHandoff(savedUri, savedCopy = true, location = settings.downloadLocation)
     } else {
         cacheHandoff(file)
     }
@@ -72,8 +71,15 @@ internal fun Context.scheduleHandoffCleanup(
     handoff: DownloadHandoff,
     settings: HelperSettings
 ) {
-    if (handoff.savedCopy || settings.downloadRetention == DownloadRetention.AFTER_HANDOFF) {
-        scheduleTemporaryDelete(file)
+    when {
+        // The saved copy is now the only copy, so drop the temporary one immediately.
+        // A failed delete stays in the pending list so a later sweep can retry it.
+        handoff.savedCopy -> {
+            val deleted = runCatching { file.delete() }.getOrDefault(false)
+            if (!deleted && file.exists()) scheduleTemporaryDelete(file)
+        }
+        // After hand-off: no saved copy, keep the temp file for 10 minutes only.
+        settings.downloadRetention == DownloadRetention.AFTER_HANDOFF -> scheduleTemporaryDelete(file)
     }
 }
 
@@ -139,6 +145,9 @@ private fun Context.customDownloadUris(): Set<String> =
         .getStringSet(KEY_CUSTOM_DOWNLOAD_URIS, emptySet())
         .orEmpty()
 
+/** Custom-folder copies the app tracks; they persist for as long as the files do. */
+internal fun Context.trackedCustomDownloadUris(): Set<String> = customDownloadUris()
+
 private fun Context.saveCustomDownloadUris(uris: Set<String>) {
     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit()
@@ -162,6 +171,50 @@ internal fun customFolderName(context: Context, treeUri: String): String? =
             }.getOrNull()
         }
         ?.takeIf { it.isNotBlank() }
+
+/** Relative display path for a custom SAF folder (e.g. "Download/Myapp" or "Myapp"). */
+internal fun customFolderRelativePath(context: Context, uri: Uri, fallbackTreeUri: String = ""): String? {
+    val externalStorage = "com.android.externalstorage.documents"
+    var authority = uri.authority.orEmpty()
+    // Prefer the tree embedded in the saved URI, so later changes of the current custom
+    // folder never alter this label. Only the external storage provider uses path-shaped
+    // document IDs, so a parent path is only derived from a child ID for that provider.
+    val savedTreeId = runCatching {
+        if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri) else null
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+    var docId: String? = savedTreeId ?: runCatching {
+        if (authority == externalStorage && DocumentsContract.isDocumentUri(context, uri)) {
+            DocumentsContract.getDocumentId(uri).substringBeforeLast('/', "")
+        } else null
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+    if (docId == null && fallbackTreeUri.isNotBlank()) {
+        val fallback = runCatching { Uri.parse(fallbackTreeUri) }.getOrNull()
+        docId = fallback
+            ?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+        authority = fallback?.authority.orEmpty()
+    }
+
+    if (!docId.isNullOrBlank() && authority == externalStorage) {
+        val colonIdx = docId.indexOf(':')
+        if (colonIdx >= 0) {
+            val volume = docId.substring(0, colonIdx)
+            val relPath = docId.substring(colonIdx + 1).trim('/')
+            if (volume.equals("primary", ignoreCase = true)) {
+                return relPath.ifBlank { "Internal storage" }
+            }
+            if (relPath.isNotBlank()) return "$volume/$relPath"
+        }
+    }
+    // Other providers: name the saved URI's own tree before falling back to the current one.
+    if (savedTreeId != null) {
+        customFolderName(
+            context,
+            DocumentsContract.buildTreeDocumentUri(uri.authority.orEmpty(), savedTreeId).toString()
+        )?.let { return it }
+    }
+    return customFolderName(context, fallbackTreeUri)
+}
 
 internal fun Context.copyToCustomFolder(file: File, treeUri: String): Uri {
     if (treeUri.isBlank()) error("No custom download folder is selected")
@@ -252,13 +305,13 @@ internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var freed = 0L
             val selection = buildString {
-                append("${MediaStore.Downloads.RELATIVE_PATH} LIKE ?")
+                append(downloadsCopyRelativePathSelection())
                 if (cutoff > 0L) {
                     append(" AND ${MediaStore.MediaColumns.DATE_MODIFIED} < ?")
                 }
             }
             val args = buildList {
-                add("${downloadsCopyRelativePath()}/%")
+                addAll(downloadsCopyRelativePathArgs())
                 if (cutoff > 0L) add((cutoff / 1000L).toString())
             }.toTypedArray()
             contentResolver.query(
@@ -285,13 +338,11 @@ internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
             }
             freed
         } else {
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "Morphe Helper"
-            )
-            val files = dir.listFiles()
-                ?.filter { it.isFile && (cutoff <= 0L || it.lastModified() < cutoff) }
-                .orEmpty()
+            val files = downloadsCopyDirs().flatMap { dir ->
+                dir.listFiles()
+                    ?.filter { it.isFile && (cutoff <= 0L || it.lastModified() < cutoff) }
+                    .orEmpty()
+            }
             val freed = files.sumOf { it.length() }
             files.forEach { file -> runCatching { file.delete() } }
             freed
@@ -320,6 +371,24 @@ private fun Context.cleanupExternalDownloads(cutoff: Long): Long {
         .orEmpty()
     val freed = files.sumOf { it.length() }
     files.forEach { file -> runCatching { file.delete() } }
+    return freed
+}
+
+/** Sizes in bytes: internal, external (Downloads/helper-for-morphe), custom. */
+internal fun Context.locationSizes(): Triple<Long, Long, Long> =
+    Triple(
+        temporaryDownloadsSize() + externalDownloadsSize(),
+        downloadsCopySize(),
+        customDownloadsSize()
+    )
+
+internal fun Context.clearLocation(location: DownloadLocation): Long {
+    val freed = when (location) {
+        DownloadLocation.INTERNAL -> clearTemporaryDownloads() + clearExternalDownloads()
+        DownloadLocation.EXTERNAL -> clearDownloadsCopies()
+        DownloadLocation.CUSTOM -> clearCustomDownloads()
+    }
+    DownloadHistoryStore.notifyChanged()
     return freed
 }
 
@@ -354,9 +423,15 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
             when {
                 !file.exists() -> remaining.remove(entry)
                 now - recordedAt >= TEMP_CLEANUP_DELAY_MS -> {
-                    freed += file.length()
-                    runCatching { file.delete() }
-                    remaining.remove(entry)
+                    val size = file.length()
+                    val deleted = runCatching { file.delete() }.getOrDefault(false)
+                    if (deleted) {
+                        freed += size
+                        remaining.remove(entry)
+                    } else if (!file.exists()) {
+                        remaining.remove(entry)
+                    }
+                    // Otherwise it stays pending and a later sweep retries it.
                 }
             }
         }
@@ -364,13 +439,7 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
     }
 
     val retention = settings.downloadRetention
-    if (retention == DownloadRetention.KEEP) return freed
-
-    if (retention == DownloadRetention.AFTER_HANDOFF) {
-        freed += cleanupCacheFiles(deleteCutoff)
-        freed += cleanupExternalDownloads(deleteCutoff)
-        freed += cleanupDownloadsCopies(0L)
-        freed += cleanupCustomDownloads(0L)
+    if (retention == DownloadRetention.KEEP || retention == DownloadRetention.AFTER_HANDOFF) {
         return freed
     }
 

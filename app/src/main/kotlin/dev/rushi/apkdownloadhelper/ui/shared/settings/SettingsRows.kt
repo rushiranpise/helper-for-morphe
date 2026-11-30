@@ -1,7 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.shared.settings
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -9,36 +10,122 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.alpha
+import dev.rushi.apkdownloadhelper.ui.shared.icon.ForwardChevronIcon
+import dev.rushi.apkdownloadhelper.ui.shared.icon.ThemedIcon
+import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 
 @Composable
 internal fun SettingsSection(
     title: String,
     icon: ImageVector? = null,
+    parent: String? = null,
+    onTitleClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 2.dp).semantics { heading() },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val search = LocalSettingsSearch.current
+    val parentCounters = LocalSectionMatchCounters.current
+    val counter = remember { SectionMatchCounter() }
+    val counters = remember(parentCounters, counter) { parentCounters + counter }
+
+    CompositionLocalProvider(LocalSectionMatchCounters provides counters) {
+        val isSearching = search?.isActive == true
+        val showHeader = !isSearching || counter.count > 0
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (showHeader) 8.dp else 0.dp)
         ) {
-            if (icon != null) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            if (showHeader) {
+                SectionHeaderRow(
+                    text = title,
+                    icon = icon,
+                    parent = parent,
+                    onClick = onTitleClick
+                )
             }
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            content()
         }
-        content()
     }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    text: String,
+    icon: ImageVector?,
+    parent: String?,
+    onClick: (() -> Unit)?
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onClick)
+                } else Modifier
+            )
+            // Aligned with card's 16.dp horizontal padding and 12.dp icon-text spacing (Morphe SettingComponents.kt)
+            .padding(
+                start = AppDefaults.ContentPadding,
+                end = AppDefaults.ContentPadding,
+                top = 8.dp
+            )
+            .semantics { heading() },
+        horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Box(
+                modifier = Modifier.size(AppDefaults.IconSize),
+                contentAlignment = Alignment.Center
+            ) {
+                ThemedIcon(
+                    icon = icon,
+                    size = 20.dp,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (parent != null) {
+                SectionHeaderText(parent, color)
+                ForwardChevronIcon(size = 16.dp, tint = color)
+            }
+            SectionHeaderText(text, color)
+        }
+        if (onClick != null) {
+            ForwardChevronIcon(size = 20.dp, tint = color)
+        }
+    }
+}
+
+@Composable
+private fun SectionHeaderText(text: String, color: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Composable
@@ -52,25 +139,27 @@ internal fun SettingsSwitchItem(
     leadingContent: (@Composable () -> Unit)? = null,
     subtitle: String? = null
 ) {
-    val matches = LocalSettingsSearch.current?.matches(listOf(title, subtitle)) ?: true
-    AnimatedVisibility(visible = matches) {
-        SettingsItem(
-            onClick = { if (enabled) onToggle() },
-            title = title,
-            // 1. Fades out the entire row (icon, text, and switch) when disabled
-            modifier = modifier.alpha(if (enabled) 1f else 0.35f),
-            icon = icon,
-            leadingContent = leadingContent,
-            subtitle = subtitle,
-            trailingContent = {
-                Switch(
-                    checked = checked,
-                    onCheckedChange = null,
-                    enabled = enabled,
-                    modifier = Modifier.semantics { stateDescription = if (checked) "Enabled" else "Disabled" },
-                    thumbContent = { Icon(if (checked) Icons.Outlined.Check else Icons.Outlined.Close, null, Modifier.size(SwitchDefaults.IconSize)) }
-                )
-            }
-        )
-    }
+    SettingsItem(
+        onClick = { if (enabled) onToggle() },
+        title = title,
+        modifier = modifier.alpha(if (enabled) 1f else 0.35f),
+        icon = icon,
+        leadingContent = leadingContent,
+        subtitle = subtitle,
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+                modifier = Modifier.semantics { stateDescription = if (checked) "Enabled" else "Disabled" },
+                thumbContent = {
+                    Icon(
+                        if (checked) Icons.Outlined.Check else Icons.Outlined.Close,
+                        null,
+                        Modifier.size(SwitchDefaults.IconSize)
+                    )
+                }
+            )
+        }
+    )
 }

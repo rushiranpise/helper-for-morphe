@@ -55,23 +55,8 @@ import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.UiState
 import dev.rushi.apkdownloadhelper.ui.shared.button.SkipWaitButton
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppAlertDialog
 import dev.rushi.apkdownloadhelper.ui.shared.progress.WavyLinearProgressBar
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
-import dev.rushi.apkdownloadhelper.ui.theme.pressScale
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-
-import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.window.Dialog
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppDialogProperties
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.DialogContentPadding
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.DialogSurface
 import dev.rushi.apkdownloadhelper.ui.theme.pressScale
 import dev.rushi.apkdownloadhelper.ui.theme.rememberMorphePillShape
 import dev.rushi.apkdownloadhelper.ui.util.formatBytes
@@ -137,6 +122,10 @@ internal fun DownloadingState(
         )
     }
 }
+
+
+
+
 
 /** Shared card header: big source name, small mode label (e.g. "Fast Mode") below it. */
 @Composable

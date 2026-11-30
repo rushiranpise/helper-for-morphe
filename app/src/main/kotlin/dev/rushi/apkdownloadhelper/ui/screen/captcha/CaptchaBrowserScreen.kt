@@ -25,6 +25,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import android.webkit.WebChromeClient
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -88,6 +96,8 @@ internal fun CaptchaBrowserScreen(
     var readyLogged by remember { mutableStateOf(false) }
     var lastProgressAt by remember { mutableStateOf(System.currentTimeMillis()) }
     var reloadAttempts by remember { mutableIntStateOf(0) }
+    var infoExpanded by remember { mutableStateOf(false) }
+    var verifyDismissed by remember { mutableStateOf(false) }
     val webFlowStartedAt = remember { System.currentTimeMillis() }
 
     fun logWebFlowState(state: String, detail: String = "") {
@@ -154,6 +164,11 @@ internal fun CaptchaBrowserScreen(
                     return true
                 }
                 return false
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
@@ -242,6 +257,7 @@ internal fun CaptchaBrowserScreen(
                 if (detected != challengeActive) {
                     challengeActive = detected
                     verificationHintVisible = detected
+                    if (detected) verifyDismissed = false
                     if (detected) {
                         challengeStartedAt = System.currentTimeMillis()
                         logWebFlowState("CHALLENGE")
@@ -350,11 +366,13 @@ internal fun CaptchaBrowserScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = AppDefaults.ContentPadding, vertical = AppDefaults.ContentPadding),
-            verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
+                .padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 4.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -369,7 +387,7 @@ internal fun CaptchaBrowserScreen(
                     }
                     Text(
                         text = browserTitle,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -396,13 +414,24 @@ internal fun CaptchaBrowserScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                HelperOutlinedButton(
-                    text = "Close",
-                    onClick = onClose,
-                    icon = Icons.Outlined.Close,
-                    modifier = Modifier.widthIn(min = AppDefaults.CompactButtonWidth)
-                )
+                IconButton(onClick = { infoExpanded = !infoExpanded }) {
+                    Icon(
+                        imageVector = if (infoExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.Info,
+                        contentDescription = "Show or hide download help"
+                    )
+                }
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Close"
+                    )
+                }
             }
+            AnimatedVisibility(visible = infoExpanded) {
+            Column(
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
+            ) {
             if (!isManualMode && (candidate.source == DownloadSource.APK_MIRROR ||
                 candidate.source == DownloadSource.APK_PURE)
             ) {
@@ -438,35 +467,22 @@ internal fun CaptchaBrowserScreen(
                     )
                 }
             }
-            if (progress > 0 && progress < 100) {
-                LinearProgressIndicator(
-                    progress = { progress / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
-            if (verificationHintVisible) {
-                InfoBox(
-                    title = stringResource(R.string.download_verification_title),
-                    modifier = Modifier.clickable { verifyNow() },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    titleColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    icon = Icons.Outlined.Warning,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                ) {
-                    Text(
-                        text = stringResource(R.string.download_verification_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    HelperOutlinedButton(
-                        text = stringResource(R.string.download_verify_now),
-                        onClick = { verifyNow() },
-                        icon = Icons.Outlined.Shield,
-                        modifier = Modifier.fillMaxWidth()
+            }
+            // Fixed 2dp slot: the bar shows or hides inside it, so the WebView never resizes.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            ) {
+                if (progress > 0 && progress < 100) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
-            SectionCard(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -475,6 +491,62 @@ internal fun CaptchaBrowserScreen(
                     factory = { webView },
                     modifier = Modifier.fillMaxSize()
                 )
+                if (verificationHintVisible && !verifyDismissed) {
+                    val onSecondary = MaterialTheme.colorScheme.onSecondaryContainer
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shadowElevation = 6.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clickable { verifyNow() }
+                                .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Warning,
+                                contentDescription = null,
+                                tint = onSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.download_verification_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = onSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.download_verification_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            HelperOutlinedButton(
+                                text = stringResource(R.string.download_verify_now),
+                                onClick = { verifyNow() },
+                                icon = Icons.Outlined.Shield
+                            )
+                            IconButton(onClick = { verifyDismissed = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Dismiss"
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

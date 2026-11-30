@@ -1,4 +1,4 @@
-package dev.rushi.apkdownloadhelper.ui.screen.settings
+package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -27,15 +27,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.storage.*
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.SettingsChoice
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.SettingsChoiceDialog
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsGroup
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
@@ -54,7 +50,6 @@ internal fun SourcesSettingsScreen(
     onSettingsChange: (HelperSettings) -> Unit,
     parentScrollState: ScrollState? = null
 ) {
-    var sourceDialog by remember { mutableStateOf(false) }
     val latestSettings by rememberUpdatedState(settings)
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
@@ -135,39 +130,10 @@ internal fun SourcesSettingsScreen(
         }
     }
 
-    if (sourceDialog) {
-        val choices = buildList {
-            add(SettingsChoice(Icons.Outlined.AutoAwesome, "Automatic", "Use the first enabled source in the custom order"))
-            addAll(localOrder.map { SettingsChoice(icon = null, title = it.label, description = "Prefer this source when it has the file", source = it) })
-        }
-        SettingsChoiceDialog(
-            title = stringResource(R.string.default_source),
-            choices = choices,
-            selectedIndex = settings.preferredSource?.let { source -> localOrder.indexOf(source) + 1 }?.takeIf { it > 0 } ?: 0,
-            onSelect = { index ->
-                onSettingsChange(settings.copy(preferredSource = if (index == 0) null else localOrder[index - 1]))
-                sourceDialog = false
-            },
-            onDismiss = { sourceDialog = false }
-        )
-    }
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SettingsSection(title = stringResource(R.string.default_source), icon = Icons.Outlined.Star) {
-            SettingsGroup {
-                SettingsItem(
-                    icon = Icons.Outlined.Star,
-                    title = stringResource(R.string.default_source),
-                    subtitle = "Used first when a request is resolved",
-                    onClick = { sourceDialog = true },
-                    trailingContent = { SettingsValueText(settings.preferredSource?.label ?: "Automatic") }
-                )
-            }
-        }
-
         SettingsSection(title = "Providers & priority", icon = Icons.Outlined.Dns) {
             SettingsGroup {
                 val draggedHeight = if (startIndex in localOrder.indices) {

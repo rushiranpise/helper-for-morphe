@@ -37,6 +37,22 @@ internal class HttpNotFoundException(url: String) : Exception("HTTP 404 for $url
 internal class SourceChallengeException(message: String) : Exception(message)
 
 /**
+ * Thrown when a source's own sign-in step fails (Aurora's anonymous Google Play login),
+ * so nothing could be looked up at all. It is not "no match": the message says what
+ * failed, and callers show it as it is.
+ */
+internal class SourceSignInException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * Thrown when a source lists a build but does not host its file: its download
+ * button only sends the user to the app's Google Play listing (APKMirror labels
+ * that button "Play Store Download"). Solving a captcha cannot change that, so it
+ * counts as the source not having the build at all; Aurora covers Google Play.
+ */
+internal class SourceNotHostedException(packageName: String, message: String) :
+    SourceAppNotFoundException(packageName, message)
+
+/**
  * Real-network fetcher shared by all parsers. Enforces a minimum gap between
  * requests so source resolution never bursts (the main cause of site rate
  * limits), and surfaces HTTP 429 as [HttpRateLimitedException].
@@ -226,8 +242,10 @@ internal fun String.isUniversalArchLabel(): Boolean {
  * resolution failure. Callers render this as "not found" instead of an error
  * with a fallback candidate.
  */
-internal class SourceAppNotFoundException(packageName: String) :
-    Exception("No listing found on source for $packageName")
+internal open class SourceAppNotFoundException(
+    packageName: String,
+    message: String = "No listing found on source for $packageName"
+) : Exception(message)
 
 /** Common contract every APK source parser implements. */
 internal interface ApkSourceParser {

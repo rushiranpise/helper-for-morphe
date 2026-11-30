@@ -104,9 +104,42 @@ internal fun String.normalizedHttpUrlOrNull(): String? {
     }.getOrNull()
 }
 
+/** Why a download that is not a file failed, when its last redirect landed on Google Play. */
+internal const val DOWNLOAD_REDIRECTED_TO_PLAY_MESSAGE =
+    "The source sent this download to Google Play instead of a file, so it does not host this build."
+
+/** True for a Google Play page, where sources send builds they do not host. */
+internal fun String?.isGooglePlayUrl(): Boolean {
+    val host = this?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.lowercase() ?: return false
+    return host == "play.google.com"
+}
+
+/**
+ * True for a search engine's results page (Google, Bing, DuckDuckGo). Morphe's resolver
+ * answers with one when it knows no download page for a build; it is somewhere to
+ * look by hand, not a captcha in front of a file.
+ */
+internal fun String?.isWebSearchPageUrl(): Boolean {
+    val uri = this?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
+    val host = uri.host?.lowercase()?.removePrefix("www.") ?: return false
+    val path = uri.path.orEmpty()
+    return when {
+        host.startsWith("google.") -> path == "/search"
+        host == "bing.com" -> path == "/search"
+        host == "duckduckgo.com" || host == "html.duckduckgo.com" -> true
+        else -> false
+    }
+}
+
+/**
+ * Passes [input] through when it starts like a ZIP (APK, APKS, APKM, XAPK) and fails
+ * otherwise. [finalUrl] is where the request ended up after redirects; when that is a
+ * Google Play page the failure says so, instead of only reporting an HTML response.
+ */
 internal fun validateApkLikeStream(
     input: java.io.InputStream,
-    contentType: String?
+    contentType: String?,
+    finalUrl: String? = null
 ): java.io.InputStream {
     val header = ByteArray(4)
     val headerSize = input.read(header)
@@ -115,6 +148,7 @@ internal fun validateApkLikeStream(
         header[1] == 'K'.code.toByte()
 
     check(isZip) {
+        if (finalUrl.isGooglePlayUrl()) return@check DOWNLOAD_REDIRECTED_TO_PLAY_MESSAGE
         val type = contentType?.let { " ($it)" }.orEmpty()
         "Source did not return a valid APK/APKS/XAPK$type."
     }
@@ -683,6 +717,11 @@ internal fun downloadFailureMessage(candidate: DownloadCandidate, error: Throwab
     sourceFailureMessage(candidate.source.label, error, action = "download")
 
 internal fun sourceFailureMessage(sourceLabel: String, error: Throwable, action: String): String {
+    // A failed sign-in already says what went wrong; the HTTP code inside it must not
+    // turn it into a generic "returned HTTP 500 during check".
+    if (error is dev.rushi.apkdownloadhelper.sources.SourceSignInException) {
+        return error.message ?: "$sourceLabel sign-in failed."
+    }
     val details = error.failureDetails()
     val httpCode = Regex("""\bHTTP\s+(\d{3})\b""", RegexOption.IGNORE_CASE)
         .find(details)
