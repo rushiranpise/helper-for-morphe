@@ -436,6 +436,8 @@ class MainActivity : ComponentActivity() {
     private var autoRetryTarget: DownloadCandidate? = null
     private var fastModeActive = false
     private var fastModeQueue: MutableList<DownloadSource>? = null
+    /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
+    private var fastModeRunId = 0
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
 
     // ALWAYS_ASK: which version the user picked for the current request.
@@ -1263,6 +1265,7 @@ class MainActivity : ComponentActivity() {
         autoRetryTarget = null
         fastModeActive = true
         fastModeQueue = sources.toMutableList()
+        fastModeRunId++
         failedAttempts = emptySet()
         lastFailureMessage = null
         lastFailureOption = null
@@ -2370,6 +2373,8 @@ class MainActivity : ComponentActivity() {
             .filter { it !in effectiveDisabledSources }
             .sortedBy { it in formFactorBlind }
             .toMutableList()
+        fastModeRunId++
+        val runId = fastModeRunId
         if (formFactorBlind.isNotEmpty()) {
             appendLog(
                 "Fast Mode: trying sources that can pick a ${request.formFactor?.label} build first.",
@@ -2395,7 +2400,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val chosen = gate.await()
                 fastModeVersionDecision = null
-                if (!fastModeActive || chosen == null) return@launch
+                if (!isCurrentFastModeRun(runId) || chosen == null) return@launch
                 fastModeRunPolicy = chosen
                 appendLog("Fast Mode: resolving ${chosen.name.lowercase(Locale.US)} version.", LogLevel.Info)
                 uiState = UiState.FastMode(FastModeProgress(detail = "Auto-searching sources…"))
@@ -2417,7 +2422,15 @@ class MainActivity : ComponentActivity() {
         fastModeVersionDecision?.complete(policy)
     }
 
+    /**
+     * A run started under [runId] still owns Fast Mode. A newer request or run replaces the
+     * queue and bumps the id; an older loop resuming from a lookup must then stop without
+     * touching the new run's state, prefetch or screen.
+     */
+    private fun isCurrentFastModeRun(runId: Int) = fastModeActive && fastModeRunId == runId
+
     private suspend fun fastModeRun(request: HelperRequest, policy: FastModePolicy) {
+        val runId = fastModeRunId
         sourcePrefetch.start(
             request,
             preflightApkCube = fastModeQueue
@@ -2431,7 +2444,8 @@ class MainActivity : ComponentActivity() {
                 fastModeNext(request)
             }
         } finally {
-            sourcePrefetch.cancel()
+            // A newer run has its own prefetch; leave it running.
+            if (fastModeRunId == runId) sourcePrefetch.cancel()
         }
     }
 
@@ -2543,9 +2557,11 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNext(request: HelperRequest) {
         val queue = fastModeQueue ?: return
+        val runId = fastModeRunId
         while (queue.isNotEmpty()) {
-            // The user may have cancelled while a source was resolving.
-            if (!fastModeActive) return
+            // The user may have cancelled, or a new request replaced this run, while a
+            // source was resolving.
+            if (!isCurrentFastModeRun(runId)) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2572,7 +2588,7 @@ class MainActivity : ComponentActivity() {
                 runSourceLookup { fastModeFindCandidate(request, source) }
                     .getOrDefault(FastModeFindResult.None)
             }
-            if (!fastModeActive) return
+            if (!isCurrentFastModeRun(runId)) return
             when (result) {
                 is FastModeFindResult.Exact -> {
                     val candidate = result.candidate
@@ -2596,7 +2612,7 @@ class MainActivity : ComponentActivity() {
                         )
                         val decision = decisionGate.await()
                         fastModeDecision = null
-                        if (!fastModeActive || decision == null) return
+                        if (!isCurrentFastModeRun(runId) || decision == null) return
                         if (decision == FastModeChoice.USE) {
                             appendLog(
                                 "Fast Mode: opening ${source.label} to solve the captcha.",
@@ -2646,7 +2662,7 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                     val decision = decisionGate.await()
-                    if (!fastModeActive || decision == null) return
+                    if (!isCurrentFastModeRun(runId) || decision == null) return
                     if (decision == FastModeChoice.USE) {
                         appendLog(
                             "Fast Mode: using ${candidate.versionDisplay} from ${source.label} " +
@@ -2673,6 +2689,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (!isCurrentFastModeRun(runId)) return
         fastModeActive = false
         fastModeQueue = null
         val message = "No source had the exact version ${request.requestedVersionLabel}."
@@ -2695,8 +2712,9 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeNextLatest(request: HelperRequest) {
         val queue = fastModeQueue ?: return
+        val runId = fastModeRunId
         while (queue.isNotEmpty()) {
-            if (!fastModeActive) return
+            if (!isCurrentFastModeRun(runId)) return
             val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
@@ -2725,7 +2743,7 @@ class MainActivity : ComponentActivity() {
                     resolveSourceSection(request, source, CandidateOption.LATEST)
                 }.getOrNull()
             }
-            if (!fastModeActive) return
+            if (!isCurrentFastModeRun(runId)) return
             val candidates = outcome?.candidates.orEmpty()
             val best = fastModeLatestCandidate(request, candidates)
             if (best != null) {
@@ -2757,6 +2775,7 @@ class MainActivity : ComponentActivity() {
             recordFailedAttempt(source, CandidateOption.LATEST)
             appendLog("Fast Mode: no newer latest on ${source.label}.", LogLevel.Info)
         }
+        if (!isCurrentFastModeRun(runId)) return
         fastModeActive = false
         fastModeQueue = null
         val message = "No source offered a newer version than ${request.requestedVersionLabel}."
