@@ -127,6 +127,7 @@ import dev.rushi.apkdownloadhelper.ui.model.definitiveNotFoundReason
 import dev.rushi.apkdownloadhelper.ui.model.FastModeChoice
 import dev.rushi.apkdownloadhelper.ui.model.FastModeFindResult
 import dev.rushi.apkdownloadhelper.ui.model.FastModeProgress
+import dev.rushi.apkdownloadhelper.ui.model.fastModeNoMatchSummary
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.screen.helper.HelperScreen
 import dev.rushi.apkdownloadhelper.ui.screen.helper.StoredApkCardItem
@@ -434,6 +435,8 @@ class MainActivity : ComponentActivity() {
      * checks nothing, so it does not count.
      */
     private var anyLookupCompleted = false
+    /** True once a Fast Mode source lookup in this run failed (sign-in, blocked page, ...). */
+    private var anyLookupFailed = false
     /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
     private var fastModeRunId = 0
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
@@ -1261,6 +1264,7 @@ class MainActivity : ComponentActivity() {
         fastModeQueue = sources.toMutableList()
         fastModeRunId++
         anyLookupCompleted = false
+        anyLookupFailed = false
         failedAttempts = emptySet()
         lastFailureMessage = null
         lastFailureOption = null
@@ -2365,6 +2369,7 @@ class MainActivity : ComponentActivity() {
             .toMutableList()
         fastModeRunId++
         anyLookupCompleted = false
+        anyLookupFailed = false
         if (policy == FastModePolicy.ALWAYS_ASK) {
             appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
             val gate = CompletableDeferred<FastModePolicy?>()
@@ -2646,6 +2651,7 @@ class MainActivity : ComponentActivity() {
                 // one without the build; say why before the loop moves on. Logged here, after
                 // the active check, so a cancelled run cannot write into a newer request's log.
                 is FastModeFindResult.Failed -> {
+                    anyLookupFailed = true
                     recordFailedAttempt(source, CandidateOption.REQUESTED)
                     appendLog("Fast Mode: ${source.label}: ${result.message}", LogLevel.Warning)
                 }
@@ -2654,20 +2660,14 @@ class MainActivity : ComponentActivity() {
         if (!isCurrentRun()) return
         fastModeActive = false
         fastModeQueue = null
-        val message = if (anyLookupCompleted) {
-            "No source had the exact version ${request.requestedVersionLabel}."
-        } else {
-            "No source could be checked for ${request.requestedVersionLabel}."
-        }
-        lastFailureMessage = message
-        appendLog(
-            if (anyLookupCompleted) {
-                "Fast Mode: no source had the exact version. Use the sources below."
-            } else {
-                "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
-            },
-            LogLevel.Warning
+        val summary = fastModeNoMatchSummary(
+            anyLookupCompleted,
+            anyLookupFailed,
+            request.requestedVersionLabel
         )
+        val message = summary.message
+        lastFailureMessage = message
+        appendLog(summary.logLine, LogLevel.Warning)
         val activeRequest = request
         uiState = if (activeRequest != null) {
             UiState.FastMode(

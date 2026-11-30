@@ -3,6 +3,7 @@ package dev.rushi.apkdownloadhelper
 import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
 import dev.rushi.apkdownloadhelper.sources.*
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
+import dev.rushi.apkdownloadhelper.ui.model.fastModeNoMatchSummary
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,6 +11,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AuroraSignInTest {
+
+    @Test
+    fun fastModeSummary_doesNotClaimNoSourceHasTheBuildWhenSomeLookupsFailed() {
+        assertEquals(
+            "No source had the exact version 1.0.",
+            fastModeNoMatchSummary(anyLookupCompleted = true, anyLookupFailed = false, versionLabel = "1.0").message
+        )
+        assertEquals(
+            "No checked source had the exact version 1.0, and some sources could not be checked.",
+            fastModeNoMatchSummary(anyLookupCompleted = true, anyLookupFailed = true, versionLabel = "1.0").message
+        )
+        assertEquals(
+            "No source could be checked for 1.0.",
+            fastModeNoMatchSummary(anyLookupCompleted = false, anyLookupFailed = true, versionLabel = "1.0").message
+        )
+    }
 
     @Test
     fun `a failed sign-in names the failure and says Play was not searched`() {
