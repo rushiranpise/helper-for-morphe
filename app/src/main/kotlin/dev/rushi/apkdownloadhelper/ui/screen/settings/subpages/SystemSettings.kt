@@ -73,6 +73,7 @@ internal fun SystemTabContent(
     var showClearStorageDialog by remember { mutableStateOf(false) }
     var showAfterHandoffConfirmDialog by remember { mutableStateOf(false) }
     var storageSizes by remember { mutableStateOf(Triple(0L, 0L, 0L)) }
+    var retentionSelectionGeneration by remember { mutableIntStateOf(0) }
     val latestSettings by rememberUpdatedState(settings)
 
     fun summaryOf(sizes: Triple<Long, Long, Long>): String =
@@ -149,6 +150,8 @@ internal fun SystemTabContent(
             onSelect = { index ->
                 val chosen = DownloadRetention.entries[index]
                 retentionDialog = false
+                retentionSelectionGeneration++
+                val selectionGeneration = retentionSelectionGeneration
                 if (
                     chosen == DownloadRetention.AFTER_HANDOFF &&
                     settings.downloadRetention != DownloadRetention.AFTER_HANDOFF
@@ -159,6 +162,8 @@ internal fun SystemTabContent(
                         val sizes = withContext(Dispatchers.IO) {
                             runCatching { context.locationSizes() }.getOrNull()
                         }
+                        // A later retention choice wins over this measurement.
+                        if (selectionGeneration != retentionSelectionGeneration) return@launch
                         if (sizes != null) {
                             storageSizes = sizes
                             storageSummary = summaryOf(sizes)
