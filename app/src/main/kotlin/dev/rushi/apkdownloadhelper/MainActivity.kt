@@ -428,6 +428,8 @@ class MainActivity : ComponentActivity() {
     private var autoRetryTarget: DownloadCandidate? = null
     private var fastModeActive = false
     private var fastModeQueue: MutableList<DownloadSource>? = null
+    /** True once a Fast Mode source lookup in this run finished without failing. */
+    private var anyLookupCompleted = false
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
 
     // ALWAYS_ASK: which version the user picked for the current request.
@@ -1251,6 +1253,7 @@ class MainActivity : ComponentActivity() {
         autoRetryTarget = null
         fastModeActive = true
         fastModeQueue = sources.toMutableList()
+        anyLookupCompleted = false
         failedAttempts = emptySet()
         lastFailureMessage = null
         lastFailureOption = null
@@ -2353,6 +2356,7 @@ class MainActivity : ComponentActivity() {
         fastModeQueue = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
             .toMutableList()
+        anyLookupCompleted = false
         if (policy == FastModePolicy.ALWAYS_ASK) {
             appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
             val gate = CompletableDeferred<FastModePolicy?>()
@@ -2519,9 +2523,10 @@ class MainActivity : ComponentActivity() {
             )
             val result = withContext(Dispatchers.IO) {
                 runSourceLookup { fastModeFindCandidate(request, source) }
-                    .getOrDefault(FastModeFindResult.None)
+                    .getOrElse { error -> FastModeFindResult.Failed(sourceFailureMessage(source, error)) }
             }
             if (!fastModeActive) return
+            if (result !is FastModeFindResult.Failed) anyLookupCompleted = true
             when (result) {
                 is FastModeFindResult.Exact -> {
                     val candidate = result.candidate
@@ -2620,13 +2625,31 @@ class MainActivity : ComponentActivity() {
                     recordFailedAttempt(source, CandidateOption.REQUESTED)
                     appendLog("Fast Mode: no exact match on ${source.label}.", LogLevel.Info)
                 }
+                // A source that failed (Aurora's sign-in, a blocked page) is not the same as
+                // one without the build; say why before the loop moves on. Logged here, after
+                // the active check, so a cancelled run cannot write into a newer request's log.
+                is FastModeFindResult.Failed -> {
+                    recordFailedAttempt(source, CandidateOption.REQUESTED)
+                    appendLog("Fast Mode: ${source.label}: ${result.message}", LogLevel.Warning)
+                }
             }
         }
         fastModeActive = false
         fastModeQueue = null
-        val message = "No source had the exact version ${request.requestedVersionLabel}."
+        val message = if (anyLookupCompleted) {
+            "No source had the exact version ${request.requestedVersionLabel}."
+        } else {
+            "No source could be checked for ${request.requestedVersionLabel}."
+        }
         lastFailureMessage = message
-        appendLog("Fast Mode: no source had the exact version. Use the sources below.", LogLevel.Warning)
+        appendLog(
+            if (anyLookupCompleted) {
+                "Fast Mode: no source had the exact version. Use the sources below."
+            } else {
+                "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
+            },
+            LogLevel.Warning
+        )
         val activeRequest = request
         uiState = if (activeRequest != null) {
             UiState.FastMode(
@@ -2814,10 +2837,9 @@ class MainActivity : ComponentActivity() {
                 reason
             )
         }
-        // A source that failed (Aurora's sign-in, a blocked page) is not the same as one
-        // without the build; say why before the loop moves on.
+        // Returned, not logged: the caller logs it once it knows the run is still active.
         outcome.errorMessage?.takeIf { outcome.candidates.isEmpty() }?.let { message ->
-            appendLog("Fast Mode: ${source.label}: $message", LogLevel.Warning)
+            return FastModeFindResult.Failed(message)
         }
         return FastModeFindResult.None
     }

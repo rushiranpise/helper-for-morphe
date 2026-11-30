@@ -37,6 +37,8 @@ internal sealed interface FastModeFindResult {
     data class Exact(val candidate: DownloadCandidate) : FastModeFindResult
     data class VersionMismatch(val candidate: DownloadCandidate) : FastModeFindResult
     object None : FastModeFindResult
+    /** The lookup itself failed (sign-in, blocked page), so it says nothing about the build. */
+    data class Failed(val message: String) : FastModeFindResult
 }
 
 internal data class SwitchCandidatePrompt(
