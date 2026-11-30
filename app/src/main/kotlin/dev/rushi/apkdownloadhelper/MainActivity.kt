@@ -438,6 +438,8 @@ class MainActivity : ComponentActivity() {
     private var fastModeQueue: MutableList<DownloadSource>? = null
     /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
     private var fastModeRunId = 0
+    /** Epoch of a download whose request a newer request replaced (see retireFastModeForReplacedRequest). */
+    private var retiredDownloadEpoch: Long? = null
     private var fastModeDecision: CompletableDeferred<FastModeChoice?>? = null
 
     // ALWAYS_ASK: which version the user picked for the current request.
@@ -2498,6 +2500,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         appendLog("Fast Mode stopped: a new request replaced ${previous.packageName}.", LogLevel.Info)
+        // The download keeps the same epoch until a new one starts; remember it so its
+        // failure or cancellation cannot advance or end the new request's run.
+        if (DownloadJobManager.activeJob != null) retiredDownloadEpoch = DownloadJobManager.currentEpoch
         sourcePrefetch.cancel()
         fastModeActive = false
         fastModeQueue = null
@@ -2509,6 +2514,10 @@ class MainActivity : ComponentActivity() {
         autoRetryQueue = null
         autoRetryTarget = null
     }
+
+    /** True for a terminal event from the download of a request a newer request replaced. */
+    private fun isRetiredDownload(epoch: Long): Boolean =
+        retiredDownloadEpoch != null && epoch == retiredDownloadEpoch
 
     private fun fastModeChoose(choice: FastModeChoice) {
         fastModeDecision?.complete(choice)
@@ -3100,6 +3109,10 @@ class MainActivity : ComponentActivity() {
                 // the owner processes the event swallows it).
                 val failedRequest = request
                 if (failedRequest == null || event.candidate.packageName != failedRequest.packageName) return
+                if (isRetiredDownload(event.epoch)) {
+                    appendLog("Ignoring a failure from the previous request's download: ${event.message}", LogLevel.Info)
+                    return
+                }
                 appendLog(event.message, LogLevel.Error)
                 if (autoRetryActive) {
                     recordFailedAttempt(event.candidate.source, event.candidate.option)
@@ -3261,6 +3274,10 @@ class MainActivity : ComponentActivity() {
                 // the owner processes the event swallows it).
                 val cancelledRequest = request
                 if (cancelledRequest == null || event.candidate.packageName != cancelledRequest.packageName) return
+                if (isRetiredDownload(event.epoch)) {
+                    appendLog("The previous request's download was cancelled.", LogLevel.Info)
+                    return
+                }
                 appendLog("Download cancelled.", LogLevel.Warning)
                 autoRetryActive = false
                 autoRetryQueue = null
