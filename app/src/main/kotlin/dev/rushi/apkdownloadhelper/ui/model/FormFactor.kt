@@ -171,6 +171,10 @@ internal fun playStoreOtherDeviceNote(request: HelperRequest): String? {
  * non-phone build, and nothing for a phone or a request without one, so keys from
  * before protocol 3 keep matching.
  */
+/** The form factor stored with a pending result: null for phone and legacy requests. */
+internal val HelperRequest.pendingFormFactor: String?
+    get() = formFactor?.takeIf { it.isNonMobile }?.extraValue
+
 internal val HelperRequest.formFactorKeySuffix: String
     get() = formFactor?.takeIf { it.isNonMobile }?.let { "|${it.extraValue}" }.orEmpty()
 

@@ -15,7 +15,9 @@ import dev.rushi.apkdownloadhelper.download.*
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.DownloadedApkMetadata
+import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.pendingFormFactor
 import net.dongliu.apk.parser.parser.BinaryXmlParser
 import net.dongliu.apk.parser.parser.XmlStreamer
 import net.dongliu.apk.parser.struct.xml.XmlCData
@@ -613,6 +615,11 @@ internal fun String?.versionNameEquals(
 internal fun PendingDownloadResult.belongsTo(request: HelperRequest?): Boolean {
     if (request == null) return false
     if (requestPackage != request.packageName) return false
+    // A phone file never answers a TV / Wear OS / car request, nor the reverse. Phone
+    // requests (no form factor or "mobile") and older results (none stored) match as before.
+    if (formFactor?.takeIf { it != DownloadHelperContract.FORM_FACTOR_MOBILE } != request.pendingFormFactor) {
+        return false
+    }
     val requestedName = request.requestedVersionName
         ?: return request.requestedVersionCodes.isEmpty()
     val candidateName = versionName ?: return true

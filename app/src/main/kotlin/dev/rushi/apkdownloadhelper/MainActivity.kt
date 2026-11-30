@@ -123,6 +123,8 @@ import dev.rushi.apkdownloadhelper.ui.model.formFactorBlindSources
 import dev.rushi.apkdownloadhelper.ui.model.playStoreOtherDeviceNote
 import dev.rushi.apkdownloadhelper.ui.model.withFormFactorCaveats
 import dev.rushi.apkdownloadhelper.ui.model.runningDeviceFormFactor
+import dev.rushi.apkdownloadhelper.ui.model.pendingFormFactor
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import dev.rushi.apkdownloadhelper.ui.screen.captcha.CaptchaBrowserScreen
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
@@ -3258,7 +3260,10 @@ class MainActivity : ComponentActivity() {
      * never gets an offer.
      */
     private fun offerExistingDownloadIfPresent(request: HelperRequest) {
-        if (request.callerPackage.isEmpty() || request.requestedVersionName == null) return
+        if (request.callerPackage.isEmpty() || request.requestedVersionName == null) {
+            reuseOffer = null
+            return
+        }
         val existing = DownloadHistoryStore.entries(applicationContext)
             .filter { history ->
                 history.packageName == request.packageName &&
@@ -3271,7 +3276,8 @@ class MainActivity : ComponentActivity() {
             .distinctBy { it.fileName }
             .filter { entry -> historyFileExists(entry) }
             .map { entry -> ReuseOption(entry, historyFileSize(entry)) }
-        if (existing.isNotEmpty()) reuseOffer = existing
+        // Replace any offer left from an earlier request, even with nothing.
+        reuseOffer = existing.takeIf { it.isNotEmpty() }
     }
 
     private fun historyFileExists(entry: DownloadHistoryEntry): Boolean {
@@ -3301,6 +3307,10 @@ class MainActivity : ComponentActivity() {
         reuseOffer = null
         val request = request ?: return
         val entry = option.entry
+        if (entry.packageName != request.packageName || !entry.fitsFormFactorOf(request)) {
+            appendLog("That earlier download does not fit this request; not reusing it.", LogLevel.Warning)
+            return
+        }
         appendLog(
             "Reusing previously downloaded ${entry.fileName} for ${request.packageName} " +
                 "instead of re-downloading.",
@@ -3316,7 +3326,8 @@ class MainActivity : ComponentActivity() {
             versionName = entry.versionName,
             sourceName = entry.sourceName,
             requestPackage = request.packageName,
-            callerPackage = request.callerPackage
+            callerPackage = request.callerPackage,
+            formFactor = request.pendingFormFactor
         )
         DownloadJobManager.persistPendingResult(pending, applicationContext)
         deliverResult(pending)
@@ -3410,7 +3421,8 @@ class MainActivity : ComponentActivity() {
             versionName = candidate.versionName,
             sourceName = candidate.source.label,
             requestPackage = request.packageName,
-            callerPackage = request.callerPackage
+            callerPackage = request.callerPackage,
+            formFactor = request.pendingFormFactor
         )
         DownloadJobManager.persistPendingResult(pending, applicationContext)
         scheduleHandoffCleanup(file, handoff, settings)
@@ -3471,6 +3483,11 @@ class MainActivity : ComponentActivity() {
 
     private fun returnInstalledApp(candidate: DownloadCandidate) {
         val activeRequest = request ?: return
+        if (activeRequest.targetsOtherDevice) {
+            // The app installed here is this device's build, not the one Morphe asked for.
+            appendLog("The installed app is this device's build, not a ${activeRequest.formFactor?.label} build.", LogLevel.Warning)
+            return
+        }
         if (!isPackageInstalled(candidate.packageName)) {
             appendLog("${candidate.packageName} is not installed yet.", LogLevel.Warning)
             installedPackageRefreshToken++

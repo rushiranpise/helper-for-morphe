@@ -3,6 +3,7 @@ package dev.rushi.apkdownloadhelper
 import dev.rushi.apkdownloadhelper.download.LeanbackLauncherTracker
 import dev.rushi.apkdownloadhelper.download.ManifestDeviceDeclarations
 import dev.rushi.apkdownloadhelper.download.isUsesFeatureRequired
+import dev.rushi.apkdownloadhelper.download.belongsTo
 import dev.rushi.apkdownloadhelper.download.supportedFormFactors
 import dev.rushi.apkdownloadhelper.play.*
 import dev.rushi.apkdownloadhelper.sources.AptoideParser
@@ -296,6 +297,24 @@ class DeviceTargetingTest {
     @Test
     fun `a download whose manifest did not match is never reused`() {
         assertFalse(entry("tv").copy(formFactorMismatch = true).fitsFormFactorOf(tvRequest))
+    }
+
+    private fun pending(formFactor: String?) = PendingDownloadResult(
+        uri = "content://x/f.apk", fileName = "f.apk", packageName = "com.example.app",
+        versionName = "1.0", sourceName = "S", requestPackage = "com.example.app",
+        callerPackage = "app.morphe.manager", formFactor = formFactor
+    )
+
+    @Test
+    fun `a pending result answers only a request for the same device type`() {
+        val phone = testRequest(versionName = "1.0")
+        // Older results (none stored) and phone results keep matching phone requests.
+        assertTrue(pending(null).belongsTo(phone))
+        assertTrue(pending("mobile").belongsTo(phone.copy(formFactor = FormFactor.MOBILE)))
+        assertTrue(pending(null).belongsTo(phone.copy(formFactor = FormFactor.MOBILE)))
+        assertFalse(pending(null).belongsTo(tvRequest))
+        assertTrue(pending("tv").belongsTo(tvRequest))
+        assertFalse(pending("tv").belongsTo(phone))
     }
 
     // --- What a downloaded build's manifest says ---

@@ -24,6 +24,7 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.FormFactor
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
+import dev.rushi.apkdownloadhelper.ui.model.formFactorKeySuffix
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 import dev.rushi.apkdownloadhelper.ui.model.identityKey
 import org.jsoup.Jsoup
@@ -160,9 +161,11 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
     private val historyCache = HashMap<String, List<DownloadCandidate>>()
 
     override suspend fun resolveHistory(request: HelperRequest): List<DownloadCandidate> {
-        historyCache[request.packageName]?.let { return it }
+        // Phone and TV / Wear OS / car requests for one package pick different listings.
+        val key = request.packageName + request.formFactorKeySuffix
+        historyCache[key]?.let { return it }
         val result = resolveHistoryUncached(request)
-        historyCache[request.packageName] = result
+        historyCache[key] = result
         return result
     }
 

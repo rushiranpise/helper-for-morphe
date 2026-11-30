@@ -60,6 +60,7 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.isNonMobileRequest
+import dev.rushi.apkdownloadhelper.ui.model.pendingFormFactor
 import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,12 @@ internal data class PendingDownloadResult(
     val versionName: String?,
     val sourceName: String,
     val requestPackage: String,
-    val callerPackage: String
+    val callerPackage: String,
+    /**
+     * The request's TV / Wear OS / car form factor ("tv", ...). Null for phone requests
+     * and for results saved before form factors existed, which were all phone results.
+     */
+    val formFactor: String? = null
 )
 
 /**
@@ -264,7 +270,8 @@ internal object DownloadJobManager {
             versionName = prefs.getString("version_name", null),
             sourceName = prefs.getString("source_name", "") ?: "",
             requestPackage = prefs.getString("request_package", "") ?: "",
-            callerPackage = prefs.getString("caller_package", "") ?: ""
+            callerPackage = prefs.getString("caller_package", "") ?: "",
+            formFactor = prefs.getString("form_factor", null)
         )
     }
 
@@ -278,6 +285,7 @@ internal object DownloadJobManager {
             .putString("source_name", result.sourceName)
             .putString("request_package", result.requestPackage)
             .putString("caller_package", result.callerPackage)
+            .putString("form_factor", result.formFactor)
             .apply()
     }
 
@@ -719,7 +727,8 @@ internal class DownloadService : Service() {
             versionName = candidate.versionName,
             sourceName = candidate.source.label,
             requestPackage = request.packageName,
-            callerPackage = request.callerPackage
+            callerPackage = request.callerPackage,
+            formFactor = request.pendingFormFactor
         )
         DownloadJobManager.persistPendingResult(result, applicationContext)
         recordHandOff(request, candidate, file, uri, lastScanVerdict)

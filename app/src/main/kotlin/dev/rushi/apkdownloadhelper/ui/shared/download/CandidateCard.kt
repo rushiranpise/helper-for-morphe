@@ -55,6 +55,7 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.identityKey
 import dev.rushi.apkdownloadhelper.ui.model.matchSummary
+import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import dev.rushi.apkdownloadhelper.ui.shared.chip.StatusBadge
 import dev.rushi.apkdownloadhelper.ui.shared.chip.StatusBadgeRow
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
@@ -80,8 +81,11 @@ internal fun CandidateCard(
             !candidate.fileKind.equals("web", ignoreCase = true)
     var hasOpenedLink by remember(candidate.identityKey()) { mutableStateOf(false) }
     val linkConsideredOpened = hasOpenedLink || candidate.option == CandidateOption.MANUAL
+    // An app installed here is this device's build, so it cannot answer a request for
+    // another kind of device.
     val showUseInstalledApp = candidate.source == DownloadSource.PLAY &&
             linkConsideredOpened &&
+            !request.targetsOtherDevice &&
             remember(candidate.packageName, linkConsideredOpened, installedPackageRefreshToken) {
                 context.isPackageInstalled(candidate.packageName)
             }
