@@ -11,6 +11,7 @@ missing.
 ### Fixed
 
 - Aurora retries its Google Play sign-in once when the login service fails, and when it still fails it says "Aurora sign-in failed" instead of "no exact match", so a down service no longer looks like Play not having the app. Fast Mode logs why a source failed before moving on.
+- APKMirror builds that APKMirror lists but does not host (the variant's only button reads "Play Store Download" and leads to Google Play) no longer ask you to solve a captcha that cannot produce a file. APKMirror and Morphe Link now report the build as not available, so Fast Mode moves straight on to the next source.
 
 ## 7.1.0 - 2026-11-28
 

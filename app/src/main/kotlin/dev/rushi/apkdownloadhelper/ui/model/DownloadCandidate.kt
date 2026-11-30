@@ -1,6 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.model
 
 import dev.rushi.apkdownloadhelper.download.hasVariantBuildMarker
+import dev.rushi.apkdownloadhelper.download.isWebSearchPageUrl
 import dev.rushi.apkdownloadhelper.download.versionNameEquals
 import dev.rushi.apkdownloadhelper.sources.archMatchRank
 import java.util.Locale
@@ -51,6 +52,13 @@ internal data class DownloadCandidate(
             url.hasVariantBuildMarker() ||
             variantLabel.hasVariantBuildMarker() ||
             files.any { it.fileName.hasVariantBuildMarker() || it.url.hasVariantBuildMarker() }
+
+    /**
+     * True when the only page this candidate can open is a search engine's results: a
+     * person can pick a result there, but Fast Mode has nothing to wait for.
+     */
+    val opensOnlyWebSearch: Boolean
+        get() = !directDownload && captchaUrl.isWebSearchPageUrl()
 
     val versionDisplay: String
         get() = when {

@@ -4,6 +4,7 @@ import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_ORDER
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
 import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.fileKindFromUrlOrNull
+import dev.rushi.apkdownloadhelper.download.isWebSearchPageUrl
 import dev.rushi.apkdownloadhelper.download.normalizedHttpUrlOrNull
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
@@ -59,6 +60,10 @@ internal class MorpheLinkParser(
         // Try the resolver answer first, then the request's fallback page. A
         // fallback page can be a direct file, a GitHub release or a source page,
         // so it gets the same orchestration instead of always opening a browser.
+        // A page whose source turned out not to host the build (APKMirror's "Play Store
+        // Download") is neither tried again nor opened in the browser.
+        var notHosted: SourceNotHostedException? = null
+        val notHostedUrls = mutableSetOf<String>()
         for ((url, _) in targets) {
             if (url.isCaptchaGatedSourcePage()) {
                 android.util.Log.i(
@@ -67,26 +72,44 @@ internal class MorpheLinkParser(
                 )
                 continue
             }
-            val candidates = resolvedCandidates(request, url, option)
+            val candidates = try {
+                resolvedCandidates(request, url, option)
+            } catch (error: SourceNotHostedException) {
+                android.util.Log.i(TAG, "Morphe resolver named a page that does not host the build: $url")
+                notHosted = error
+                notHostedUrls += url
+                continue
+            }
             if (candidates.isNotEmpty()) return candidates
         }
 
         val (browserUrl, fromFallback) = targets
-            .firstOrNull { (url, _) -> !url.isCaptchaGatedSourcePage() }
-            ?: return emptyList()
+            .firstOrNull { (url, _) -> !url.isCaptchaGatedSourcePage() && url !in notHostedUrls }
+            ?: run {
+                // Nothing left but the page that does not host the build: report it as
+                // not found, so Fast Mode moves on instead of offering a captcha.
+                notHosted?.let { throw it }
+                return emptyList()
+            }
         val browser = browserCandidate(
             request = request,
             url = browserUrl,
             option = option,
             resolvedSource = morpheLinkSourceOf(browserUrl)
         )
-        return listOf(
-            if (fromFallback) {
-                browser.copy(note = "Morphe did not return a link. Continue from the request's fallback page.")
-            } else {
-                browser
-            }
-        )
+        if (!fromFallback) return listOf(browser)
+        val why = if (notHosted != null) {
+            "Morphe's link only points to Google Play."
+        } else {
+            "Morphe did not return a link."
+        }
+        // A web-search fallback keeps its own explanation (pick a result yourself).
+        val next = if (browserUrl.isWebSearchPageUrl()) {
+            browser.note.orEmpty()
+        } else {
+            "Continue from the request's fallback page."
+        }
+        return listOf(browser.copy(note = "$why $next".trim()))
     }
 
     /** Direct files, GitHub releases and known source pages, in that order. */
@@ -118,6 +141,8 @@ internal class MorpheLinkParser(
                 .orEmpty()
         }
             .onFailure { android.util.Log.w(TAG, "Morphe Link handoff failed: $url", it) }
+            // "Listed but not hosted" is an answer, not a failure: the caller needs it.
+            .onFailure { if (it is SourceNotHostedException) throw it }
             .getOrDefault(emptyList())
             .map { it.asMorpheLink() }
     }
@@ -183,10 +208,14 @@ internal class MorpheLinkParser(
             .takeIf { option == CandidateOption.REQUESTED }
         val versionCode = (request.versionCode ?: request.versionCodes.singleOrNull())
             .takeIf { option == CandidateOption.REQUESTED }
-        val note = if (resolvedSource != null) {
-            "Morphe resolved this request to ${resolvedSource.label}. Continue in the in-app browser."
-        } else {
-            "Morphe resolved this link. Continue in the in-app browser."
+        val note = when {
+            // Not a captcha: Morphe knows no download page for this build. Fast Mode
+            // skips it; picking a result here still hands its download to the helper.
+            url.isWebSearchPageUrl() ->
+                "Morphe has no download page for this build, only a web search. Open it to pick a result yourself."
+            resolvedSource != null ->
+                "Morphe resolved this request to ${resolvedSource.label}. Continue in the in-app browser."
+            else -> "Morphe resolved this link. Continue in the in-app browser."
         }
 
         return DownloadCandidate(
