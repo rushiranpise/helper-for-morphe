@@ -29,11 +29,7 @@ internal class SettingsSearch(private val query: () -> String) {
 
     /** Called from an effect, never during composition. */
     fun registerRow(key: Any, matched: Boolean) {
-        if (query().isNotBlank()) {
-            matchedRows[key] = matched
-        } else {
-            matchedRows.remove(key)
-        }
+        matchedRows[key] = matched
     }
 
     fun unregisterRow(key: Any) {
