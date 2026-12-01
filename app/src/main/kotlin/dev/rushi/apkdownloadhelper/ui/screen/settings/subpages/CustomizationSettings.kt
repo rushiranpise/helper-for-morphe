@@ -132,6 +132,16 @@ internal fun CustomizationTabContent(
                     }
                 )
 
+                SettingsSwitchItem(
+                    icon = Icons.Outlined.Refresh,
+                    title = "Watch tracked apps for build changes",
+                    subtitle = "Offer to re-patch a tracked app in Morphe when its installed version or signing key changes. This also fires after you patch the app yourself.",
+                    checked = settings.repatchOnBuildChange,
+                    onToggle = {
+                        onSettingsChange(settings.copy(repatchOnBuildChange = !settings.repatchOnBuildChange))
+                    }
+                )
+
                 // Toggle + Live YouTube Preview inside the SAME card container
                 SearchableSetting(listOf("Use gradient card colors", "Tint app cards, loading skeletons, and app headers with each app's brand color.")) {
                     SettingsItemCard(

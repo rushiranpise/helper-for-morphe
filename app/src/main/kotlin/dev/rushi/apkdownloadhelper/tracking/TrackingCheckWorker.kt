@@ -11,16 +11,21 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.rushi.apkdownloadhelper.MainActivity
+import dev.rushi.apkdownloadhelper.RepatchActivity
 import dev.rushi.apkdownloadhelper.storage.loadHelperSettings
+import dev.rushi.apkdownloadhelper.ui.model.InstalledBuild
 import dev.rushi.apkdownloadhelper.ui.model.TrackingStore
 import dev.rushi.apkdownloadhelper.ui.model.TrackedAppChanges
+import dev.rushi.apkdownloadhelper.ui.model.repatchPackages
 import dev.rushi.apkdownloadhelper.ui.model.trackedChanges
 import dev.rushi.apkdownloadhelper.ui.model.trackingPackageKey
 import dev.rushi.apkdownloadhelper.updater.ArchiveApp
 import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import dev.rushi.apkdownloadhelper.updater.UpdateManager
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
@@ -28,6 +33,7 @@ internal const val EXTRA_OPEN_TRACKING = "dev.rushi.apkdownloadhelper.OPEN_TRACK
 
 private const val CHANNEL_TRACKED_APPS = "tracked_app_updates"
 private const val NOTIFICATION_ID_TRACKED_APPS = 74
+private const val NOTIFICATION_ID_REPATCH = 75
 private const val MAX_NOTIFICATION_APPS = 5
 
 private data class TrackedAppNotification(
@@ -93,6 +99,15 @@ class TrackingCheckWorker(
                 }
             }
         }.sortedBy { it.app.name.lowercase(Locale.US) }
+
+        val repatch = repatchTargets(
+            context,
+            tracked,
+            apps,
+            changes,
+            latestSettings.repatchOnBuildChange
+        )
+        if (repatch.isNotEmpty()) showRepatchNotification(context, repatch)
 
         if (changes.isEmpty()) return Result.success()
         if (!showNotification(context, changes)) return Result.success()
@@ -210,4 +225,71 @@ private fun ensureNotificationChannel(context: Context) {
             description = "New versions and patches for tracked apps"
         }
     )
+}
+
+/**
+ * Tracked apps to offer for a Morphe re-patch, as (installed package, display name). The
+ * installed builds are recorded as a side effect, so the next check compares against this one.
+ * Nothing is offered while Morphe itself is not installed.
+ */
+private fun repatchTargets(
+    context: Context,
+    tracked: Set<String>,
+    apps: Map<String, ArchiveApp>,
+    changes: List<TrackedAppNotification>,
+    checkBuild: Boolean
+): List<Pair<String, String>> {
+    fun packageOf(key: String) = apps[key]?.packageName ?: key
+    val installed = tracked.mapNotNull { key ->
+        installedBuild(context, packageOf(key))?.let { key to it }
+    }.toMap()
+    val previous = TrackingStore.loadBuilds(context, tracked)
+    TrackingStore.saveBuilds(context, tracked, installed)
+    if (installedBuild(context, RepatchActivity.MORPHE_PACKAGE) == null) return emptyList()
+
+    val changed = changes
+        .filterNot { it.newlyAvailable }
+        .map { trackingPackageKey(it.app.packageName) }
+        .toSet()
+    return repatchPackages(installed, previous, changed, checkBuild)
+        .map { key -> packageOf(key) to (apps[key]?.name ?: packageOf(key)) }
+}
+
+private fun installedBuild(context: Context, packageName: String): InstalledBuild? = try {
+    val info = context.packageManager.getPackageInfo(packageName, UpdateManager.packageFlags())
+    InstalledBuild(PackageInfoCompat.getLongVersionCode(info), UpdateManager.signerHashes(info))
+} catch (error: PackageManager.NameNotFoundException) {
+    null
+}
+
+private fun showRepatchNotification(context: Context, targets: List<Pair<String, String>>) {
+    ensureNotificationChannel(context)
+    val title = if (targets.size == 1) {
+        "${targets.single().second} can be re-patched"
+    } else {
+        "${targets.size} tracked apps can be re-patched"
+    }
+    val open = Intent(context, RepatchActivity::class.java)
+        .putExtra(RepatchActivity.EXTRA_PACKAGES, targets.map { it.first }.toTypedArray())
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val pending = PendingIntent.getActivity(
+        context,
+        12,
+        open,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val text = "Tap to queue ${targets.joinToString { it.second }} in Morphe. " +
+        "Morphe asks you to confirm before it patches."
+    val notification = NotificationCompat.Builder(context, CHANNEL_TRACKED_APPS)
+        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setContentIntent(pending)
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .build()
+    runCatching {
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_REPATCH, notification)
+    }
 }

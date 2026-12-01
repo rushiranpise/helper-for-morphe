@@ -153,6 +153,8 @@ internal data class HelperSettings(
     val hideFindAppsTab: Boolean = false,
     /** Hides the Tracking bell and pauses background checks and notifications. */
     val hideTracking: Boolean = false,
+    /** Offers a Morphe re-patch when a tracked app's installed build changes, not only when the index does. */
+    val repatchOnBuildChange: Boolean = false,
     /** Hides the community requests button in Find apps. */
     val hideRequestsButton: Boolean = false
 )
@@ -447,6 +449,7 @@ internal fun Context.loadHelperSettings(): HelperSettings {
         shizukuPackage = prefs.getString("shizuku_package", "") ?: "",
         hideFindAppsTab = prefs.getBoolean("hide_find_apps_tab", false),
         hideTracking = prefs.getBoolean("hide_tracking", false),
+        repatchOnBuildChange = prefs.getBoolean("repatch_on_build_change", false),
         hideRequestsButton = prefs.getBoolean("hide_requests_button", false)
     )
 
@@ -529,6 +532,7 @@ internal fun Context.saveHelperSettings(settings: HelperSettings) {
         .putString("shizuku_package", settings.shizukuPackage)
         .putBoolean("hide_find_apps_tab", settings.hideFindAppsTab)
         .putBoolean("hide_tracking", settings.hideTracking)
+        .putBoolean("repatch_on_build_change", settings.repatchOnBuildChange)
         .putBoolean("hide_requests_button", settings.hideRequestsButton)
         .apply()
 }

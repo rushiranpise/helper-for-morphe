@@ -528,14 +528,14 @@ internal object UpdateManager {
     }
 
     @Suppress("DEPRECATION")
-    private fun packageFlags(): Int =
+    internal fun packageFlags(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES
         } else {
             PackageManager.GET_SIGNATURES
         }
 
-    private fun signerHashes(info: PackageInfo): Set<String> {
+    internal fun signerHashes(info: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signing = info.signingInfo ?: return emptySet()
             if (signing.hasMultipleSigners()) {

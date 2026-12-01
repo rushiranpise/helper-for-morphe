@@ -37,3 +37,33 @@ internal fun ArchiveApp.trackedChanges(snapshot: TrackedAppSnapshot?): TrackedAp
         newPatches = (current.patches - snapshot.patches).size
     )
 }
+
+/** The installed build of a tracked app: enough to notice that something replaced it. */
+internal data class InstalledBuild(val versionCode: Long, val signers: Set<String>) {
+    fun encode(): String = "$versionCode|${signers.sorted().joinToString(",")}"
+
+    companion object {
+        fun decode(raw: String?): InstalledBuild? {
+            val parts = raw?.split('|', limit = 2)?.takeIf { it.size == 2 } ?: return null
+            return InstalledBuild(
+                versionCode = parts[0].toLongOrNull() ?: return null,
+                signers = parts[1].split(',').filter { it.isNotEmpty() }.toSet()
+            )
+        }
+    }
+}
+
+/**
+ * Installed tracked packages worth re-patching in Morphe: the index has something new for the
+ * package ([changed]) or, with [checkBuild], its installed build differs from the one recorded
+ * last time. A package seen for the first time is only recorded. The helper cannot tell who
+ * replaced a build, so one the user patched themselves counts as a change too.
+ */
+internal fun repatchPackages(
+    installed: Map<String, InstalledBuild>,
+    previous: Map<String, InstalledBuild>,
+    changed: Set<String>,
+    checkBuild: Boolean
+): List<String> = installed.filter { (key, build) ->
+    key in changed || (checkBuild && previous[key]?.let { it != build } == true)
+}.keys.sorted()

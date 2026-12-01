@@ -16,6 +16,7 @@ internal object TrackingStore {
     private const val KEY_PACKAGES = "packages"
     private const val SNAPSHOT_PREFIX = "snapshot:"
     private const val NOTIFIED_PREFIX = "notified:"
+    private const val BUILD_PREFIX = "build:"
 
     fun load(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_PACKAGES, emptySet()).orEmpty().toSet()
@@ -147,6 +148,37 @@ internal object TrackingStore {
         editor.commit()
     }
 
+    /** Installed builds recorded by the last background check. */
+    fun loadBuilds(
+        context: Context,
+        packages: Set<String> = load(context)
+    ): Map<String, InstalledBuild> {
+        val prefs = prefs(context)
+        return packages.mapNotNull { packageName ->
+            InstalledBuild.decode(prefs.getString(buildKey(packageName), null))
+                ?.let { packageName to it }
+        }.toMap()
+    }
+
+    /** Records the installed builds; a package that is not installed loses its record. */
+    fun saveBuilds(
+        context: Context,
+        packages: Set<String>,
+        installed: Map<String, InstalledBuild>
+    ) {
+        val editor = prefs(context).edit()
+        packages.forEach { packageName ->
+            val build = installed[packageName]
+            if (build != null) {
+                editor.putString(buildKey(packageName), build.encode())
+            } else {
+                editor.remove(buildKey(packageName))
+            }
+        }
+        // The worker can be stopped right after this returns, so write synchronously.
+        editor.commit()
+    }
+
     /** Keeps a second AppBrowserScreen in sync when tracking changes elsewhere. */
     fun observe(context: Context, onChanged: () -> Unit): AutoCloseable {
         val prefs = prefs(context)
@@ -207,6 +239,8 @@ internal object TrackingStore {
 
     private fun patchesKey(packageName: String) = "$SNAPSHOT_PREFIX$packageName:patches"
 
+    private fun buildKey(packageName: String) = "$BUILD_PREFIX$packageName"
+
     private fun notifiedVersionsKey(packageName: String) =
         "$NOTIFIED_PREFIX$packageName:versions"
 
@@ -220,6 +254,7 @@ internal object TrackingStore {
         remove(patchesKey(packageName))
         remove(notifiedVersionsKey(packageName))
         remove(notifiedPatchesKey(packageName))
+        remove(buildKey(packageName))
         return this
     }
 }
