@@ -251,8 +251,29 @@ private fun repatchTargets(
         .filterNot { it.newlyAvailable }
         .map { trackingPackageKey(it.app.packageName) }
         .toSet()
-    return repatchPackages(installed, previous, changed, checkBuild)
-        .map { key -> packageOf(key) to (apps[key]?.name ?: packageOf(key)) }
+    val found = repatchPackages(installed, previous, changed, checkBuild).map(::packageOf)
+    // Nothing new means the notification already on screen still covers it.
+    if (found.isEmpty()) return emptyList()
+    // A notification still on screen has not been tapped, so its apps are still owed. Keep them
+    // in the next offer instead of letting a new package replace them. Once it is gone, they
+    // were either handed to Morphe or dismissed and are not offered again.
+    val waiting = if (repatchNotificationShowing(context)) {
+        TrackingStore.loadRepatchOffers(context) - found.toSet()
+    } else {
+        emptySet()
+    }
+    val installedPackages = installed.keys.mapTo(mutableSetOf(), ::packageOf)
+    val names = apps.values.associate { it.packageName to it.name }
+    val targets = (found + waiting.filter { it in installedPackages }).distinct().sorted()
+        .map { packageName -> packageName to (names[packageName] ?: packageName) }
+    // Saved before the notification is posted, so a stopped process cannot lose the offer.
+    TrackingStore.saveRepatchOffers(context, targets.map { it.first }.toSet())
+    return targets
+}
+
+private fun repatchNotificationShowing(context: Context): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    return manager.activeNotifications.any { it.id == NOTIFICATION_ID_REPATCH }
 }
 
 private fun installedBuild(context: Context, packageName: String): InstalledBuild? = try {

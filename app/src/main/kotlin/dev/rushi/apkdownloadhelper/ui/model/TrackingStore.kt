@@ -17,6 +17,7 @@ internal object TrackingStore {
     private const val SNAPSHOT_PREFIX = "snapshot:"
     private const val NOTIFIED_PREFIX = "notified:"
     private const val BUILD_PREFIX = "build:"
+    private const val KEY_REPATCH_OFFERS = "repatch_offers"
 
     fun load(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_PACKAGES, emptySet()).orEmpty().toSet()
@@ -177,6 +178,16 @@ internal object TrackingStore {
         }
         // The worker can be stopped right after this returns, so write synchronously.
         editor.commit()
+    }
+
+    /** Installed packages whose re-patch offer is still waiting in a notification. */
+    fun loadRepatchOffers(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_REPATCH_OFFERS, emptySet()).orEmpty().toSet()
+
+    /** Records the offers a later check must not drop. */
+    fun saveRepatchOffers(context: Context, packages: Set<String>) {
+        // The worker can be stopped right after this returns, so write synchronously.
+        prefs(context).edit().putStringSet(KEY_REPATCH_OFFERS, packages).commit()
     }
 
     /** Keeps a second AppBrowserScreen in sync when tracking changes elsewhere. */

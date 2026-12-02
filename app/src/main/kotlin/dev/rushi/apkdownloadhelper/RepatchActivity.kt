@@ -21,6 +21,20 @@ class RepatchActivity : Activity() {
         super.onCreate(savedInstanceState)
         // A recreated activity already sent its request.
         if (savedInstanceState != null) return
+        forward(intent)
+    }
+
+    /**
+     * A tap while this activity waits for Morphe brings its task forward instead of creating it
+     * again, so the newest packages arrive here rather than in `onCreate`.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        forward(intent)
+    }
+
+    private fun forward(intent: Intent) {
         val packages = intent.getStringArrayExtra(EXTRA_PACKAGES)
         if (packages.isNullOrEmpty()) {
             finish()
