@@ -6,9 +6,9 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
-## Unreleased
+## 7.3.0 - 2026-12-02
 
-Tracked apps can now be handed to Morphe for re-patching, and a failed VirusTotal scan can be retried.
+Tracked apps can be handed to Morphe for re-patching, a failed VirusTotal scan can be retried, and VirusTotal now resolves through the app's DNS.
 
 ### New
 
@@ -19,6 +19,12 @@ Tracked apps can now be handed to Morphe for re-patching, and a failed VirusTota
 ### Fixed
 
 - **VirusTotal on a filtered network**: VirusTotal requests now resolve through the same AdGuard DNS (falling back to the system resolver) as every other request, so a filtered or broken system DNS can no longer make a valid key look wrong while downloads keep working. A quota lookup that still fails now says why, for example `HTTP 401: Wrong API key` or `cannot reach www.virustotal.com`, instead of always blaming the key.
+
+### Contributors
+
+- [IPedrax](https://github.com/IPedrax): re-patch offers for tracked apps, with the optional build-change watch (#80).
+- [ammar-aziz-engr](https://github.com/ammar-aziz-engr): requested a retry for failed scans (#82).
+- [Sin-Shadow-Fox](https://github.com/Sin-Shadow-Fox): reported the VirusTotal quota failure on a filtered network (#79).
 
 ## 7.2.0 - 2026-11-30
 

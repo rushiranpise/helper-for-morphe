@@ -275,6 +275,9 @@ The CSV/JSON output reports whether each source matched the requested version, o
 
 Thanks to the people who contributed to this release:
 
+- [IPedrax](https://github.com/IPedrax): re-patch offers for tracked apps, with the optional build-change watch (#80).
+- [ammar-aziz-engr](https://github.com/ammar-aziz-engr): requested a retry for failed scans (#82).
+- [Sin-Shadow-Fox](https://github.com/Sin-Shadow-Fox): reported the VirusTotal quota failure on a filtered network (#79).
 - [thegodfather-hub](https://github.com/thegodfather-hub): reported the Requests toast overlap (#69).
 - [darkbyteprojects](https://github.com/darkbyteprojects): Settings and Helper screen redesigns, storage locations and notification return (#53, #55, #70).
 - [pholcroft](https://github.com/pholcroft): TV, Wear OS and car build support (#72).
