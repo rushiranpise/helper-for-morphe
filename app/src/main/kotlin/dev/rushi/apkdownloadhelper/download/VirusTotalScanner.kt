@@ -3,6 +3,8 @@
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
+import dev.rushi.apkdownloadhelper.storage.AppLog
+import dev.rushi.apkdownloadhelper.storage.LogLevel
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -43,6 +45,11 @@ internal object VirusTotalScanner {
     internal const val MIN_CALL_GAP_MS = 16_000L
 
     private val client = OkHttpClient.Builder()
+        // Resolve VirusTotal like every other request the app makes: AdGuard's
+        // DoH resolver, falling back to the system resolver only when DoH
+        // fails. Without this, a filtered or broken system DNS made every
+        // quota lookup and scan fail while downloads kept working.
+        .dns(AdGuardDns)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
@@ -677,13 +684,19 @@ internal object VirusTotalScanner {
         }
     }
 
+    /** Outcome of a quota lookup; a failure carries what actually went wrong. */
+    sealed interface QuotaResult {
+        data class Success(val usage: QuotaUsage) : QuotaResult
+        data class Failure(val reason: String) : QuotaResult
+    }
+
     /**
      * Fetch the account's request quotas (free tier: 240/hour, 500/day,
      * 15.5K/month). The API key itself works as the user id, and this
-     * endpoint does not consume quota. Returns null on failure.
+     * endpoint does not consume quota.
      */
-    fun fetchQuotaUsage(apiKey: String): QuotaUsage? {
-        if (apiKey.isBlank()) return null
+    fun fetchQuotaUsage(apiKey: String): QuotaResult {
+        if (apiKey.isBlank()) return QuotaResult.Failure("no API key")
         return try {
             // Quota lookups are read-only and do not consume quota, so they are
             // NOT paced through the limiter — they must never stall a scan.
@@ -693,24 +706,49 @@ internal object VirusTotalScanner {
                 .get()
                 .build()
             val response = client.newCall(request).execute()
-            val body = response.body?.string() ?: return null
+            val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                Log.w(TAG, "Quota lookup failed (${response.code})")
-                return null
+                val reason = httpFailureReason(response.code, body)
+                Log.w(TAG, "Quota lookup failed ($reason)")
+                AppLog.record(LogLevel.Warning, "VirusTotal quota lookup failed: $reason")
+                return QuotaResult.Failure(reason)
             }
-            val quotas = gson.fromJson(body, QuotasResponse::class.java).data ?: return null
-            QuotaUsage(
-                hourlyUsed = quotas.hourly?.user?.used ?: 0,
-                hourlyAllowed = quotas.hourly?.user?.allowed ?: 0,
-                dailyUsed = quotas.daily?.user?.used ?: 0,
-                dailyAllowed = quotas.daily?.user?.allowed ?: 0,
-                monthlyUsed = quotas.monthly?.user?.used ?: 0,
-                monthlyAllowed = quotas.monthly?.user?.allowed ?: 0
+            val quotas = runCatching {
+                gson.fromJson(body, QuotasResponse::class.java)?.data
+            }.getOrNull()
+            if (quotas == null) {
+                Log.w(TAG, "Quota lookup returned an unknown response: ${body.take(120)}")
+                AppLog.record(LogLevel.Warning, "VirusTotal quota lookup returned an unknown response.")
+                return QuotaResult.Failure("unexpected response from VirusTotal")
+            }
+            QuotaResult.Success(
+                QuotaUsage(
+                    hourlyUsed = quotas.hourly?.user?.used ?: 0,
+                    hourlyAllowed = quotas.hourly?.user?.allowed ?: 0,
+                    dailyUsed = quotas.daily?.user?.used ?: 0,
+                    dailyAllowed = quotas.daily?.user?.allowed ?: 0,
+                    monthlyUsed = quotas.monthly?.user?.used ?: 0,
+                    monthlyAllowed = quotas.monthly?.user?.allowed ?: 0
+                )
             )
         } catch (e: Exception) {
             Log.w(TAG, "Quota lookup failed", e)
-            null
+            val reason = when (e) {
+                is java.net.UnknownHostException -> "cannot reach www.virustotal.com"
+                is java.net.SocketTimeoutException -> "VirusTotal did not answer in time"
+                else -> e.message ?: "network error"
+            }
+            AppLog.record(LogLevel.Warning, "VirusTotal quota lookup failed: $reason")
+            QuotaResult.Failure(reason)
         }
+    }
+
+    /** "HTTP 401: Wrong API key" from VirusTotal's own error body, when present. */
+    private fun httpFailureReason(code: Int, body: String): String {
+        val message = runCatching {
+            gson.fromJson(body, ErrorResponse::class.java)?.error?.message
+        }.getOrNull()
+        return if (message.isNullOrBlank()) "HTTP $code" else "HTTP $code: $message"
     }
 
     private fun sha256Of(file: File): String {

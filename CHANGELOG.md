@@ -16,6 +16,10 @@ Tracked apps can now be handed to Morphe for re-patching, and a failed VirusTota
 - **Watch tracked apps for build changes**: an optional switch under More customization, off by default. When on, the same offer appears if a tracked app's installed version or signing key changes between checks. It also fires after you patch the app yourself.
 - **Retry a failed scan**: when a VirusTotal scan does not complete (network blip, timeout or busy queue), the result card offers **Retry scan**. It scans the same downloaded file again instead of leaving you with only proceed or cancel.
 
+### Fixed
+
+- **VirusTotal on a filtered network**: VirusTotal requests now resolve through the same AdGuard DNS (falling back to the system resolver) as every other request, so a filtered or broken system DNS can no longer make a valid key look wrong while downloads keep working. A quota lookup that still fails now says why, for example `HTTP 401: Wrong API key` or `cannot reach www.virustotal.com`, instead of always blaming the key.
+
 ## 7.2.0 - 2026-11-30
 
 TV, Wear OS and car build support, clearer storage locations, and fixes for notifications, source lookups and settings search.

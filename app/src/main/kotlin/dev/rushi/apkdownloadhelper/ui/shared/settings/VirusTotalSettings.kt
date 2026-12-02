@@ -100,6 +100,7 @@ internal fun VirusTotalQuotaCard(apiKey: String) {
     var quota by remember(apiKey) { mutableStateOf(sessionQuotaCache[apiKey]) }
     var loading by remember(apiKey) { mutableStateOf(false) }
     var failed by remember(apiKey) { mutableStateOf(false) }
+    var failureReason by remember(apiKey) { mutableStateOf<String?>(null) }
     var minuteUsed by remember { mutableIntStateOf(VirusTotalScanner.rateLimiter.callsInCurrentMinute()) }
     var rollingUsed by remember { mutableIntStateOf(VirusTotalScanner.rateLimiter.callsInLastMinute()) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -109,13 +110,17 @@ internal fun VirusTotalQuotaCard(apiKey: String) {
         if (quota == null || refreshKey != lastFetchedRefreshKey) {
             loading = true
             failed = false
-            val fetched = withContext(Dispatchers.IO) { VirusTotalScanner.fetchQuotaUsage(apiKey) }
-            if (fetched != null) {
-                sessionQuotaCache[apiKey] = fetched
-                quota = fetched
-                lastFetchedRefreshKey = refreshKey
-            } else if (quota == null) {
-                failed = true
+            when (val result = withContext(Dispatchers.IO) { VirusTotalScanner.fetchQuotaUsage(apiKey) }) {
+                is VirusTotalScanner.QuotaResult.Success -> {
+                    sessionQuotaCache[apiKey] = result.usage
+                    quota = result.usage
+                    failureReason = null
+                    lastFetchedRefreshKey = refreshKey
+                }
+                is VirusTotalScanner.QuotaResult.Failure -> {
+                    failureReason = result.reason
+                    if (quota == null) failed = true
+                }
             }
             loading = false
         }
@@ -179,7 +184,12 @@ internal fun VirusTotalQuotaCard(apiKey: String) {
             } else {
                 QuotaTile("Per minute", minuteUsed, limit, minuteReset, Modifier.fillMaxWidth(), flash = maxOf(minuteUsed, rollingUsed) >= limit - 1)
                 if (failed) {
-                    Text(stringResource(R.string.couldn_t_load_quota_check_your), color = colors.error, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = failureReason?.let { "Couldn't load quota: $it" }
+                            ?: stringResource(R.string.couldn_t_load_quota_check_your),
+                        color = colors.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -362,7 +372,8 @@ private fun VirusTotalQuotaCardOld(apiKey: String) {
     LaunchedEffect(apiKey, refreshKey) {
         loading = true
         failed = false
-        quota = withContext(Dispatchers.IO) { VirusTotalScanner.fetchQuotaUsage(apiKey) }
+        val result = withContext(Dispatchers.IO) { VirusTotalScanner.fetchQuotaUsage(apiKey) }
+        quota = (result as? VirusTotalScanner.QuotaResult.Success)?.usage
         if (quota == null) failed = true
         loading = false
         while (true) {
