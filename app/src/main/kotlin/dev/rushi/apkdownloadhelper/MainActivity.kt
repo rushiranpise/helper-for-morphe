@@ -712,6 +712,7 @@ class MainActivity : ComponentActivity() {
                                         onFormatToggle = ::toggleRequestedFileKind,
                                         onProceedAfterScan = ::proceedAfterScan,
                                         onCancelAfterScan = ::cancelAfterScan,
+                                        onRescanAfterScan = ::rescanAfterScan,
                                         onSkipScan = ::skipScanAndHandoff
                                     )
                                 },
@@ -2665,6 +2666,14 @@ class MainActivity : ComponentActivity() {
     private fun proceedAfterScan() {
         startService(
             Intent(this, DownloadService::class.java).setAction(ACTION_SCAN_PROCEED)
+        )
+        uiState = UiState.Loading
+    }
+
+    /** Re-runs a scan that failed, on the file the request already downloaded. */
+    private fun rescanAfterScan() {
+        startService(
+            Intent(this, DownloadService::class.java).setAction(ACTION_SCAN_RESCAN)
         )
         uiState = UiState.Loading
     }

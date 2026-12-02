@@ -70,6 +70,7 @@ internal fun HelperScreen(
     onFormatToggle: (String) -> Unit,
     onProceedAfterScan: () -> Unit,
     onCancelAfterScan: () -> Unit,
+    onRescanAfterScan: () -> Unit,
     onSkipScan: () -> Unit
 ) {
     var pendingFilePick by remember { mutableStateOf<DownloadCandidate?>(null) }
@@ -131,6 +132,7 @@ internal fun HelperScreen(
                 onFormatToggle = onFormatToggle,
                 onProceedAfterScan = onProceedAfterScan,
                 onCancelAfterScan = onCancelAfterScan,
+                onRescanAfterScan = onRescanAfterScan,
                 onSkipScan = onSkipScan
             )
         }

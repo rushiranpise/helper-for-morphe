@@ -114,6 +114,7 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 - **Split bundles** (APKM/APKS/XAPK) are extracted and each inner APK is scanned individually, since engines often skip large containers; a live progress line names the current APK.
 - **Rate-limit aware**: pacing throttles lookups to the free-tier limits (4/min, 500/day) with live quota bars, an automatic countdown + retry when the per-minute cap is hit, and a **Skip wait** action to jump ahead.
 - Results show per-engine detections, a tap-to-copy **full SHA-256**, and **Open in VirusTotal**. Verdicts are recorded in the History tab (with cached/fresh badges and a flag filter), and the reuse-offer dialog shows each file's verdict.
+- **Retry a failed scan**: when a scan does not complete (network blip, VirusTotal timeout or busy queue), the result card offers **Retry scan**. It scans the same downloaded file again, so a temporary failure no longer forces a fresh download or a hand-off without a verdict.
 - Quota cards appear on the scan flow and the home screen so usage is visible without opening Settings.
 
 ### Download & handoff

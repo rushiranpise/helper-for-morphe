@@ -8,12 +8,13 @@ missing.
 
 ## Unreleased
 
-Tracked apps can now be handed to Morphe for re-patching.
+Tracked apps can now be handed to Morphe for re-patching, and a failed VirusTotal scan can be retried.
 
 ### New
 
 - **Re-patch in Morphe**: when an installed tracked app gets new versions or patches, a second notification offers to re-patch it. Tapping it sends the app to Morphe's external trigger. Morphe still asks you to confirm and you tap Start. It needs **Allow external triggers** switched on in Morphe's Patcher settings.
 - **Watch tracked apps for build changes**: an optional switch under More customization, off by default. When on, the same offer appears if a tracked app's installed version or signing key changes between checks. It also fires after you patch the app yourself.
+- **Retry a failed scan**: when a VirusTotal scan does not complete (network blip, timeout or busy queue), the result card offers **Retry scan**. It scans the same downloaded file again instead of leaving you with only proceed or cancel.
 
 ## 7.2.0 - 2026-11-30
 

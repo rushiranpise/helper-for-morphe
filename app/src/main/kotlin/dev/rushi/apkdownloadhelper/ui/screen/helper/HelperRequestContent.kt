@@ -230,6 +230,7 @@ internal fun HelperRequestContent(
     onFormatToggle: (String) -> Unit,
     onProceedAfterScan: () -> Unit,
     onCancelAfterScan: () -> Unit,
+    onRescanAfterScan: () -> Unit,
     onSkipScan: () -> Unit
 ) {
     val availableSources = settings.orderedSources.filter { it !in settings.disabledSources }
@@ -565,6 +566,7 @@ internal fun HelperRequestContent(
                             isMalicious = state.isMalicious,
                             onProceed = onProceedAfterScan,
                             onCancel = onCancelAfterScan,
+                            onRescan = onRescanAfterScan,
                             shaVerified = state.shaVerified
                         )
                     }

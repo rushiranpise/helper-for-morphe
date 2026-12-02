@@ -92,6 +92,7 @@ internal const val ACTION_RESUME_DOWNLOAD = "dev.rushi.apkdownloadhelper.action.
 internal const val ACTION_SCAN_PROCEED = "dev.rushi.apkdownloadhelper.action.SCAN_PROCEED"
 internal const val ACTION_SCAN_CANCEL = "dev.rushi.apkdownloadhelper.action.SCAN_CANCEL"
 internal const val ACTION_SCAN_SKIP = "dev.rushi.apkdownloadhelper.action.SCAN_SKIP"
+internal const val ACTION_SCAN_RESCAN = "dev.rushi.apkdownloadhelper.action.SCAN_RESCAN"
 
 private const val CHANNEL_PROGRESS = "download_progress"
 private const val CHANNEL_DONE = "download_done"
@@ -526,6 +527,20 @@ internal class DownloadService : Service() {
                 } else {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
+                }
+                return START_NOT_STICKY
+            }
+            ACTION_SCAN_RESCAN -> {
+                // Retry a scan that failed. The downloaded file is still in the
+                // cache and the job still owns it, so run the same scan again.
+                val job = DownloadJobManager.activeJob
+                val pending = DownloadJobManager.pendingScan
+                if (job != null && pending is DownloadJobManager.PendingScan.Decided) {
+                    DownloadJobManager.setPendingScan(null)
+                    lastScanVerdict = null
+                    scanAbortRequested = false
+                    skipScanRequested = false
+                    serviceScope.launch { scanAndHandoff(job, pending.file) }
                 }
                 return START_NOT_STICKY
             }

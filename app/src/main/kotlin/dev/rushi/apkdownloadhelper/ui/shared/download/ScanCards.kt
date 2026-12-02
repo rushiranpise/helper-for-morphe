@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.Warning
@@ -51,6 +52,7 @@ import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppDialogDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -237,6 +239,8 @@ internal fun ScanResultCard(
     onProceed: () -> Unit,
     onCancel: () -> Unit,
     readOnly: Boolean = false,
+    // Retries a scan that failed. Null on saved results, which cannot be rescanned.
+    onRescan: (() -> Unit)? = null,
     // True if the downloaded file's bytes matched the source-published SHA-256.
     shaVerified: Boolean = false
 ) {
@@ -418,13 +422,37 @@ internal fun ScanResultCard(
                     isMalicious -> detail + "\n" + stringResource(R.string.this_file_was_flagged_by_antivirus) +
                         "Only proceed if you trust the source."
                     isError -> stringResource(R.string.the_scan_did_not_complete_network) +
-                        "You can still proceed, or cancel to keep the file out of Morphe."
+                        if (onRescan != null) {
+                            "Retry the scan, proceed anyway, or cancel to keep the file out of Morphe."
+                        } else {
+                            "You can still proceed, or cancel to keep the file out of Morphe."
+                        }
                     else -> detail
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = tone.content,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        // 4b. Retry a failed scan; the downloaded file is still in the cache.
+        if (isError && onRescan != null) {
+            OutlinedButton(
+                onClick = onRescan,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = AppDefaults.DialogButtonHeight),
+                shape = AppDefaults.PillShape,
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = colors.onSurface
+                )
+            ) {
+                ThemedIcon(icon = Icons.Outlined.Refresh, size = 18.dp, tint = tone.accent)
+                Spacer(Modifier.width(8.dp))
+                Text(text = "Retry scan", style = MaterialTheme.typography.labelLarge)
+            }
         }
 
         // 5. Malicious engine detections (if any)
