@@ -11,16 +11,21 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.rushi.apkdownloadhelper.MainActivity
+import dev.rushi.apkdownloadhelper.RepatchActivity
 import dev.rushi.apkdownloadhelper.storage.loadHelperSettings
+import dev.rushi.apkdownloadhelper.ui.model.InstalledBuild
 import dev.rushi.apkdownloadhelper.ui.model.TrackingStore
 import dev.rushi.apkdownloadhelper.ui.model.TrackedAppChanges
+import dev.rushi.apkdownloadhelper.ui.model.repatchPackages
 import dev.rushi.apkdownloadhelper.ui.model.trackedChanges
 import dev.rushi.apkdownloadhelper.ui.model.trackingPackageKey
 import dev.rushi.apkdownloadhelper.updater.ArchiveApp
 import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import dev.rushi.apkdownloadhelper.updater.UpdateManager
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
@@ -28,6 +33,7 @@ internal const val EXTRA_OPEN_TRACKING = "dev.rushi.apkdownloadhelper.OPEN_TRACK
 
 private const val CHANNEL_TRACKED_APPS = "tracked_app_updates"
 private const val NOTIFICATION_ID_TRACKED_APPS = 74
+private const val NOTIFICATION_ID_REPATCH = 75
 private const val MAX_NOTIFICATION_APPS = 5
 
 private data class TrackedAppNotification(
@@ -93,6 +99,22 @@ class TrackingCheckWorker(
                 }
             }
         }.sortedBy { it.app.name.lowercase(Locale.US) }
+
+        val repatch = repatchPlan(
+            context,
+            tracked,
+            apps,
+            changes,
+            latestSettings.repatchOnBuildChange
+        )
+        // The build baseline only moves once the offer is shown, so a failed or interrupted
+        // post finds the same changes again on the next check.
+        if (repatch.targets.isEmpty()) {
+            TrackingStore.saveBuilds(context, tracked, repatch.installed)
+        } else if (showRepatchNotification(context, repatch.targets)) {
+            TrackingStore.saveBuilds(context, tracked, repatch.installed)
+            TrackingStore.saveRepatchOffers(context, repatch.targets.map { it.first }.toSet())
+        }
 
         if (changes.isEmpty()) return Result.success()
         if (!showNotification(context, changes)) return Result.success()
@@ -210,4 +232,99 @@ private fun ensureNotificationChannel(context: Context) {
             description = "New versions and patches for tracked apps"
         }
     )
+}
+
+private data class RepatchPlan(
+    val targets: List<Pair<String, String>>,
+    val installed: Map<String, InstalledBuild>
+)
+
+/**
+ * Tracked apps to offer for a Morphe re-patch, as (installed package, display name), with the
+ * installed builds the caller records once the offer is shown. Nothing is offered while Morphe
+ * itself is not installed.
+ */
+private fun repatchPlan(
+    context: Context,
+    tracked: Set<String>,
+    apps: Map<String, ArchiveApp>,
+    changes: List<TrackedAppNotification>,
+    checkBuild: Boolean
+): RepatchPlan {
+    fun packageOf(key: String) = apps[key]?.packageName ?: key
+    val installed = tracked.mapNotNull { key ->
+        installedBuild(context, packageOf(key))?.let { key to it }
+    }.toMap()
+    val plan = RepatchPlan(emptyList(), installed)
+    if (installedBuild(context, RepatchActivity.MORPHE_PACKAGE) == null) return plan
+
+    val previous = TrackingStore.loadBuilds(context, tracked)
+    val changed = changes
+        .filterNot { it.newlyAvailable }
+        .map { trackingPackageKey(it.app.packageName) }
+        .toSet()
+    val found = repatchPackages(installed, previous, changed, checkBuild).map(::packageOf)
+    // Nothing new means the notification already on screen still covers it.
+    if (found.isEmpty()) return plan
+    // A notification still on screen has not been tapped, so its apps are still owed. Keep them
+    // in the next offer instead of letting a new package replace them. Once it is gone, they
+    // were either handed to Morphe or dismissed and are not offered again.
+    val waiting = if (repatchNotificationShowing(context)) {
+        TrackingStore.loadRepatchOffers(context) - found.toSet()
+    } else {
+        emptySet()
+    }
+    val installedPackages = installed.keys.mapTo(mutableSetOf(), ::packageOf)
+    val names = apps.values.associate { it.packageName to it.name }
+    return plan.copy(
+        targets = (found + waiting.filter { it in installedPackages }).distinct().sorted()
+            .map { packageName -> packageName to (names[packageName] ?: packageName) }
+    )
+}
+
+private fun repatchNotificationShowing(context: Context): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    return manager.activeNotifications.any { it.id == NOTIFICATION_ID_REPATCH }
+}
+
+private fun installedBuild(context: Context, packageName: String): InstalledBuild? = try {
+    val info = context.packageManager.getPackageInfo(packageName, UpdateManager.packageFlags())
+    InstalledBuild(PackageInfoCompat.getLongVersionCode(info), UpdateManager.signerHashes(info))
+} catch (error: PackageManager.NameNotFoundException) {
+    null
+}
+
+private fun showRepatchNotification(
+    context: Context,
+    targets: List<Pair<String, String>>
+): Boolean {
+    ensureNotificationChannel(context)
+    val title = if (targets.size == 1) {
+        "${targets.single().second} can be re-patched"
+    } else {
+        "${targets.size} tracked apps can be re-patched"
+    }
+    val open = Intent(context, RepatchActivity::class.java)
+        .putExtra(RepatchActivity.EXTRA_PACKAGES, targets.map { it.first }.toTypedArray())
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val pending = PendingIntent.getActivity(
+        context,
+        12,
+        open,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val text = "Tap to queue ${targets.joinToString { it.second }} in Morphe. " +
+        "Morphe asks you to confirm before it patches."
+    val notification = NotificationCompat.Builder(context, CHANNEL_TRACKED_APPS)
+        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setContentIntent(pending)
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .build()
+    return runCatching {
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_REPATCH, notification)
+    }.isSuccess
 }

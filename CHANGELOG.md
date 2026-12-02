@@ -6,6 +6,15 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## Unreleased
+
+Tracked apps can now be handed to Morphe for re-patching.
+
+### New
+
+- **Re-patch in Morphe**: when an installed tracked app gets new versions or patches, a second notification offers to re-patch it. Tapping it sends the app to Morphe's external trigger. Morphe still asks you to confirm and you tap Start. It needs **Allow external triggers** switched on in Morphe's Patcher settings.
+- **Watch tracked apps for build changes**: an optional switch under More customization, off by default. When on, the same offer appears if a tracked app's installed version or signing key changes between checks. It also fires after you patch the app yourself.
+
 ## 7.2.0 - 2026-11-30
 
 TV, Wear OS and car build support, clearer storage locations, and fixes for notifications, source lookups and settings search.
