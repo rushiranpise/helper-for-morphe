@@ -77,6 +77,9 @@ internal object TrackingStore {
             editor.putStringSet(patchesKey(packageName), snapshot.patches)
             editor.putStringSet(notifiedVersionsKey(packageName), snapshot.versions)
             editor.putStringSet(notifiedPatchesKey(packageName), snapshot.patches)
+            // A check that was already running can have recorded this app before it was
+            // untracked; a new tracking period starts from a fresh build record.
+            editor.remove(buildKey(packageName))
         } else {
             current.remove(packageName)
             editor.clearTrackingState(packageName)

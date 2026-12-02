@@ -100,14 +100,21 @@ class TrackingCheckWorker(
             }
         }.sortedBy { it.app.name.lowercase(Locale.US) }
 
-        val repatch = repatchTargets(
+        val repatch = repatchPlan(
             context,
             tracked,
             apps,
             changes,
             latestSettings.repatchOnBuildChange
         )
-        if (repatch.isNotEmpty()) showRepatchNotification(context, repatch)
+        // The build baseline only moves once the offer is shown, so a failed or interrupted
+        // post finds the same changes again on the next check.
+        if (repatch.targets.isEmpty()) {
+            TrackingStore.saveBuilds(context, tracked, repatch.installed)
+        } else if (showRepatchNotification(context, repatch.targets)) {
+            TrackingStore.saveBuilds(context, tracked, repatch.installed)
+            TrackingStore.saveRepatchOffers(context, repatch.targets.map { it.first }.toSet())
+        }
 
         if (changes.isEmpty()) return Result.success()
         if (!showNotification(context, changes)) return Result.success()
@@ -227,33 +234,38 @@ private fun ensureNotificationChannel(context: Context) {
     )
 }
 
+private data class RepatchPlan(
+    val targets: List<Pair<String, String>>,
+    val installed: Map<String, InstalledBuild>
+)
+
 /**
- * Tracked apps to offer for a Morphe re-patch, as (installed package, display name). The
- * installed builds are recorded as a side effect, so the next check compares against this one.
- * Nothing is offered while Morphe itself is not installed.
+ * Tracked apps to offer for a Morphe re-patch, as (installed package, display name), with the
+ * installed builds the caller records once the offer is shown. Nothing is offered while Morphe
+ * itself is not installed.
  */
-private fun repatchTargets(
+private fun repatchPlan(
     context: Context,
     tracked: Set<String>,
     apps: Map<String, ArchiveApp>,
     changes: List<TrackedAppNotification>,
     checkBuild: Boolean
-): List<Pair<String, String>> {
+): RepatchPlan {
     fun packageOf(key: String) = apps[key]?.packageName ?: key
     val installed = tracked.mapNotNull { key ->
         installedBuild(context, packageOf(key))?.let { key to it }
     }.toMap()
-    val previous = TrackingStore.loadBuilds(context, tracked)
-    TrackingStore.saveBuilds(context, tracked, installed)
-    if (installedBuild(context, RepatchActivity.MORPHE_PACKAGE) == null) return emptyList()
+    val plan = RepatchPlan(emptyList(), installed)
+    if (installedBuild(context, RepatchActivity.MORPHE_PACKAGE) == null) return plan
 
+    val previous = TrackingStore.loadBuilds(context, tracked)
     val changed = changes
         .filterNot { it.newlyAvailable }
         .map { trackingPackageKey(it.app.packageName) }
         .toSet()
     val found = repatchPackages(installed, previous, changed, checkBuild).map(::packageOf)
     // Nothing new means the notification already on screen still covers it.
-    if (found.isEmpty()) return emptyList()
+    if (found.isEmpty()) return plan
     // A notification still on screen has not been tapped, so its apps are still owed. Keep them
     // in the next offer instead of letting a new package replace them. Once it is gone, they
     // were either handed to Morphe or dismissed and are not offered again.
@@ -264,11 +276,10 @@ private fun repatchTargets(
     }
     val installedPackages = installed.keys.mapTo(mutableSetOf(), ::packageOf)
     val names = apps.values.associate { it.packageName to it.name }
-    val targets = (found + waiting.filter { it in installedPackages }).distinct().sorted()
-        .map { packageName -> packageName to (names[packageName] ?: packageName) }
-    // Saved before the notification is posted, so a stopped process cannot lose the offer.
-    TrackingStore.saveRepatchOffers(context, targets.map { it.first }.toSet())
-    return targets
+    return plan.copy(
+        targets = (found + waiting.filter { it in installedPackages }).distinct().sorted()
+            .map { packageName -> packageName to (names[packageName] ?: packageName) }
+    )
 }
 
 private fun repatchNotificationShowing(context: Context): Boolean {
@@ -283,7 +294,10 @@ private fun installedBuild(context: Context, packageName: String): InstalledBuil
     null
 }
 
-private fun showRepatchNotification(context: Context, targets: List<Pair<String, String>>) {
+private fun showRepatchNotification(
+    context: Context,
+    targets: List<Pair<String, String>>
+): Boolean {
     ensureNotificationChannel(context)
     val title = if (targets.size == 1) {
         "${targets.single().second} can be re-patched"
@@ -310,7 +324,7 @@ private fun showRepatchNotification(context: Context, targets: List<Pair<String,
         .setAutoCancel(true)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .build()
-    runCatching {
+    return runCatching {
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_REPATCH, notification)
-    }
+    }.isSuccess
 }
