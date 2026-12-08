@@ -12,12 +12,17 @@ This project is independent from the APK source websites listed below. Source av
 
 Installing the APK is only half of it. **Morphe only offers helpers you have explicitly trusted**, so a fresh install does nothing until this one-time step is done:
 
-1. Install Morphe Helper and open it once.
-2. Open **Morphe Manager** and choose **Settings** in the bottom navigation.
-3. Scroll to the **Files** section and tap **APK download helper**.
-4. Switch on **Morphe Helper**, then confirm **Trust** in the dialog that appears.
+1. Install [Morphe Helper](https://github.com/GeneralZyonix/morphe-download-helper) and open it once (this registers it with Android).
+2. Make sure you're running [Morphe Manager](https://github.com/MorpheApp/morphe-manager) 2.3.0 or newer.
+3. Completely close (force stop) and reopen Morphe Manager.
+4. Open **Morphe Manager** and choose **Settings** in the bottom navigation.
+5. Scroll to the **Files** section and tap **APK download helper**.
+6. Switch on **Morphe Helper**, then confirm **Trust** in the dialog that appears.
+   
+   The row reads `Trusted: 0 of 1` before that and `Trusted: 1 of 1` after it. Nothing else needs configuring: drive requests from Morphe, not from this app.
+7. Optionally: On the **Settings**, scroll to **Patching**, tap **Patcher**, enable **"Allow external triggers"**.
 
-The row reads `Trusted: 0 of 1` before that and `Trusted: 1 of 1` after it. Nothing else needs configuring: drive requests from Morphe, not from this app.
+   When an installed tracked app gets new versions or patches, a second notification offers to re-patch it. Tapping it sends the app to Morphe's external trigger. Morphe still asks you to confirm and you tap Start.
 
 From then on, whenever Morphe needs an original APK it cannot find installed, the download screen offers **Use a helper app** -> **Open helper**. That launches this app, which resolves the requested version, downloads it, checks it against Morphe's package/version/signature expectations and hands the file straight back.
 
