@@ -12,7 +12,7 @@ This project is independent from the APK source websites listed below. Source av
 
 Installing the APK is only half of it. **Morphe only offers helpers you have explicitly trusted**, so a fresh install does nothing until this one-time step is done:
 
-1. Install [Morphe Helper](https://github.com/GeneralZyonix/morphe-download-helper) and open it once (this registers it with Android).
+1. Install [Morphe Helper](https://github.com/rushiranpise/helper-for-morphe) and open it once (this registers it with Android).
 2. Make sure you're running [Morphe Manager](https://github.com/MorpheApp/morphe-manager) 2.3.0 or newer.
 3. Completely close (force stop) and reopen Morphe Manager.
 4. Open **Morphe Manager** and choose **Settings** in the bottom navigation.
