@@ -20,9 +20,6 @@ Installing the APK is only half of it. **Morphe only offers helpers you have exp
 6. Switch on **Morphe Helper**, then confirm **Trust** in the dialog that appears.
    
    The row reads `Trusted: 0 of 1` before that and `Trusted: 1 of 1` after it. Nothing else needs configuring: drive requests from Morphe, not from this app.
-7. Optionally: On the **Settings**, scroll to **Patching**, tap **Patcher**, enable **"Allow external triggers"**.
-
-   When an installed tracked app gets new versions or patches, a second notification offers to re-patch it. Tapping it sends the app to Morphe's external trigger. Morphe still asks you to confirm and you tap Start.
 
 From then on, whenever Morphe needs an original APK it cannot find installed, the download screen offers **Use a helper app** -> **Open helper**. That launches this app, which resolves the requested version, downloads it, checks it against Morphe's package/version/signature expectations and hands the file straight back.
 
