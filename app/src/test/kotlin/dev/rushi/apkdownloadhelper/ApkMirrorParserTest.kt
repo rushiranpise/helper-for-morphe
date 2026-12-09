@@ -1325,4 +1325,54 @@ class ApkMirrorParserTest {
         assertFalse(SplitSearchPlan.acceptsCandidate(request, candidate, SplitSearchPass.SPLIT))
         assertTrue(SplitSearchPlan.acceptsCandidate(request, candidate, SplitSearchPass.PLAIN))
     }
+
+    @Test
+    fun findCandidates_xapkRequest_keepsTheRequestedBuildWhenTheBundleIsPlayOnly() = runBlocking {
+        val releaseUrl = "https://www.apkmirror.com/apk/example-org/example-app/2-0-0-release/"
+        val bundleVariant = "$releaseUrl/example-app-2-0-0-bundle-android-apk-download/"
+        val matchingApk = "$releaseUrl/example-app-2-0-0-android-apk-download/"
+        val otherBuildApk = "$releaseUrl/example-app-2-0-0-2-android-apk-download/"
+        val finalUrl = "https://www.apkmirror.com/download.php?id=200&key=plain"
+        val fetcher = FakeSourceTextFetcher(
+            pages = mapOf(
+                searchUrl to
+                    """<html><body><a href="/apk/example-org/example-app/">Example App</a></body></html>""",
+                appPageUrl to
+                    """<html><body><span id="$packageName">Example App</span></body></html>""",
+                uploadsUrl to
+                    """<html><body><a href="/apk/example-org/example-app/2-0-0-release/">2.0.0</a></body></html>""",
+                releaseUrl to
+                    """<html><body><div class="table topmargin variants-table">
+                         ${apkMirrorVariantRow("BUNDLE", "arm64-v8a", "Android 5.0+", "480dpi", bundleVariant, "200")}
+                         ${apkMirrorVariantRow("APK", "arm64-v8a", "Android 5.0+", "480dpi", matchingApk, "200")}
+                         ${apkMirrorVariantRow("APK", "arm64-v8a", "Android 5.0+", "nodpi", otherBuildApk, "100")}
+                       </div></body></html>""",
+                bundleVariant to
+                    """<html><body><a class="downloadButton" href="/wp-content/themes/APKMirror/download.php?id=1&amp;key=k">Play Store Download</a></body></html>""",
+                matchingApk to
+                    """<html><body><a class="downloadButton" href="$matchingApk/download/">Download</a></body></html>""",
+                "$matchingApk/download/" to
+                    """<html><body><a id="download-link" href="$finalUrl"></a></body></html>"""
+            )
+        )
+        val parser = ApkMirrorParser(parserContext(fetcher))
+        val request = testRequest(
+            packageName = packageName,
+            versionName = "2.0.0",
+            versionCode = 200L,
+            requestedFileType = "XAPK",
+            allowSplitArchive = true
+        )
+
+        val candidate = parser.findCandidates(request, CandidateOption.REQUESTED).single()
+
+        assertEquals("apk", candidate.fileKind)
+        assertEquals(200L, candidate.versionCode)
+        assertTrue(candidate.url.startsWith(finalUrl))
+        assertTrue(bundleVariant in fetcher.requestedUrls())
+        assertTrue(matchingApk in fetcher.requestedUrls())
+        assertFalse(otherBuildApk in fetcher.requestedUrls())
+        assertFalse(SplitSearchPlan.acceptsCandidate(request, candidate, SplitSearchPass.SPLIT))
+        assertTrue(SplitSearchPlan.acceptsCandidate(request, candidate, SplitSearchPass.PLAIN))
+    }
 }

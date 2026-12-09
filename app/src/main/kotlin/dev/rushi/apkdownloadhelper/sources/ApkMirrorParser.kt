@@ -990,7 +990,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             first.candidates.isEmpty() &&
             first.notHostedCount == selected.size
         ) {
-            val fallback = plainApkFallbackVariants(request, variants, selected)
+            val fallback = plainApkFallbackVariants(request, variants, selected, option)
             if (fallback.isEmpty()) {
                 first
             } else {
@@ -1052,17 +1052,23 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         val attempted: Int
     )
 
-    /** Plain APK rows left out of a split selection, so a Play-only bundle can fall through. */
+    /**
+     * Plain APK rows left out of a split selection, so a Play-only bundle can fall through.
+     * A requested build is filtered before arch and density ranking, or a nodpi row
+     * from another build hides the hosted APK of the requested build.
+     */
     private fun plainApkFallbackVariants(
         request: HelperRequest,
         variants: List<ApkMirrorVariant>,
-        selected: List<ApkMirrorVariant>
+        selected: List<ApkMirrorVariant>,
+        option: CandidateOption
     ): List<ApkMirrorVariant> {
         if (!SplitSearchPlan.isSplitRequest(request)) return emptyList()
         if (selected.none { it.fileKind != "apk" }) return emptyList()
         val taken = selected.map { it.url }.toSet()
         return variants
             .filter { it.fileKind == "apk" && it.url !in taken }
+            .matchingRequestedBuild(request, option)
             .preferRunnableArch(request)
             .orEmpty()
     }
@@ -1263,32 +1269,35 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             .mapNotNull(::apkMirrorVariantFromRow)
             .mapIndexed { index, variant -> variant.copy(number = index + 1) }
 
+    /**
+     * Rows whose published build code is one the request asked for.
+     *
+     * A requested build pins the numeric code. Once the page publishes any
+     * code, a row without the requested one is dropped before its variant
+     * page is fetched. No requested code, a latest lookup, or a page that
+     * publishes no codes leaves the list unchanged.
+     */
+    private fun List<ApkMirrorVariant>.matchingRequestedBuild(
+        request: HelperRequest,
+        option: CandidateOption
+    ): List<ApkMirrorVariant> {
+        if (option != CandidateOption.REQUESTED) return this
+        val requestedCodes = request.requestedVersionCodes
+        if (requestedCodes.isEmpty()) return this
+        val exact = filter { it.versionCode != null && it.versionCode in requestedCodes }
+        return when {
+            exact.isNotEmpty() -> exact
+            any { it.versionCode != null } -> emptyList()
+            else -> this
+        }
+    }
+
     private fun apkMirrorSelectableVariants(
         request: HelperRequest,
         variants: List<ApkMirrorVariant>,
         option: CandidateOption
     ): List<ApkMirrorVariant> {
-        // A requested build pins the numeric code. Once the page publishes any
-        // code, a row without the requested one is rejected before its variant
-        // page is fetched, rather than downloading a mismatched build and
-        // relying on file validation afterwards.
-        val candidates = if (option == CandidateOption.REQUESTED) {
-            val requestedCodes = request.requestedVersionCodes
-            if (requestedCodes.isEmpty()) {
-                variants
-            } else {
-                val exact = variants.filter {
-                    it.versionCode != null && it.versionCode in requestedCodes
-                }
-                when {
-                    exact.isNotEmpty() -> exact
-                    variants.any { it.versionCode != null } -> emptyList()
-                    else -> variants
-                }
-            }
-        } else {
-            variants
-        }
+        val candidates = variants.matchingRequestedBuild(request, option)
         if (candidates.isEmpty()) return emptyList()
 
         val wantedKinds = apkMirrorWantedVariantKinds(request)
