@@ -2,6 +2,7 @@ package dev.rushi.apkdownloadhelper
 
 import dev.rushi.apkdownloadhelper.sources.GitHubAsset
 import dev.rushi.apkdownloadhelper.sources.GitHubRelease
+import dev.rushi.apkdownloadhelper.sources.chooseGitHubReleaseAsset
 import dev.rushi.apkdownloadhelper.sources.selectGitHubAsset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -50,8 +51,46 @@ class GitHubReleaseResolverTest {
         assertNull(selectGitHubAsset(request, GitHubRelease(assets = emptyList())))
     }
 
-    private fun release(vararg names: String): GitHubRelease = GitHubRelease(
-        tagName = "v1.0.0",
+    @Test
+    fun anUnpinnedSplitRequestSkipsAnApkOnlyReleaseForAnOlderSplit() {
+        val chosen = chooseGitHubReleaseAsset(
+            testRequest(requestedFileType = "XAPK", allowSplitArchive = true),
+            listOf(taggedRelease("v2.0.0", "App-2.0.0-universal.apk"), taggedRelease("v1.0.0", "App-1.0.0-universal.xapk")),
+            pinnedTag = null
+        )
+
+        assertEquals("xapk", chosen?.fileKind)
+        assertEquals("v1.0.0", chosen?.release?.tagName)
+    }
+
+    @Test
+    fun anUnpinnedSplitRequestKeepsTheFirstApkWhenNoReleaseHasASplit() {
+        val chosen = chooseGitHubReleaseAsset(
+            testRequest(requestedFileType = "XAPK", allowSplitArchive = true),
+            listOf(taggedRelease("v2.0.0", "App-2.0.0-universal.apk"), taggedRelease("v1.0.0", "App-1.0.0-universal.apk")),
+            pinnedTag = null
+        )
+
+        assertEquals("apk", chosen?.fileKind)
+        assertEquals("v2.0.0", chosen?.release?.tagName)
+    }
+
+    @Test
+    fun aPinnedReleaseDoesNotTakeASplitFromAnotherRelease() {
+        val chosen = chooseGitHubReleaseAsset(
+            testRequest(versionName = "2.0.0", requestedFileType = "XAPK", allowSplitArchive = true),
+            listOf(taggedRelease("v2.0.0", "App-2.0.0-universal.apk"), taggedRelease("v1.0.0", "App-1.0.0-universal.xapk")),
+            pinnedTag = "2.0.0"
+        )
+
+        assertEquals("apk", chosen?.fileKind)
+        assertEquals("v2.0.0", chosen?.release?.tagName)
+    }
+
+    private fun release(vararg names: String): GitHubRelease = taggedRelease("v1.0.0", *names)
+
+    private fun taggedRelease(tagName: String, vararg names: String): GitHubRelease = GitHubRelease(
+        tagName = tagName,
         assets = names.map { name ->
             GitHubAsset(name = name, url = "https://example.com/$name")
         }

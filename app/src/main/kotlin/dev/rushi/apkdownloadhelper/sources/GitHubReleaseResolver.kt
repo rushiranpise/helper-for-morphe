@@ -70,47 +70,39 @@ internal suspend fun githubReleaseCandidates(
     }.getOrDefault(emptyList())
     if (releases.isEmpty()) return emptyList()
 
-    val requestedVersion = request.requestedVersionNames.firstOrNull()
-    for (release in releases) {
-        if (release.draft == true) continue
-        if (target.tag != null) {
-            if (!release.namesVersion(target.tag)) continue
-        } else if (requestedVersion != null && !release.namesVersion(requestedVersion)) {
-            continue
-        }
-        val selected = selectGitHubAsset(request, release) ?: continue
-        val (fileKind, asset) = selected
-        val assetUrl = asset.url ?: continue
-        val tagVersion = release.displayVersion()
-        val versionName = if (option == CandidateOption.REQUESTED) {
-            requestedVersion ?: tagVersion
-        } else {
-            tagVersion
-        }
-        val versionCode = (request.versionCode ?: request.versionCodes.singleOrNull())
-            ?.takeIf { option == CandidateOption.REQUESTED && it > 0L }
-        val assetName = asset.name.orEmpty().sanitizeFileName()
-            .ifBlank { "${request.packageName}-${versionName ?: "latest"}-github.$fileKind" }
-
-        return listOf(
-            DownloadCandidate(
-                source = DownloadSource.MORPHE_LINK,
-                name = request.appName,
-                packageName = request.packageName,
-                versionName = versionName,
-                versionCode = versionCode,
-                url = assetUrl,
-                fileKind = fileKind,
-                option = option,
-                directDownload = true,
-                versionStatus = request.versionStatus(versionName, versionCode),
-                formatMatches = request.acceptsCandidateFormat(fileKind),
-                note = "GitHub release asset resolved by Morphe.",
-                files = listOf(CandidateDownloadFile(url = assetUrl, fileName = assetName))
-            )
-        )
+    val chosen = chooseGitHubReleaseAsset(request, releases, target.tag) ?: return emptyList()
+    val release = chosen.release
+    val fileKind = chosen.fileKind
+    val asset = chosen.asset
+    val assetUrl = asset.url ?: return emptyList()
+    val tagVersion = release.displayVersion()
+    val versionName = if (option == CandidateOption.REQUESTED) {
+        request.requestedVersionNames.firstOrNull() ?: tagVersion
+    } else {
+        tagVersion
     }
-    return emptyList()
+    val versionCode = (request.versionCode ?: request.versionCodes.singleOrNull())
+        ?.takeIf { option == CandidateOption.REQUESTED && it > 0L }
+    val assetName = asset.name.orEmpty().sanitizeFileName()
+        .ifBlank { "${request.packageName}-${versionName ?: "latest"}-github.$fileKind" }
+
+    return listOf(
+        DownloadCandidate(
+            source = DownloadSource.MORPHE_LINK,
+            name = request.appName,
+            packageName = request.packageName,
+            versionName = versionName,
+            versionCode = versionCode,
+            url = assetUrl,
+            fileKind = fileKind,
+            option = option,
+            directDownload = true,
+            versionStatus = request.versionStatus(versionName, versionCode),
+            formatMatches = request.acceptsCandidateFormat(fileKind),
+            note = "GitHub release asset resolved by Morphe.",
+            files = listOf(CandidateDownloadFile(url = assetUrl, fileName = assetName))
+        )
+    )
 }
 
 internal data class GitHubRelease(
@@ -147,6 +139,43 @@ private fun gitHubAssetKinds(request: HelperRequest): List<String> {
     val kinds = (requestedKinds + DOWNLOAD_FILE_KIND_ORDER).distinct()
     if (!SplitSearchPlan.isSplitRequest(request)) return kinds
     return kinds.filter { it != "apk" } + "apk"
+}
+
+internal data class ChosenGitHubAsset(
+    val release: GitHubRelease,
+    val fileKind: String,
+    val asset: GitHubAsset
+)
+
+/**
+ * The first eligible release that has a split asset. A plain APK is kept and
+ * the search continues, so a newer APK-only release does not hide an older split.
+ * The APK is used only when no eligible release has a split.
+ */
+internal fun chooseGitHubReleaseAsset(
+    request: HelperRequest,
+    releases: List<GitHubRelease>,
+    pinnedTag: String?
+): ChosenGitHubAsset? {
+    val requestedVersion = request.requestedVersionNames.firstOrNull()
+    var apkFallback: ChosenGitHubAsset? = null
+    for (release in releases) {
+        if (release.draft == true) continue
+        if (pinnedTag != null) {
+            if (!release.namesVersion(pinnedTag)) continue
+        } else if (requestedVersion != null && !release.namesVersion(requestedVersion)) {
+            continue
+        }
+        val (fileKind, asset) = selectGitHubAsset(request, release) ?: continue
+        if (asset.url == null) continue
+        val chosen = ChosenGitHubAsset(release, fileKind, asset)
+        if (fileKind == "apk" && SplitSearchPlan.isSplitRequest(request)) {
+            if (apkFallback == null) apkFallback = chosen
+            continue
+        }
+        return chosen
+    }
+    return apkFallback
 }
 
 internal fun selectGitHubAsset(
