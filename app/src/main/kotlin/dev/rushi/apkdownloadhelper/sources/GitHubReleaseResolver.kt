@@ -113,7 +113,7 @@ internal suspend fun githubReleaseCandidates(
     return emptyList()
 }
 
-private data class GitHubRelease(
+internal data class GitHubRelease(
     @SerializedName("tag_name") val tagName: String? = null,
     val name: String? = null,
     val draft: Boolean? = null,
@@ -134,7 +134,7 @@ private data class GitHubRelease(
     }
 }
 
-private data class GitHubAsset(
+internal data class GitHubAsset(
     val name: String? = null,
     @SerializedName("browser_download_url") val url: String? = null
 )
@@ -142,14 +142,20 @@ private data class GitHubAsset(
 private fun String?.normalizedGitHubVersion(): String =
     this?.trim()?.lowercase(Locale.US)?.trimStart('v').orEmpty()
 
-private fun selectGitHubAsset(
+private fun gitHubAssetKinds(request: HelperRequest): List<String> {
+    val requestedKinds = DOWNLOAD_FILE_KIND_ORDER.filter { it in request.requestedFileKinds }
+    val kinds = (requestedKinds + DOWNLOAD_FILE_KIND_ORDER).distinct()
+    if (!SplitSearchPlan.isSplitRequest(request)) return kinds
+    return kinds.filter { it != "apk" } + "apk"
+}
+
+internal fun selectGitHubAsset(
     request: HelperRequest,
     release: GitHubRelease
 ): Pair<String, GitHubAsset>? {
-    val requestedKinds = DOWNLOAD_FILE_KIND_ORDER.filter { it in request.requestedFileKinds }
-    val kinds = (requestedKinds + DOWNLOAD_FILE_KIND_ORDER).distinct()
-    for (kind in kinds) {
-        if (!request.acceptsCandidateFormat(kind)) continue
+    for (kind in gitHubAssetKinds(request)) {
+        val plainFallback = kind == "apk" && SplitSearchPlan.isSplitRequest(request)
+        if (!plainFallback && !request.acceptsCandidateFormat(kind)) continue
         val asset = release.assets.orEmpty()
             .asSequence()
             .filter { asset ->

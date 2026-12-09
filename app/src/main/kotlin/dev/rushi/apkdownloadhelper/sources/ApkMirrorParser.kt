@@ -1251,6 +1251,15 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             typedVariants.preferRunnableArch(request)?.let { return it }
         }
 
+        // An xapk or apks request still wants APKMirror's bundle rows. Those
+        // rows are badged APKM, so the kind loop above misses them and would
+        // otherwise fall through to the plain APK on the same page.
+        if (SplitSearchPlan.isSplitRequest(request)) {
+            candidates.filter { it.fileKind != "apk" }
+                .preferRunnableArch(request)
+                ?.let { return it }
+        }
+
         // No variant matches the requested format (e.g. APKS requested but the
         // release is only offered as an APKM bundle): offer the best variant anyway
         // and let the UI flag the format mismatch, like other sources do.

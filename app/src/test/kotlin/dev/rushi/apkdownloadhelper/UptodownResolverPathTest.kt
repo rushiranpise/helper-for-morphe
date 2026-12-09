@@ -103,8 +103,9 @@ class UptodownResolverPathTest {
         assertTrue(request.matchesRequestedVersionStrict(candidate))
         assertFalse(candidate.directDownload)
         assertEquals(resolvedUrl, candidate.captchaUrl)
-        // The page offers a plain APK while Morphe asked for APKS. Fast Mode still
-        // accepts it as an exact version; `formatMatches` only flags the difference.
+        // The page offers a plain APK while Morphe asked for APKS. The parser still
+        // returns it and only flags the format. Fast Mode leaves that file until
+        // every open source has been asked for a split.
         assertFalse(candidate.formatMatches)
     }
 
