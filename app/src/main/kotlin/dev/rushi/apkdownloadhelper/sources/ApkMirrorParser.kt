@@ -345,33 +345,16 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
 
         val selected = apkMirrorSelectableVariants(request, variants, CandidateOption.LATEST)
         if (selected.isEmpty()) return null
-        val multiVariant = selected.size > 1
-        var notHostedCount = 0
-        return selected.mapNotNull { variant ->
-            runCatching {
-                apkMirrorDirectCandidateFromReleaseUrl(
-                    request = request,
-                    releaseUrl = releaseUrl,
-                    versionName = version,
-                    option = CandidateOption.LATEST,
-                    variant = variant,
-                    variantNumber = variant.number.takeIf { multiVariant }
-                )
-            }
-                .onFailure { Log.w(TAG, "APKMirror API variant failed: ${variant.url}", it) }
-                .onFailure { if (it is SourceNotHostedException) notHostedCount++ }
-                .getOrNull()
-        }
-            .distinctBy(DownloadCandidate::identityKey)
-            .takeIf(List<DownloadCandidate>::isNotEmpty)
-            // Only when every selected variant is Play-only does scraping the same release
-            // again find nothing more; a variant that failed for another reason may still
-            // be downloadable that way.
-            ?: if (notHostedCount == selected.size) {
-                throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
-            } else {
-                null
-            }
+        return apkMirrorHostedCandidates(
+            request = request,
+            releaseUrl = releaseUrl,
+            versionName = version,
+            option = CandidateOption.LATEST,
+            variants = variants,
+            selected = selected,
+            failureLog = "APKMirror API variant failed",
+            swallowOtherErrors = true
+        )
     }
 
     private suspend fun apkMirrorApiRequestedCandidates(
@@ -404,33 +387,16 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
 
         val selected = apkMirrorSelectableVariants(request, variants, CandidateOption.REQUESTED)
         if (selected.isEmpty()) return null
-        val multiVariant = selected.size > 1
-        var notHostedCount = 0
-        return selected.mapNotNull { variant ->
-            runCatching {
-                apkMirrorDirectCandidateFromReleaseUrl(
-                    request = request,
-                    releaseUrl = releaseUrl,
-                    versionName = version,
-                    option = CandidateOption.REQUESTED,
-                    variant = variant,
-                    variantNumber = variant.number.takeIf { multiVariant }
-                )
-            }
-                .onFailure { Log.w(TAG, "APKMirror API requested variant failed: ${variant.url}", it) }
-                .onFailure { if (it is SourceNotHostedException) notHostedCount++ }
-                .getOrNull()
-        }
-            .distinctBy(DownloadCandidate::identityKey)
-            .takeIf(List<DownloadCandidate>::isNotEmpty)
-            // Only when every selected variant is Play-only does scraping the same release
-            // again find nothing more; a variant that failed for another reason may still
-            // be downloadable that way.
-            ?: if (notHostedCount == selected.size) {
-                throw SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
-            } else {
-                null
-            }
+        return apkMirrorHostedCandidates(
+            request = request,
+            releaseUrl = releaseUrl,
+            versionName = version,
+            option = CandidateOption.REQUESTED,
+            variants = variants,
+            selected = selected,
+            failureLog = "APKMirror API requested variant failed",
+            swallowOtherErrors = true
+        )
     }
 
 
@@ -978,44 +944,133 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
         }
 
         val variants = apkMirrorVariants(releaseDoc)
-        val selectedVariants = if (variants.isEmpty()) {
-            listOf(null)
-        } else {
-            apkMirrorSelectableVariants(request, variants, option)
+        if (variants.isEmpty()) {
+            return apkMirrorDirectCandidateFromReleaseUrl(
+                request = request,
+                releaseUrl = releaseUrl,
+                versionName = versionName,
+                option = option,
+                variant = null
+            )?.let(::listOf).orEmpty()
         }
-        if (selectedVariants.isEmpty()) return emptyList()
+        val selected = apkMirrorSelectableVariants(request, variants, option)
+        if (selected.isEmpty()) return emptyList()
+        return apkMirrorHostedCandidates(
+            request = request,
+            releaseUrl = releaseUrl,
+            versionName = versionName,
+            option = option,
+            variants = variants,
+            selected = selected,
+            failureLog = "APKMirror variant is Play-only",
+            swallowOtherErrors = false
+        ).orEmpty()
+    }
 
-        // One release page can carry several variants (BUNDLE/APK, per-arch,
-        // per-dpi). Numbering them only matters when there is more than one, which
-        // is exactly the case where two cards can otherwise look identical.
-        val multiVariant = selectedVariants.size > 1
-        // A Play-only variant says nothing about its siblings: keep the hosted ones, and
-        // report the release as not hosted only when every selected variant is Play-only.
+    /**
+     * Downloads the selected rows. A Play-only row is skipped. When every selected
+     * row is Play-only, a split request still tries the plain APK on the same page.
+     * The release is not hosted only when that APK is missing or Play-only too.
+     * Null means some other failure, so the caller can scrape again.
+     */
+    private fun apkMirrorHostedCandidates(
+        request: HelperRequest,
+        releaseUrl: String,
+        versionName: String?,
+        option: CandidateOption,
+        variants: List<ApkMirrorVariant>,
+        selected: List<ApkMirrorVariant>,
+        failureLog: String,
+        swallowOtherErrors: Boolean
+    ): List<DownloadCandidate>? {
+        val first = lookupApkMirrorVariants(
+            request, releaseUrl, versionName, option, selected, failureLog, swallowOtherErrors
+        )
+        val resolved = if (
+            first.candidates.isEmpty() &&
+            first.notHostedCount == selected.size
+        ) {
+            val fallback = plainApkFallbackVariants(request, variants, selected, option)
+            if (fallback.isEmpty()) {
+                first
+            } else {
+                lookupApkMirrorVariants(
+                    request, releaseUrl, versionName, option, fallback, failureLog, swallowOtherErrors
+                )
+            }
+        } else {
+            first
+        }
+        if (resolved.candidates.isNotEmpty()) return resolved.candidates
+        if (resolved.attempted > 0 && resolved.notHostedCount == resolved.attempted) {
+            throw resolved.notHosted
+                ?: SourceNotHostedException(request.packageName, APKMIRROR_PLAY_STORE_ONLY_MESSAGE)
+        }
+        return null
+    }
+
+    private fun lookupApkMirrorVariants(
+        request: HelperRequest,
+        releaseUrl: String,
+        versionName: String?,
+        option: CandidateOption,
+        selected: List<ApkMirrorVariant>,
+        failureLog: String,
+        swallowOtherErrors: Boolean
+    ): ApkMirrorVariantLookup {
+        val multiVariant = selected.size > 1
         var notHosted: SourceNotHostedException? = null
         var notHostedCount = 0
-        val candidates = selectedVariants
-            .mapNotNull { variant ->
-                try {
-                    apkMirrorDirectCandidateFromReleaseUrl(
-                        request = request,
-                        releaseUrl = releaseUrl,
-                        versionName = versionName,
-                        option = option,
-                        variant = variant,
-                        variantNumber = variant?.number?.takeIf { multiVariant }
-                    )
-                } catch (error: SourceNotHostedException) {
-                    Log.w(TAG, "APKMirror variant is Play-only: ${variant?.url ?: releaseUrl}")
-                    notHosted = error
-                    notHostedCount++
-                    null
-                }
+        val candidates = selected.mapNotNull { variant ->
+            try {
+                apkMirrorDirectCandidateFromReleaseUrl(
+                    request = request,
+                    releaseUrl = releaseUrl,
+                    versionName = versionName,
+                    option = option,
+                    variant = variant,
+                    variantNumber = variant.number.takeIf { multiVariant }
+                )
+            } catch (error: SourceNotHostedException) {
+                Log.w(TAG, "$failureLog: ${variant.url}")
+                notHosted = error
+                notHostedCount++
+                null
+            } catch (error: Exception) {
+                if (!swallowOtherErrors) throw error
+                Log.w(TAG, "$failureLog: ${variant.url}", error)
+                null
             }
-            .distinctBy(DownloadCandidate::identityKey)
-        if (candidates.isEmpty() && notHostedCount == selectedVariants.size) {
-            notHosted?.let { throw it }
-        }
-        return candidates
+        }.distinctBy(DownloadCandidate::identityKey)
+        return ApkMirrorVariantLookup(candidates, notHosted, notHostedCount, selected.size)
+    }
+
+    private class ApkMirrorVariantLookup(
+        val candidates: List<DownloadCandidate>,
+        val notHosted: SourceNotHostedException?,
+        val notHostedCount: Int,
+        val attempted: Int
+    )
+
+    /**
+     * Plain APK rows left out of a split selection, so a Play-only bundle can fall through.
+     * A requested build is filtered before arch and density ranking, or a nodpi row
+     * from another build hides the hosted APK of the requested build.
+     */
+    private fun plainApkFallbackVariants(
+        request: HelperRequest,
+        variants: List<ApkMirrorVariant>,
+        selected: List<ApkMirrorVariant>,
+        option: CandidateOption
+    ): List<ApkMirrorVariant> {
+        if (!SplitSearchPlan.isSplitRequest(request)) return emptyList()
+        if (selected.none { it.fileKind != "apk" }) return emptyList()
+        val taken = selected.map { it.url }.toSet()
+        return variants
+            .filter { it.fileKind == "apk" && it.url !in taken }
+            .matchingRequestedBuild(request, option)
+            .preferRunnableArch(request)
+            .orEmpty()
     }
 
     private fun apkMirrorDirectCandidateFromReleaseUrl(
@@ -1214,32 +1269,35 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
             .mapNotNull(::apkMirrorVariantFromRow)
             .mapIndexed { index, variant -> variant.copy(number = index + 1) }
 
+    /**
+     * Rows whose published build code is one the request asked for.
+     *
+     * A requested build pins the numeric code. Once the page publishes any
+     * code, a row without the requested one is dropped before its variant
+     * page is fetched. No requested code, a latest lookup, or a page that
+     * publishes no codes leaves the list unchanged.
+     */
+    private fun List<ApkMirrorVariant>.matchingRequestedBuild(
+        request: HelperRequest,
+        option: CandidateOption
+    ): List<ApkMirrorVariant> {
+        if (option != CandidateOption.REQUESTED) return this
+        val requestedCodes = request.requestedVersionCodes
+        if (requestedCodes.isEmpty()) return this
+        val exact = filter { it.versionCode != null && it.versionCode in requestedCodes }
+        return when {
+            exact.isNotEmpty() -> exact
+            any { it.versionCode != null } -> emptyList()
+            else -> this
+        }
+    }
+
     private fun apkMirrorSelectableVariants(
         request: HelperRequest,
         variants: List<ApkMirrorVariant>,
         option: CandidateOption
     ): List<ApkMirrorVariant> {
-        // A requested build pins the numeric code. Once the page publishes any
-        // code, a row without the requested one is rejected before its variant
-        // page is fetched, rather than downloading a mismatched build and
-        // relying on file validation afterwards.
-        val candidates = if (option == CandidateOption.REQUESTED) {
-            val requestedCodes = request.requestedVersionCodes
-            if (requestedCodes.isEmpty()) {
-                variants
-            } else {
-                val exact = variants.filter {
-                    it.versionCode != null && it.versionCode in requestedCodes
-                }
-                when {
-                    exact.isNotEmpty() -> exact
-                    variants.any { it.versionCode != null } -> emptyList()
-                    else -> variants
-                }
-            }
-        } else {
-            variants
-        }
+        val candidates = variants.matchingRequestedBuild(request, option)
         if (candidates.isEmpty()) return emptyList()
 
         val wantedKinds = apkMirrorWantedVariantKinds(request)
@@ -1249,6 +1307,16 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
                     request.acceptsFormat(it.fileKind)
             }
             typedVariants.preferRunnableArch(request)?.let { return it }
+        }
+
+        // An xapk or apks request still wants APKMirror's bundle rows. Those
+        // rows are badged APKM, so the kind loop above misses them and would
+        // otherwise fall through to the plain APK on the same page. The plain
+        // APK stays out of this list until every selected bundle is Play-only.
+        if (SplitSearchPlan.isSplitRequest(request)) {
+            candidates.filter { it.fileKind != "apk" }
+                .preferRunnableArch(request)
+                ?.let { return it }
         }
 
         // No variant matches the requested format (e.g. APKS requested but the

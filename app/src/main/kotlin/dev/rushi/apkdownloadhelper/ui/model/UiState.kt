@@ -37,6 +37,11 @@ internal sealed interface FastModeFindResult {
     data class Exact(val candidate: DownloadCandidate) : FastModeFindResult
     data class VersionMismatch(val candidate: DownloadCandidate) : FastModeFindResult
     object None : FastModeFindResult
+    /**
+     * The source has a file, but this pass will not take it. A plain APK found
+     * while split archives are still being searched is not a failed lookup.
+     */
+    object Deferred : FastModeFindResult
     /** The lookup itself failed (sign-in, blocked page), so it says nothing about the build. */
     data class Failed(val message: String) : FastModeFindResult
 }

@@ -85,6 +85,8 @@ import dev.rushi.apkdownloadhelper.sources.SourceParserContext
 import dev.rushi.apkdownloadhelper.sources.SourcePrefetch
 import dev.rushi.apkdownloadhelper.sources.UptodownMobileApi
 import dev.rushi.apkdownloadhelper.sources.UptodownParser
+import dev.rushi.apkdownloadhelper.sources.SplitSearchPass
+import dev.rushi.apkdownloadhelper.sources.SplitSearchPlan
 import dev.rushi.apkdownloadhelper.sources.archMatchRank
 import dev.rushi.apkdownloadhelper.sources.runSourceLookup
 import dev.rushi.apkdownloadhelper.storage.AppLog
@@ -441,6 +443,10 @@ class MainActivity : ComponentActivity() {
     private var autoRetryTarget: DownloadCandidate? = null
     private var fastModeActive = false
     private var fastModeQueue: MutableList<DownloadSource>? = null
+    /** Sources this Fast Mode run started with, so the plain pass can walk them again. */
+    private var fastModeSourceOrder: List<DownloadSource> = emptyList()
+    /** Split requests walk every source for a split archive before a plain APK. */
+    private var splitPass: SplitSearchPass = SplitSearchPass.PLAIN
     /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
     private var fastModeRunId = 0
     /** Epoch of a download whose request a newer request replaced (see retireFastModeForReplacedRequest). */
@@ -1377,7 +1383,7 @@ class MainActivity : ComponentActivity() {
         autoRetryQueue = null
         autoRetryTarget = null
         fastModeActive = true
-        fastModeQueue = sources.toMutableList()
+        beginFastModeWalk(activeRequest, sources)
         fastModeRunId++
         anyLookupCompleted = false
         anyLookupFailed = false
@@ -2492,10 +2498,12 @@ class MainActivity : ComponentActivity() {
         // For a TV, Wear OS or car build, sources that can ask for that build go first;
         // the rest keep the user's order behind them. Unchanged for every other request.
         val formFactorBlind = request.formFactorBlindSources()
-        fastModeQueue = helperSettings.orderedSources
-            .filter { it !in effectiveDisabledSources }
-            .sortedBy { it in formFactorBlind }
-            .toMutableList()
+        beginFastModeWalk(
+            request,
+            helperSettings.orderedSources
+                .filter { it !in effectiveDisabledSources }
+                .sortedBy { it in formFactorBlind }
+        )
         fastModeRunId++
         val runId = fastModeRunId
         anyLookupCompleted = false
@@ -2721,13 +2729,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun fastModeNext(request: HelperRequest) {
-        val queue = fastModeQueue ?: return
         val runId = fastModeRunId
-        while (queue.isNotEmpty()) {
+        while (isCurrentFastModeRun(runId)) {
+            val source = nextFastModeSource(request) ?: break
             // The user may have cancelled, or a new request replaced this run, while a
             // source was resolving.
             if (!isCurrentFastModeRun(runId)) return
-            val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
                 source,
@@ -2756,7 +2763,7 @@ class MainActivity : ComponentActivity() {
                 FastModeProgress(sourceLabel = source.label, detail = "Checking ${source.label}…")
             )
             val result = withContext(Dispatchers.IO) {
-                runSourceLookup { fastModeFindCandidate(request, source) }
+                runSourceLookup { fastModeFindCandidate(request, source, splitPass) }
                     .getOrElse { error -> FastModeFindResult.Failed(sourceFailureMessage(source, error)) }
             }
             if (!isCurrentFastModeRun(runId)) return
@@ -2856,6 +2863,7 @@ class MainActivity : ComponentActivity() {
                     recordFailedAttempt(source, CandidateOption.REQUESTED)
                     continue
                 }
+                FastModeFindResult.Deferred -> logPlainApkDeferred(source)
                 FastModeFindResult.None -> {
                     recordFailedAttempt(source, CandidateOption.REQUESTED)
                     appendLog("Fast Mode: no exact match on ${source.label}.", LogLevel.Info)
@@ -2897,11 +2905,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun fastModeNextLatest(request: HelperRequest) {
-        val queue = fastModeQueue ?: return
         val runId = fastModeRunId
-        while (queue.isNotEmpty()) {
+        while (isCurrentFastModeRun(runId)) {
+            val source = nextFastModeSource(request) ?: break
             if (!isCurrentFastModeRun(runId)) return
-            val source = queue.removeAt(0)
             val cachedMiss = SourceNegativeCache.get(
                 this,
                 source,
@@ -2934,7 +2941,8 @@ class MainActivity : ComponentActivity() {
             }
             if (!isCurrentFastModeRun(runId)) return
             val candidates = outcome?.candidates.orEmpty()
-            val best = fastModeLatestCandidate(request, candidates)
+            val visible = candidates.filter { SplitSearchPlan.acceptsCandidate(request, it, splitPass) }
+            val best = fastModeLatestCandidate(request, visible)
             if (best != null) {
                 SourceNegativeCache.clear(this, source, request, CandidateOption.LATEST)
                 appendLog(
@@ -2951,6 +2959,12 @@ class MainActivity : ComponentActivity() {
                 )
                 downloadAndReturn(best)
                 return
+            }
+            if (splitPass == SplitSearchPass.SPLIT &&
+                fastModeLatestCandidate(request, candidates) != null
+            ) {
+                logPlainApkDeferred(source)
+                continue
             }
             outcome?.definitiveNotFoundReason()?.let { reason ->
                 SourceNegativeCache.recordNotFound(
@@ -3021,23 +3035,21 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun fastModeFindCandidate(
         request: HelperRequest,
-        source: DownloadSource
+        source: DownloadSource,
+        pass: SplitSearchPass
     ): FastModeFindResult {
         val outcome = resolveSourceSection(request, source, CandidateOption.REQUESTED)
         // Multiple formats can be selected now, so take the first one in the
         // picker's order (APK before APKM/APKS/XAPK) instead of whichever order
-        // the source happened to list.
-        val exact = outcome.candidates.withIndex()
-            .filter { (_, candidate) ->
-                // Synthetic fallback web links are for manual browsing, not automated
-                // Fast Mode. A resolved captcha candidate can share that URL and stays.
-                // A web search (Morphe's resolver has no page for the build) is not a
-                // captcha: there is nothing to solve, so Fast Mode moves on.
-                !candidate.syntheticFallback &&
-                    !candidate.opensOnlyWebSearch &&
-                    (candidate.directDownload || candidate.captchaUrl != null) &&
-                    request.matchesRequestedVersionStrict(candidate)
-            }
+        // the source happened to list. A split pass drops plain APKs first, so
+        // a later source can still supply the archive.
+        val stopping = outcome.candidates.withIndex()
+            .filter { (_, candidate) -> fastModeCouldStop(request, candidate) }
+        val allowed = stopping.filter { (_, candidate) ->
+            SplitSearchPlan.acceptsCandidate(request, candidate, pass)
+        }
+        val exact = allowed
+            .filter { (_, candidate) -> request.matchesRequestedVersionStrict(candidate) }
             .minWithOrNull(
                 compareBy(
                     { request.fileKindPriority(it.value.fileKind) },
@@ -3049,11 +3061,15 @@ class MainActivity : ComponentActivity() {
             SourceNegativeCache.clear(this, source, request, CandidateOption.REQUESTED)
             return FastModeFindResult.Exact(exact)
         }
+        if (pass == SplitSearchPass.SPLIT && stopping.size != allowed.size) {
+            return FastModeFindResult.Deferred
+        }
 
-        // The version name exists on this source but with a different build 
-        // hand it to the loop so it can ask the user before proceeding.
+        // The version name exists on this source but with a different build.
+        // Hand it to the loop so it can ask the user before proceeding.
         val mismatch = outcome.candidates.firstOrNull { candidate ->
-            candidate.directDownload &&
+            SplitSearchPlan.acceptsCandidate(request, candidate, pass) &&
+                candidate.directDownload &&
                 // A secondary build is a different package, not a build
                 // mismatch the user should be asked to accept.
                 (request.requestsVariantBuild || !candidate.hasVariantBuildMarker) &&
@@ -3081,6 +3097,69 @@ class MainActivity : ComponentActivity() {
             return FastModeFindResult.Failed(message)
         }
         return FastModeFindResult.None
+    }
+
+    /**
+     * A candidate Fast Mode would download without asking. Captcha pages count,
+     * because the walk stops to let the user solve them. Web-search links do not.
+     */
+    private fun fastModeCouldStop(request: HelperRequest, candidate: DownloadCandidate): Boolean =
+        !candidate.syntheticFallback &&
+            !candidate.opensOnlyWebSearch &&
+            (candidate.directDownload || candidate.captchaUrl != null) &&
+            request.matchesRequestedVersionStrict(candidate)
+
+    /**
+     * Next source on the current pass. An empty queue starts the plain pass
+     * when the split pass just finished. Null means both passes are done.
+     */
+    private fun nextFastModeSource(request: HelperRequest): DownloadSource? {
+        while (true) {
+            val queue = fastModeQueue ?: return null
+            if (queue.isEmpty()) {
+                if (startPlainApkPass(request)) continue
+                return null
+            }
+            val source = queue.removeAt(0)
+            if (SplitSearchPlan.deferSource(source, splitPass)) {
+                appendLog(
+                    "Fast Mode: ${source.label} deferred until split sources are checked.",
+                    LogLevel.Info
+                )
+                continue
+            }
+            return source
+        }
+    }
+
+    private fun logPlainApkDeferred(source: DownloadSource) {
+        appendLog(
+            "Fast Mode: ${source.label} plain APK deferred until split sources are checked.",
+            LogLevel.Info
+        )
+    }
+
+    private fun beginFastModeWalk(request: HelperRequest, sources: List<DownloadSource>) {
+        fastModeSourceOrder = sources
+        fastModeQueue = sources.toMutableList()
+        splitPass = SplitSearchPlan.openingPass(request)
+    }
+
+    private fun plainApkPassPending(request: HelperRequest): Boolean =
+        splitPass == SplitSearchPass.SPLIT &&
+            SplitSearchPlan.isSplitRequest(request) &&
+            fastModeSourceOrder.isNotEmpty()
+
+    /** Starts the plain pass. A plain APK is downloaded only after no open source had a split. */
+    private fun startPlainApkPass(request: HelperRequest): Boolean {
+        if (!plainApkPassPending(request)) return false
+        splitPass = SplitSearchPass.PLAIN
+        fastModeQueue = fastModeSourceOrder.toMutableList()
+        appendLog(
+            "No split archive in the open sources; retrying for a plain APK.",
+            LogLevel.Info
+        )
+        return true
     }
 
     private fun handleDownloadEvent(event: DownloadJobManager.Event?) {
@@ -3342,7 +3421,9 @@ class MainActivity : ComponentActivity() {
                 if (fastModeActive) {
                     recordFailedAttempt(event.candidate.source, event.candidate.option)
                     val activeRequest = request
-                    if (activeRequest != null && !fastModeQueue.isNullOrEmpty()) {
+                    if (activeRequest != null &&
+                        (!fastModeQueue.isNullOrEmpty() || plainApkPassPending(activeRequest))
+                    ) {
                         appendLog(
                             "Fast Mode: ${event.candidate.source.label} did not work  trying the next source.",
                             LogLevel.Warning
