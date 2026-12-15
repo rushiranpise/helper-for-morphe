@@ -6,6 +6,19 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## 7.3.1 - 2026-12-15
+
+Fast Mode asks every source for a split archive before it takes a plain APK.
+
+### Fixed
+
+- **Split requests get a split file**: for an XAPK, APKS or APKM request, Fast Mode now asks every enabled source for a split archive first, and downloads a plain APK only when no source has one. Before, the first exact match in source order could return a plain APK for a split request. APKMirror and GitHub release selection prefer the split file too, an APKMirror plain APK fallback keeps the requested build, and a bundle that is only on Google Play no longer hides the plain APK that is downloadable.
+
+### Contributors
+
+- [ComoEstaisAmigos](https://github.com/ComoEstaisAmigos): search for a split archive before a plain APK (#89).
+- [electriquo](https://github.com/electriquo): corrected the Setup steps (#87).
+
 ## 7.3.0 - 2026-12-02
 
 Tracked apps can be handed to Morphe for re-patching, a failed VirusTotal scan can be retried, and VirusTotal now resolves through the app's DNS.

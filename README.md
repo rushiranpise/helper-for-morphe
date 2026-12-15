@@ -102,6 +102,10 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
   remembered and upgrades never re-enable it.
 - **Multiple formats**: select more than one format and Fast Mode tries them in your
   chosen order instead of stopping at the first format.
+- **Split requests ask for a split first**: for an APKS, APKM or XAPK request, Fast Mode
+  asks every enabled source for a split archive before it takes a plain APK. A plain APK
+  is downloaded only when no source has one, and a source that already reported a miss is
+  not asked again.
 - **Version policy** — requested, latest, or always ask:
   - **Requested version**: finds the exact requested version *and* version code across sources (build mismatches are surfaced for you to accept or skip, never silently downloaded).
   - **Latest version**: fetches the newest version any enabled source offers, and only calls it "latest" when it actually is newer than the requested version.
@@ -277,6 +281,8 @@ The CSV/JSON output reports whether each source matched the requested version, o
 
 Thanks to the people who contributed to this release:
 
+- [ComoEstaisAmigos](https://github.com/ComoEstaisAmigos): search for a split archive before a plain APK (#89).
+- [electriquo](https://github.com/electriquo): corrected the Setup steps (#87).
 - [IPedrax](https://github.com/IPedrax): re-patch offers for tracked apps, with the optional build-change watch (#80).
 - [ammar-aziz-engr](https://github.com/ammar-aziz-engr): requested a retry for failed scans (#82).
 - [Sin-Shadow-Fox](https://github.com/Sin-Shadow-Fox): reported the VirusTotal quota failure on a filtered network (#79).
