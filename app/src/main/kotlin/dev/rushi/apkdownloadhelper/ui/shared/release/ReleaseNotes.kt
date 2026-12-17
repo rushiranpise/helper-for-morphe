@@ -1,7 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.shared.release
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,7 +71,7 @@ internal fun ReleaseNotes(
                 val x = 11.dp.toPx()
                 drawLine(
                     color = railColor,
-                    start = Offset(x, 16.dp.toPx()),
+                    start = Offset(x, 4.dp.toPx()),
                     end = Offset(x, size.height),
                     strokeWidth = 2.dp.toPx()
                 )
@@ -91,7 +91,7 @@ internal fun ReleaseNotes(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 4.dp),
+                .padding(start = 15.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -152,17 +152,22 @@ internal fun ReleaseNotes(
 private fun ReleaseNoteGroup(group: NoteGroup) {
     val colors = MaterialTheme.colorScheme
     val icon = group.title.changelogIcon()
+
+    // Header sits on its own slightly brighter block; the entry list below
+    // uses a distinct, slightly darker block — no outer border on the card at
+    // all, and no divider between the header and the first entry. Only the
+    // entries themselves are separated from one another by a thin partition.
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(AppDefaults.CompactCornerRadius),
-        color = colors.surfaceColorAtElevation(2.dp),
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceColorAtElevation(1.dp)
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .background(colors.surfaceColorAtElevation(4.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -188,12 +193,14 @@ private fun ReleaseNoteGroup(group: NoteGroup) {
                 )
             }
 
-            group.entries.forEach { entry ->
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.3f))
+            group.entries.forEachIndexed { index, entry ->
+                if (index > 0) {
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.3f))
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Box(

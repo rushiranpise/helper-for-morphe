@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -95,6 +96,8 @@ import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppCardLoading
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
 import dev.rushi.apkdownloadhelper.ui.shared.button.GlassHeaderButton
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppAlertDialog
+import dev.rushi.apkdownloadhelper.ui.shared.dialog.ChangelogBottomSheet
+import dev.rushi.apkdownloadhelper.ui.shared.dialog.UpdatePromptDialog
 import dev.rushi.apkdownloadhelper.ui.shared.layout.AppWordmark
 import dev.rushi.apkdownloadhelper.ui.shared.state.EmptyLaunchState
 import dev.rushi.apkdownloadhelper.ui.theme.AppColors
@@ -107,6 +110,8 @@ import dev.rushi.apkdownloadhelper.ui.theme.rememberMorphePillShape
 import dev.rushi.apkdownloadhelper.ui.util.formatBytes
 import dev.rushi.apkdownloadhelper.updater.ArchiveApp
 import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import dev.rushi.apkdownloadhelper.updater.UpdateInfo
+import dev.rushi.apkdownloadhelper.updater.UpdateManager
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -686,6 +691,51 @@ internal fun HelperStandaloneContent(
     var storedItems by remember { mutableStateOf<List<StoredApkCardItem>?>(null) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showChangelogSheet by remember { mutableStateOf(false) }
+    var downloadingVersion by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var downloadedUpdateFile by remember { mutableStateOf<File?>(null) }
+    var readyToInstallVersion by remember { mutableStateOf<String?>(null) }
+
+    // Real update check — same UpdateManager.checkOnLaunch path MainActivity's
+    // own launch check uses. It already respects the "check updates" toggle,
+    // snoozed/skipped state, and a 6-hour throttle internally, so calling it
+    // here too never double-fires a popup or spams the network.
+    LaunchedEffect(Unit) {
+        if (settings.updatePopup) {
+            availableUpdate = UpdateManager.checkOnLaunch(context)
+        }
+    }
+
+    LaunchedEffect(downloadingVersion) {
+        val info = availableUpdate ?: return@LaunchedEffect
+        val targetVersion = downloadingVersion ?: return@LaunchedEffect
+        if (info.version != targetVersion) return@LaunchedEffect
+
+        downloadProgress = 0.08f
+        try {
+            val file = UpdateManager.download(context, info)
+            downloadProgress = 1f
+            val verification = UpdateManager.verifyDownloadedApk(context, file, info)
+            if (verification != null) {
+                Toast.makeText(context, verification, Toast.LENGTH_LONG).show()
+            } else {
+                downloadedUpdateFile = file
+                readyToInstallVersion = info.version
+                UpdateManager.openInstaller(context, file)
+            }
+        } catch (error: Exception) {
+            Toast.makeText(
+                context,
+                "Update download failed: ${error.message ?: "network error"}",
+                Toast.LENGTH_LONG
+            ).show()
+        } finally {
+            downloadingVersion = null
+            downloadProgress = 0f
+        }
+    }
 
     val selectionMode = selectedIds.isNotEmpty()
 
@@ -921,6 +971,50 @@ internal fun HelperStandaloneContent(
             onHeaderHeightChanged = { headerHeightDp = it },
             modifier = Modifier.align(Alignment.TopCenter)
         )
+
+        availableUpdate?.let { info ->
+            val isDownloadingThis = downloadingVersion == info.version
+            val isReadyToInstallThis = readyToInstallVersion == info.version
+            UpdatePromptDialog(
+                info = info,
+                currentVersion = BuildConfig.VERSION_NAME,
+                isDownloading = isDownloadingThis,
+                isReadyToInstall = isReadyToInstallThis,
+                downloadProgress = if (isDownloadingThis) downloadProgress else 0f,
+                onUpdate = {
+                    if (isReadyToInstallThis) {
+                        val cachedFile = downloadedUpdateFile
+                        if (cachedFile != null && cachedFile.exists()) {
+                            UpdateManager.openInstaller(context, cachedFile)
+                        } else {
+                            readyToInstallVersion = null
+                            downloadingVersion = info.version
+                        }
+                    } else {
+                        downloadingVersion = info.version
+                    }
+                },
+                onChangelog = {
+                    showChangelogSheet = true
+                },
+                onCancel = {
+                    downloadingVersion = null
+                    downloadProgress = 0f
+                    availableUpdate = null
+                }
+            )
+        }
+
+        if (showChangelogSheet) {
+            ChangelogBottomSheet(
+                onOpenUpdates = {
+                    showChangelogSheet = false
+                },
+                onDismiss = {
+                    showChangelogSheet = false
+                }
+            )
+        }
     }
 }
 
