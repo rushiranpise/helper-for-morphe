@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -160,84 +159,8 @@ internal fun UpdateScreen(
         title = "Updates",
         onBack = onBack
     ) {
-        SettingsSection(title = "Release", icon = Icons.Outlined.Refresh) {
-            SettingsGroup {
-                SettingsItem(
-                    icon = Icons.Outlined.PhoneAndroid,
-                    title = "Current version",
-                    onClick = { },
-                    trailingContent = { SettingsValueText("v${BuildConfig.VERSION_NAME}") }
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.Refresh,
-                    title = if (checking) "Checking for updates…" else "Check for updates",
-                    subtitle = checkMessage ?: "Look for a newer release on GitHub.",
-                    onClick = { checkNow() },
-                    trailingContent = { SettingsValueText(if (checking) "" else "Check") }
-                )
-                latest?.let { info ->
-                    SettingsItem(
-                        icon = Icons.Outlined.Verified,
-                        title = "Latest version",
-                        onClick = { },
-                        subtitle = if (updateAvailable) {
-                            val channel =
-                                if (UpdateInfo.isPrerelease(info.version)) "Beta" else "Stable"
-                            "$channel update available"
-                        } else {
-                            "You are up to date"
-                        },
-                        trailingContent = { SettingsValueText("v${info.version}") }
-                    )
-                }
-            }
-        }
-
-        if (updateAvailable && latest != null) {
-            val info = latest!!
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
-            ) {
-                HelperButton(
-                    text = if (installing) "Working…" else "Download and install",
-                    onClick = { install(false) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (shizukuStatus == ShizukuHelper.READY) {
-                    HelperOutlinedButton(
-                        text = "Install via Shizuku",
-                        onClick = { install(true) },
-                        icon = Icons.Outlined.Shield,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (info.assetUrl.isBlank()) {
-                    Text(
-                        text = "This release has no APK attached.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                installMessage?.let { message ->
-                    Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-
         SettingsSection(title = "Update settings", icon = Icons.Outlined.Settings) {
             SettingsGroup {
-                SettingsSwitchItem(
-                    icon = Icons.Outlined.Refresh,
-                    title = "Check for updates",
-                    subtitle = "Look for a newer release when the helper starts.",
-                    checked = settings.checkUpdates,
-                    onToggle = { onSettingsChange(settings.copy(checkUpdates = !settings.checkUpdates)) }
-                )
                 SettingsSwitchItem(
                     icon = Icons.Outlined.HelpOutline,
                     title = "In-app update popup",
@@ -259,6 +182,11 @@ internal fun UpdateScreen(
                     onClick = { modeDialog = true },
                     trailingContent = { SettingsValueText(settings.updateMode.title) }
                 )
+            }
+        }
+
+        SettingsSection(title = "Shizuku", icon = Icons.Outlined.Shield) {
+            SettingsGroup {
                 SettingsItem(
                     icon = Icons.Outlined.Shield,
                     title = "Shizuku",
@@ -280,6 +208,11 @@ internal fun UpdateScreen(
                     onClick = { packageDialog = true },
                     trailingContent = { SettingsValueText(settings.shizukuPackage.ifBlank { "Default" }) }
                 )
+            }
+        }
+
+        SettingsSection(title = "Background", icon = Icons.Outlined.Settings) {
+            SettingsGroup {
                 SettingsItem(
                     icon = Icons.Outlined.Settings,
                     title = "Battery optimization",

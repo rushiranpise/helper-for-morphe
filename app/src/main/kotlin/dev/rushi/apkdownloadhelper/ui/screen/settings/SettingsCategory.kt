@@ -28,6 +28,6 @@ internal enum class SettingsCategory(
     HISTORY("Download history", "Previously handed-off files and scan verdicts", Icons.Outlined.History, searchable = false),
     REQUEST_LOGS("Request logs", "Session diagnostics and request trace", Icons.AutoMirrored.Outlined.ViewList, searchable = false),
     HELPER_DETAILS("Morphe Helper", "Version, update status & official links", Icons.Outlined.Verified, searchable = false),
-    HELP_INFO("Info", "Changelog & credits", Icons.Outlined.Info)
+    HELP_INFO("Info", "Changelog, credits, version & update check", Icons.Outlined.Info)
 }
 

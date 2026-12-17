@@ -24,8 +24,8 @@ internal fun UpdateSection(
         SettingsGroup {
             SettingsItem(
                 icon = Icons.Outlined.SystemUpdate,
-                title = "Check for updates & changelog",
-                subtitle = "View latest release and install",
+                title = "Updates",
+                subtitle = "Update popup, channel, mode, Shizuku, and battery",
                 onClick = onOpenUpdates
             )
             SettingsSwitchItem(

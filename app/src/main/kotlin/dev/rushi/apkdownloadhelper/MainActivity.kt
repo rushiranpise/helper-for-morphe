@@ -814,6 +814,8 @@ class MainActivity : ComponentActivity() {
                                         )
 
                                         SettingsCategory.HELP_INFO -> HelpInfoTabContent(
+                                            settings = helperSettings,
+                                            refreshToken = updateRefreshToken,
                                             onOpenUpdates = { showUpdates = true }
                                         )
                                     }
@@ -1108,30 +1110,6 @@ class MainActivity : ComponentActivity() {
                                 onBack = { showUpdates = false }
                             )
                         }
-                    }
-
-                    val prompt = updatePrompt
-                    if (prompt != null) {
-                        UpdatePromptDialog(
-                            info = prompt,
-                            currentVersion = BuildConfig.VERSION_NAME,
-                            onView = {
-                                updatePrompt = null
-                                showUpdates = true
-                            },
-                            onLater = {
-                                UpdateManager.snooze(applicationContext)
-                                updatePrompt = null
-                            },
-                            onSkip = {
-                                UpdateManager.skipVersion(applicationContext, prompt.version)
-                                updatePrompt = null
-                            },
-                            onDismiss = {
-                                UpdateManager.snooze(applicationContext)
-                                updatePrompt = null
-                            }
-                        )
                     }
                     val switchPrompt = switchCandidatePrompt
                     if (switchPrompt != null) {
