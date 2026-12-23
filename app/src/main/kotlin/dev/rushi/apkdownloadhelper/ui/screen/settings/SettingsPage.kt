@@ -63,7 +63,8 @@ internal fun SettingsPage(
     settings: HelperSettings,
     onSettingsChange: (HelperSettings) -> Unit,
     onOpenUpdates: () -> Unit,
-    onOpenCategory: (SettingsCategory) -> Unit
+    onOpenCategory: (SettingsCategory) -> Unit,
+    refreshToken: Int = 0
 ) {
     var query by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
@@ -101,7 +102,12 @@ internal fun SettingsPage(
                 SecurityNetworkSection(settings, onSettingsChange, onOpenCategory, searchActive)
                 UpdateSection(settings, onSettingsChange, onOpenUpdates)
                 HistoryLogsSection(settings, onSettingsChange, onOpenCategory, searchActive)
-                AboutSection(onOpenUpdates, onOpenCategory, searchActive)
+                AboutSection(
+                    settings = settings,
+                    refreshToken = refreshToken,
+                    onOpenCategory = onOpenCategory,
+                    searchActive = searchActive
+                )
 
                 AnimatedVisibility(
                     visible = searchActive && settingsSearch.shown == 0,

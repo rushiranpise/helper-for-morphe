@@ -3,6 +3,7 @@ package dev.rushi.apkdownloadhelper.ui.screen.settings.sections
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
+import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsCategory
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SubpageMatchSection
 import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HelpInfoTabContent
@@ -16,7 +17,8 @@ import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
 // ==========================================
 @Composable
 internal fun AboutSection(
-    onOpenUpdates: () -> Unit,
+    settings: HelperSettings,
+    refreshToken: Int = 0,
     onOpenCategory: (SettingsCategory) -> Unit,
     searchActive: Boolean
 ) {
@@ -31,14 +33,21 @@ internal fun AboutSection(
                         onClick = { onOpenCategory(categoryItem) },
                         icon = categoryItem.icon,
                         title = categoryItem.title,
-                        subtitle = categoryItem.subtitle
+                        subtitle = if (categoryItem == SettingsCategory.HELP_INFO) {
+                            "Changelog, credits, version & update check"
+                        } else {
+                            categoryItem.subtitle
+                        }
                     )
                 }
             }
         }
     } else {
         SubpageMatchSection(SettingsCategory.HELP_INFO, onOpenCategory) {
-            HelpInfoTabContent(onOpenUpdates = onOpenUpdates)
+            HelpInfoTabContent(
+                settings = settings,
+                refreshToken = refreshToken
+            )
         }
     }
 }

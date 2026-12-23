@@ -409,6 +409,8 @@ class MainActivity : ComponentActivity() {
     private var showUpdates by mutableStateOf(false)
     private var updatePrompt by mutableStateOf<UpdateInfo?>(null)
     private var updateRefreshToken by mutableIntStateOf(0)
+    private var openReleaseToken by mutableIntStateOf(0)
+    private var releaseNavigationOpen by mutableStateOf(false)
     private val historyTimeFormat = SimpleDateFormat("MMM d, HH:mm", Locale.US)
     private var pendingDownload: PendingDownload? = null
 
@@ -499,7 +501,8 @@ class MainActivity : ComponentActivity() {
             helperSettings.preferDensitySpecificVariants
         )?.withRunningFormFactor(runningDeviceFormFactor(this))
         if (intent?.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false) == true) {
-            showUpdates = true
+            releaseNavigationOpen = true
+            openReleaseToken++
         }
         val launchIntent = intent
         if (launchIntent?.getBooleanExtra(EXTRA_OPEN_TRACKING, false) == true) {
@@ -599,6 +602,20 @@ class MainActivity : ComponentActivity() {
                     updatePrompt = null
                 }
             }
+            // Update notifications and other release entry points open Info's
+            // Release section, which holds the update check and install actions.
+            LaunchedEffect(openReleaseToken) {
+                if (openReleaseToken > 0) {
+                    showUpdates = false
+                    updatePrompt = null
+                    showSourcesScreen = false
+                    showRequestsScreen = false
+                    showTrackingScreen = false
+                    selectedArchiveApp = null
+                    selectedStoredApk = null
+                    activeSettingsCategory = SettingsCategory.HELP_INFO
+                }
+            }
 
             // If a feature was turned off while its overlay is open, dismiss it.
             LaunchedEffect(helperSettings.hideTracking) {
@@ -685,6 +702,9 @@ class MainActivity : ComponentActivity() {
                                         onPagerPageChanged = { selectedPagerPage = it },
                                         onSettingsChange = ::updateHelperSettings,
                                         onOpenUpdates = { showUpdates = true },
+                                        suppressUpdatePrompt = releaseNavigationOpen ||
+                                            activeSettingsCategory == SettingsCategory.HELP_INFO ||
+                                            showUpdates,
                                         onRefresh = ::loadCandidates,
                                         canRetryFailedSources = failedAttempts.isNotEmpty(),
                                         onRetryAll = ::retryAllSources,
@@ -728,7 +748,8 @@ class MainActivity : ComponentActivity() {
                                         settings = helperSettings,
                                         onSettingsChange = ::updateHelperSettings,
                                         onOpenUpdates = { showUpdates = true },
-                                        onOpenCategory = { activeSettingsCategory = it }
+                                        onOpenCategory = { activeSettingsCategory = it },
+                                        refreshToken = updateRefreshToken
                                     )
                                 },
                                 navigationCovered = {
@@ -770,7 +791,12 @@ class MainActivity : ComponentActivity() {
                             PushedScreen {
                                 SettingsPageDetail(
                                     title = category.title,
-                                    onBack = { activeSettingsCategory = null },
+                                    onBack = {
+                                        if (activeSettingsCategory == SettingsCategory.HELP_INFO) {
+                                            releaseNavigationOpen = false
+                                        }
+                                        activeSettingsCategory = null
+                                    },
                                     scrollState = settingsDetailScrollState
                                 ) {
                                     when (category) {
@@ -810,11 +836,14 @@ class MainActivity : ComponentActivity() {
                                         SettingsCategory.REQUEST_LOGS -> RequestLogsTabContent()
 
                                         SettingsCategory.HELPER_DETAILS -> HelperDetailsTabContent(
-                                            onOpenUpdates = { showUpdates = true }
+                                            onOpenUpdates = {
+                                                activeSettingsCategory = SettingsCategory.HELP_INFO
+                                            }
                                         )
 
                                         SettingsCategory.HELP_INFO -> HelpInfoTabContent(
-                                            onOpenUpdates = { showUpdates = true }
+                                            settings = helperSettings,
+                                            refreshToken = updateRefreshToken
                                         )
                                     }
                                 }
@@ -1109,30 +1138,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-
-                    val prompt = updatePrompt
-                    if (prompt != null) {
-                        UpdatePromptDialog(
-                            info = prompt,
-                            currentVersion = BuildConfig.VERSION_NAME,
-                            onView = {
-                                updatePrompt = null
-                                showUpdates = true
-                            },
-                            onLater = {
-                                UpdateManager.snooze(applicationContext)
-                                updatePrompt = null
-                            },
-                            onSkip = {
-                                UpdateManager.skipVersion(applicationContext, prompt.version)
-                                updatePrompt = null
-                            },
-                            onDismiss = {
-                                UpdateManager.snooze(applicationContext)
-                                updatePrompt = null
-                            }
-                        )
-                    }
                     val switchPrompt = switchCandidatePrompt
                     if (switchPrompt != null) {
                         SwitchCandidateDialog(
@@ -1184,8 +1189,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false)) {
-            showUpdates = true
+            showUpdates = false
             updatePrompt = null
+            releaseNavigationOpen = true
+            openReleaseToken++
             installedPackageRefreshToken++
             return
         }
