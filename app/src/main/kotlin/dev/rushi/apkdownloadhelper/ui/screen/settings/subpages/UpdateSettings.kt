@@ -1,32 +1,19 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TrendingUp
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import dev.rushi.apkdownloadhelper.BuildConfig
-import dev.rushi.apkdownloadhelper.HelperButton
-import dev.rushi.apkdownloadhelper.HelperOutlinedButton
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.UpdateChannel
 import dev.rushi.apkdownloadhelper.storage.UpdateMode
@@ -39,12 +26,9 @@ import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSwitchItem
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsValueText
-import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.util.handleShizukuAction
 import dev.rushi.apkdownloadhelper.updater.ShizukuHelper
-import dev.rushi.apkdownloadhelper.updater.UpdateInfo
 import dev.rushi.apkdownloadhelper.updater.UpdateManager
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun UpdateScreen(
@@ -54,13 +38,6 @@ internal fun UpdateScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var latest by remember { mutableStateOf(UpdateManager.cachedLatest(context)) }
-    var checking by remember { mutableStateOf(false) }
-    var checkToken by remember { mutableIntStateOf(0) }
-    var checkMessage by remember { mutableStateOf<String?>(null) }
-    var installing by remember { mutableStateOf(false) }
-    var installMessage by remember { mutableStateOf<String?>(null) }
     var modeDialog by remember { mutableStateOf(false) }
     var channelDialog by remember { mutableStateOf(false) }
     var packageDialog by remember { mutableStateOf(false) }
@@ -70,88 +47,6 @@ internal fun UpdateScreen(
     }
     val batteryUnrestricted = remember(refreshToken) {
         UpdateManager.isBatteryUnrestricted(context)
-    }
-    val updateAvailable = latest?.isNewerThan(BuildConfig.VERSION_NAME) == true
-
-    fun checkNow(channel: UpdateChannel = settings.updateChannel) {
-        if (installing) {
-            checkMessage = "Finish the current install first."
-            return
-        }
-        if (checking && channel == settings.updateChannel) return
-        val token = checkToken + 1
-        checkToken = token
-        checking = true
-        checkMessage = "Checking for updates…"
-        scope.launch {
-            val result = UpdateManager.checkForUpdates(
-                context = context,
-                manual = true,
-                settings = settings.copy(updateChannel = channel)
-            )
-            if (token != checkToken) return@launch
-            latest = result.info ?: latest
-            checkMessage = result.message
-            checking = false
-        }
-    }
-
-    fun install(useShizuku: Boolean) {
-        val info = latest ?: return
-        if (installing) return
-        if (checking) {
-            installMessage = "Wait for the update check to finish."
-            return
-        }
-        if (info.assetUrl.isBlank()) {
-            installMessage = "This release has no APK asset."
-            return
-        }
-        installing = true
-        scope.launch {
-            installMessage = "Downloading v${info.version}…"
-            try {
-                val file = UpdateManager.download(context, info)
-                val verification = UpdateManager.verifyDownloadedApk(context, file, info)
-                if (verification != null) {
-                    file.delete()
-                    installMessage = verification
-                } else if (
-                    useShizuku &&
-                    ShizukuHelper.status(context) == ShizukuHelper.READY
-                ) {
-                    installMessage = "Installing with Shizuku…"
-                    val (ok, detail) = UpdateManager.installWithShizuku(context, file)
-                    if (ok) {
-                        installMessage = "Update installed. Reopen the helper."
-                    } else {
-                        installMessage = "Shizuku failed: $detail. Opening the Android installer…"
-                        UpdateManager.openInstaller(context, file)
-                    }
-                } else {
-                    val opened = UpdateManager.openInstaller(context, file)
-                    installMessage = if (opened) {
-                        "Android installer opened. Follow the prompt."
-                    } else {
-                        "Allow installs from this app, then tap Install again."
-                    }
-                }
-            } catch (error: Throwable) {
-                installMessage = "Update failed: ${error.message ?: "unknown error"}"
-            } finally {
-                installing = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        latest = UpdateManager.cachedLatest(context)
-        if (latest != null) return@LaunchedEffect
-        if (!settings.checkUpdates) {
-            checkMessage = "Update checks are disabled."
-            return@LaunchedEffect
-        }
-        checkNow()
     }
 
     // Same page shell as every other settings subpage (frosted header + bottom Close pill)
@@ -240,12 +135,10 @@ internal fun UpdateScreen(
                 val channel = channels[index]
                 channelDialog = false
                 if (channel != settings.updateChannel) {
+                    // Drop the old channel's cached release and notification; Info
+                    // checks the new channel when it opens.
                     UpdateManager.resetForChannelSwitch(context)
-                    latest = null
-                    checkMessage = null
-                    installMessage = null
                     onSettingsChange(settings.copy(updateChannel = channel))
-                    checkNow(channel)
                 }
             },
             onDismiss = { channelDialog = false }
