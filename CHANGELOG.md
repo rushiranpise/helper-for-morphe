@@ -6,6 +6,15 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## 7.5.0 - 2026-12-23
+
+Morphe Helper now also runs on desktop: a single JAR download helper for Morphe Desktop ships with each release.
+
+### New
+
+- **Desktop helper for Morphe Desktop**: the releases page now includes `apk-download-helper-desktop-vX.Y.Z.jar`. Run it once with Java 21 or newer and it registers itself with Morphe Desktop, or add it by hand under **Settings -> System -> APK download helpers -> Add helper...**. When Morphe Desktop needs an original APK, the helper uses the same Fast Mode flow as the app: it walks APKMirror, Uptodown, APKPure, APKCube and Morphe Link, downloads the file, checks the source's SHA-256 when it publishes one, checks the real manifest, and reports progress to Morphe Desktop. Split archives are accepted and keep their own extension (XAPK stays XAPK, and a split container is never saved as a plain APK).
+- **Desktop limits**: the helper runs headless, so a source that needs a captcha or Cloudflare check is skipped and the next source is tried. Aurora and Play are not included on desktop because they need Android device profiles. VirusTotal scanning and the in-app captcha browser stay Android-only.
+
 ## 7.4.0 - 2026-12-23
 
 The update prompt is now a bottom sheet with the changelog and a ready-to-install state, update checks moved to Info, and saved APK versions no longer overwrite each other.
