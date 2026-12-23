@@ -66,6 +66,7 @@ internal fun HelperScreen(
     onOpenTracking: () -> Unit = {},
     hideTracking: Boolean = false,
     onOpenStoredItem: (StoredApkCardItem) -> Unit = {},
+    suppressUpdatePrompt: Boolean = false,
     onSolveCaptcha: (DownloadCandidate) -> Unit,
     onFormatToggle: (String) -> Unit,
     onProceedAfterScan: () -> Unit,
@@ -95,7 +96,8 @@ internal fun HelperScreen(
                 onOpenMorphe = onOpenMorphe,
                 onOpenTracking = onOpenTracking,
                 hideTracking = hideTracking,
-                onOpenStoredItem = onOpenStoredItem
+                onOpenStoredItem = onOpenStoredItem,
+                suppressUpdatePrompt = suppressUpdatePrompt
             )
         } else {
             HelperRequestContent(

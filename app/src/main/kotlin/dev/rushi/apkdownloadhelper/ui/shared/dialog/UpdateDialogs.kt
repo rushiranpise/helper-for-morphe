@@ -168,6 +168,7 @@ internal fun UpdatePromptDialog(
     onUpdate: () -> Unit,
     onChangelog: () -> Unit,
     onSkip: () -> Unit,
+    onCancelStart: () -> Unit = {},
     onCancel: () -> Unit
 ) {
     // confirmValueChange still blocks user-driven swipe/back from snapping to
@@ -197,6 +198,7 @@ internal fun UpdatePromptDialog(
     val animatedCancel: () -> Unit = {
         if (!isExiting) {
             isExiting = true
+            onCancelStart()
             coroutineScope.launch {
                 exitOffsetFraction.animateTo(
                     targetValue = 1f,

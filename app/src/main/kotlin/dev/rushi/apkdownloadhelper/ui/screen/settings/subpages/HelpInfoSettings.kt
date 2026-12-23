@@ -121,8 +121,12 @@ internal fun HelpInfoTabContent(
                     if (ok) {
                         installMessage = "Update installed. Reopen the helper."
                     } else {
-                        installMessage = "Shizuku failed: $detail. Opening the Android installer…"
-                        UpdateManager.openInstaller(context, file)
+                        val opened = UpdateManager.openInstaller(context, file)
+                        installMessage = if (opened) {
+                            "Shizuku failed: $detail. Opening the Android installer…"
+                        } else {
+                            "Shizuku failed: $detail. Allow installs from this app, then tap Install again."
+                        }
                     }
                 } else {
                     val opened = UpdateManager.openInstaller(context, file)

@@ -51,18 +51,22 @@ internal fun AppChangeLog(
         mutableStateOf(UpdateManager.cachedLatest(context) ?: fallbackInfo)
     }
     var checking by remember { mutableStateOf(false) }
+    var checkMessage by remember { mutableStateOf<String?>(null) }
 
     val info = latest
     if (info == null) {
         EmptyChangelogState(
             checking = checking,
+            message = checkMessage,
             onCheckForUpdates = {
                 if (!checking) {
                     checking = true
+                    checkMessage = null
                     scope.launch {
                         val result = UpdateManager.checkForUpdates(context, manual = true)
                         val checked = result.info ?: UpdateManager.cachedLatest(context)
                         latest = checked
+                        checkMessage = if (checked == null) result.message else null
                         checking = false
                         onUpdateChecked(checked)
                     }
@@ -131,6 +135,7 @@ private fun VersionBadgeHeader(version: String, prerelease: Boolean) {
 @Composable
 private fun EmptyChangelogState(
     checking: Boolean,
+    message: String?,
     onCheckForUpdates: () -> Unit
 ) {
     Column(
@@ -162,7 +167,7 @@ private fun EmptyChangelogState(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = "Check for updates to load the latest changelog.",
+            text = message ?: "Check for updates to load the latest changelog.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

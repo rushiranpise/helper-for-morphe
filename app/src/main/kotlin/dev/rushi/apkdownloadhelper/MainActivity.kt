@@ -700,6 +700,9 @@ class MainActivity : ComponentActivity() {
                                         onPagerPageChanged = { selectedPagerPage = it },
                                         onSettingsChange = ::updateHelperSettings,
                                         onOpenUpdates = { showUpdates = true },
+                                        suppressUpdatePrompt = openReleaseToken > 0 ||
+                                            activeSettingsCategory == SettingsCategory.HELP_INFO ||
+                                            showUpdates,
                                         onRefresh = ::loadCandidates,
                                         canRetryFailedSources = failedAttempts.isNotEmpty(),
                                         onRetryAll = ::retryAllSources,
@@ -743,7 +746,8 @@ class MainActivity : ComponentActivity() {
                                         settings = helperSettings,
                                         onSettingsChange = ::updateHelperSettings,
                                         onOpenUpdates = { showUpdates = true },
-                                        onOpenCategory = { activeSettingsCategory = it }
+                                        onOpenCategory = { activeSettingsCategory = it },
+                                        refreshToken = updateRefreshToken
                                     )
                                 },
                                 navigationCovered = {

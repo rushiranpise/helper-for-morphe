@@ -675,7 +675,8 @@ internal fun HelperStandaloneContent(
     onOpenMorphe: () -> Unit,
     onOpenTracking: () -> Unit = {},
     hideTracking: Boolean = false,
-    onOpenStoredItem: (StoredApkCardItem) -> Unit = {}
+    onOpenStoredItem: (StoredApkCardItem) -> Unit = {},
+    suppressUpdatePrompt: Boolean = false
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -699,14 +700,23 @@ internal fun HelperStandaloneContent(
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var downloadedUpdateFile by remember { mutableStateOf<File?>(null) }
     var readyToInstallVersion by remember { mutableStateOf<String?>(null) }
+    var cancelRequested by remember { mutableStateOf(false) }
+    var promptChecked by remember { mutableStateOf(false) }
 
     // Real update check — same UpdateManager.checkOnLaunch path MainActivity's
     // own launch check uses. It already respects the "check updates" toggle,
     // snoozed/skipped state, and a 6-hour throttle internally, so calling it
     // here too never double-fires a popup or spams the network. The interactive
-    // prompt is only offered in NOTIFY mode; SHIZUKU mode installs silently.
-    LaunchedEffect(Unit) {
+    // prompt is only offered in NOTIFY mode; SHIZUKU mode installs silently,
+    // and it stays hidden while the user is already looking at Release.
+    LaunchedEffect(suppressUpdatePrompt) {
+        if (suppressUpdatePrompt) {
+            availableUpdate = null
+            return@LaunchedEffect
+        }
+        if (promptChecked) return@LaunchedEffect
         if (settings.updatePopup && settings.updateMode == UpdateMode.NOTIFY) {
+            promptChecked = true
             availableUpdate = UpdateManager.checkOnLaunch(context)
         }
     }
@@ -727,6 +737,9 @@ internal fun HelperStandaloneContent(
             val verification = UpdateManager.verifyDownloadedApk(context, file, info)
             if (verification != null) {
                 Toast.makeText(context, verification, Toast.LENGTH_LONG).show()
+            } else if (cancelRequested) {
+                // Cancel already started sliding the sheet away: do not launch the installer.
+                file.delete()
             } else {
                 downloadedUpdateFile = file
                 readyToInstallVersion = info.version
@@ -998,6 +1011,7 @@ internal fun HelperStandaloneContent(
                     isReadyToInstall = isReadyToInstallThis,
                     downloadProgress = if (isDownloadingThis) downloadProgress else 0f,
                     onUpdate = {
+                        cancelRequested = false
                         if (isReadyToInstallThis) {
                             val cachedFile = downloadedUpdateFile
                             if (cachedFile != null && cachedFile.exists()) {
@@ -1020,6 +1034,9 @@ internal fun HelperStandaloneContent(
                     onChangelog = {
                         showChangelogSheet = true
                     },
+                    onCancelStart = {
+                        cancelRequested = true
+                    },
                     onSkip = {
                         UpdateManager.skipVersion(context, info.version)
                         downloadingVersion = null
@@ -1030,6 +1047,7 @@ internal fun HelperStandaloneContent(
                     },
                     onCancel = {
                         UpdateManager.snooze(context)
+                        cancelRequested = false
                         downloadingVersion = null
                         downloadProgress = 0f
                         downloadedUpdateFile = null
