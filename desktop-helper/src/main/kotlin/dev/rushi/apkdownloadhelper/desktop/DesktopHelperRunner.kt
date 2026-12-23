@@ -2,10 +2,11 @@ package dev.rushi.apkdownloadhelper.desktop
 
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
 import dev.rushi.apkdownloadhelper.HelperLog
+import dev.rushi.apkdownloadhelper.SPLIT_ARCHIVE_FILE_KINDS
 import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.compareVersionNames
+import dev.rushi.apkdownloadhelper.download.isSplitApkContainer
 import dev.rushi.apkdownloadhelper.download.isStandaloneApkArchive
-import dev.rushi.apkdownloadhelper.download.normalizedArchiveExtension
 import dev.rushi.apkdownloadhelper.download.packageSplitArchive
 import dev.rushi.apkdownloadhelper.download.readNestedManifest
 import dev.rushi.apkdownloadhelper.download.readStandaloneManifest
@@ -28,6 +29,7 @@ import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.ResolveOutcome
 import dev.rushi.apkdownloadhelper.ui.model.formFactorBlindSources
 import dev.rushi.apkdownloadhelper.ui.model.identityKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
@@ -36,6 +38,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 
 /** Runs one `--morphe-request` call from Morphe Desktop and returns the process exit code. */
@@ -115,11 +118,18 @@ internal object DesktopHelperRunner {
         private val sources = DesktopSources()
         private val progressFile = File(requestDir, "progress.json")
         private val stagedFiles = Collections.synchronizedList(mutableListOf<File>())
+        private val cancelled = AtomicBoolean(false)
         private var lastProgressWrite = 0L
         private var lastFailure: String? = null
 
         suspend fun execute(): Int {
-            val hook = Thread { runCatching { sources.downloader.cancelCurrent() } }
+            // Desktop sends SIGTERM on Cancel. Stop the download and remove the
+            // staged .part and .seg files before the process goes away.
+            val hook = Thread {
+                cancelled.set(true)
+                runCatching { sources.downloader.cancelCurrent() }
+                cleanupStagedFiles()
+            }
             Runtime.getRuntime().addShutdownHook(hook)
             try {
                 val ordered = DESKTOP_SOURCES.sortedBy { it in request.formFactorBlindSources() }
@@ -217,9 +227,31 @@ internal object DesktopHelperRunner {
                 HelperLog.w(TAG, message)
                 writeResult(requestDir, message = message)
                 return 1
+            } catch (error: CancellationException) {
+                HelperLog.i(TAG, "Cancelled.")
+                writeResult(requestDir, message = "Cancelled.")
+                return 2
             } finally {
                 runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
-                synchronized(stagedFiles) { stagedFiles.toList() }.forEach { runCatching { it.delete() } }
+                cleanupStagedFiles()
+            }
+        }
+
+        /** Deletes the staged .part/.seg files this run made in the request folder. */
+        private fun cleanupStagedFiles() {
+            val files = synchronized(stagedFiles) { stagedFiles.toList() }.toMutableList()
+            runCatching {
+                requestDir.listFiles()?.forEach { file ->
+                    if (file.name.endsWith(".part") || file.name.contains(".part.seg")) files += file
+                }
+            }
+            for (file in files.distinct()) {
+                var tries = 0
+                while (file.exists() && tries < 5) {
+                    if (file.delete()) break
+                    tries++
+                    runCatching { Thread.sleep(100L) }
+                }
             }
         }
 
@@ -318,6 +350,7 @@ internal object DesktopHelperRunner {
                 val fallbackBase = "${candidate.packageName}-${candidate.versionName ?: "latest"}".sanitizeFileName()
                 val downloaded: File
                 val baseName: String
+                val sourceExtension: String
                 if (files.size == 1) {
                     val downloadFile = files.single()
                     val safeName = downloadFile.fileName.sanitizeFileName().ifBlank {
@@ -343,6 +376,9 @@ internal object DesktopHelperRunner {
                     verifySha256(downloadFile, staged)
                     downloaded = staged
                     val extension = safeName.substringAfterLast('.', "").lowercase(Locale.US)
+                    sourceExtension = extension.takeIf { it in DOWNLOAD_FILE_KIND_SET }
+                        ?: candidate.fileKind.lowercase(Locale.US).takeIf { it in DOWNLOAD_FILE_KIND_SET }
+                        ?: "apk"
                     baseName = if (extension in DOWNLOAD_FILE_KIND_SET && safeName.contains('.')) {
                         safeName.substringBeforeLast('.').takeIf { it.isNotBlank() && !it.equals("base", true) }
                             ?: fallbackBase
@@ -387,9 +423,10 @@ internal object DesktopHelperRunner {
                     packageSplitArchive(archive, parts)
                     downloaded = archive
                     baseName = archiveName.removeSuffix(".apks")
+                    sourceExtension = "apks"
                 }
                 validateArtifact(candidate, downloaded)
-                val finalFile = moveToOutput(downloaded, baseName, candidate)
+                val finalFile = moveToOutput(downloaded, baseName, sourceExtension, candidate)
                 val host = sourceHost(candidate, files)
                 writeResult(requestDir, message = null, source = host)
                 updateProgress(
@@ -403,6 +440,8 @@ internal object DesktopHelperRunner {
                     "Delivered ${finalFile.name} (${finalFile.length()} bytes) from ${candidate.source.label}"
                 )
                 true
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 val message = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
                 HelperLog.w(TAG, "Fast Mode: ${candidate.source.label} download failed: $message")
@@ -480,11 +519,21 @@ internal object DesktopHelperRunner {
             return container ?: readStandaloneManifest(file)
         }
 
-        private fun moveToOutput(downloaded: File, baseName: String, candidate: DownloadCandidate): File {
-            val extension = downloaded.normalizedArchiveExtension()
-                ?: downloaded.extension.lowercase(Locale.US).takeIf { it in DOWNLOAD_FILE_KIND_SET }
-                ?: candidate.fileKind.lowercase(Locale.US).takeIf { it in DOWNLOAD_FILE_KIND_SET }
-                ?: "apk"
+        private fun moveToOutput(
+            downloaded: File,
+            baseName: String,
+            sourceExtension: String,
+            candidate: DownloadCandidate
+        ): File {
+            // The staged file ends in .part, so use the source's extension to name
+            // the result: an XAPK stays an XAPK instead of turning into an APKM.
+            val extension = when {
+                downloaded.isStandaloneApkArchive() -> "apk"
+                downloaded.isSplitApkContainer() -> sourceExtension.takeIf { it in SPLIT_ARCHIVE_FILE_KINDS } ?: "apkm"
+                else -> sourceExtension.takeIf { it in DOWNLOAD_FILE_KIND_SET }
+                    ?: candidate.fileKind.lowercase(Locale.US).takeIf { it in DOWNLOAD_FILE_KIND_SET }
+                    ?: "apk"
+            }
             val base = baseName.sanitizeFileName().ifBlank {
                 "${candidate.packageName}-${candidate.versionName ?: "latest"}".sanitizeFileName()
             }
