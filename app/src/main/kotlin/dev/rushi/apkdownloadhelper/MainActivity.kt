@@ -100,7 +100,6 @@ import dev.rushi.apkdownloadhelper.storage.LogLevel
 import dev.rushi.apkdownloadhelper.storage.SourceNegativeCache
 import dev.rushi.apkdownloadhelper.storage.ThemeMode
 import dev.rushi.apkdownloadhelper.storage.ThemeStyle
-import dev.rushi.apkdownloadhelper.storage.UpdateMode
 import dev.rushi.apkdownloadhelper.storage.cacheHandoff
 import dev.rushi.apkdownloadhelper.storage.cleanupDownloads
 import dev.rushi.apkdownloadhelper.storage.loadHelperSettings
@@ -170,7 +169,6 @@ import dev.rushi.apkdownloadhelper.ui.model.SwitchCandidatePrompt
 import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.SystemTabContent
 import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.VirusTotalTabContent
 import dev.rushi.apkdownloadhelper.ui.model.UiState
-import dev.rushi.apkdownloadhelper.ui.shared.dialog.UpdatePromptDialog
 import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.UpdateScreen
 import dev.rushi.apkdownloadhelper.ui.model.VersionHistoryState
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
@@ -189,7 +187,6 @@ import dev.rushi.apkdownloadhelper.ui.model.searchDomain
 import dev.rushi.apkdownloadhelper.ui.theme.toAccentColorOrNull
 import dev.rushi.apkdownloadhelper.ui.theme.withCustomAccent
 import dev.rushi.apkdownloadhelper.ui.theme.withPureBlack
-import dev.rushi.apkdownloadhelper.updater.UpdateInfo
 import dev.rushi.apkdownloadhelper.updater.UpdateManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -407,7 +404,6 @@ class MainActivity : ComponentActivity() {
     private var requestResetToken by mutableIntStateOf(0)
     private var openTrackingToken by mutableIntStateOf(0)
     private var showUpdates by mutableStateOf(false)
-    private var updatePrompt by mutableStateOf<UpdateInfo?>(null)
     private var updateRefreshToken by mutableIntStateOf(0)
     private var openReleaseToken by mutableIntStateOf(0)
     private var releaseNavigationOpen by mutableStateOf(false)
@@ -510,21 +506,11 @@ class MainActivity : ComponentActivity() {
             if (!helperSettings.hideTracking) openTrackingToken++
         }
         TrackingCheckScheduler.sync(applicationContext)
-        // A Morphe request takes over the screen as soon as it arrives. Its
-        // update check still runs and can post a notification, but it must not
-        // put an update popup on top of the download flow.
-        val normalLaunch = request == null &&
-                intent?.action != DownloadHelperContract.ACTION_DOWNLOAD_ORIGINAL_APK
+        // Runs the launch update check: it can post the update notification or
+        // install silently in Shizuku mode. The in-app prompt lives in
+        // HelperStandaloneContent.
         lifecycleScope.launch {
-            val prompt = UpdateManager.checkOnLaunch(applicationContext)
-            if (prompt != null &&
-                normalLaunch &&
-                helperSettings.updatePopup &&
-                helperSettings.updateMode == UpdateMode.NOTIFY &&
-                !showUpdates
-            ) {
-                updatePrompt = prompt
-            }
+            UpdateManager.checkOnLaunch(applicationContext)
             // Refresh and persist the archive index cache in the background so local opens
             // and Tracking mode already have up-to-date data on disk. When Find apps is
             // hidden, helpers read the disk cache through loadCachedIndex instead.
@@ -599,7 +585,6 @@ class MainActivity : ComponentActivity() {
                     showRequestsScreen = false
                     showTrackingScreen = true
                     showUpdates = false
-                    updatePrompt = null
                 }
             }
             // Update notifications and other release entry points open Info's
@@ -607,7 +592,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(openReleaseToken) {
                 if (openReleaseToken > 0) {
                     showUpdates = false
-                    updatePrompt = null
                     showSourcesScreen = false
                     showRequestsScreen = false
                     showTrackingScreen = false
@@ -1183,14 +1167,12 @@ class MainActivity : ComponentActivity() {
             if (!helperSettings.hideTracking) {
                 openTrackingToken++
                 showUpdates = false
-                updatePrompt = null
             }
             installedPackageRefreshToken++
             return
         }
         if (intent.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false)) {
             showUpdates = false
-            updatePrompt = null
             releaseNavigationOpen = true
             openReleaseToken++
             installedPackageRefreshToken++
