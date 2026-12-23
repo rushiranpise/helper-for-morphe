@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    name: Build release and debug APKs
+    name: Build release APKs and desktop helper
     runs-on: ubuntu-latest
 
     steps:
@@ -103,7 +103,7 @@ jobs:
           printf '%s' "$HELPER_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$store_file"
           echo "store_file=$store_file" >> "$GITHUB_OUTPUT"
 
-      - name: Build release and debug APKs
+      - name: Build release APKs and desktop helper
         env:
           HELPER_RELEASE_STORE_FILE: ${{ steps.signing.outputs.store_file }}
           HELPER_RELEASE_STORE_PASSWORD: ${{ secrets.HELPER_RELEASE_STORE_PASSWORD }}
@@ -112,7 +112,7 @@ jobs:
         shell: bash
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease :app:assembleDebug \
+          ./gradlew :app:assembleRelease :app:assembleDebug :desktop-helper:fatJar \
             -PhelperVersionName="${{ steps.release_tag.outputs.version_name }}" \
             -PhelperVersionCode="${{ steps.release_tag.outputs.version_code }}"
 
@@ -120,11 +120,14 @@ jobs:
         shell: bash
         run: |
           tag="${{ steps.release_tag.outputs.tag }}"
+          version_name="${{ steps.release_tag.outputs.version_name }}"
           apk_name="apk-download-helper-${tag}.apk"
           debug_name="apk-download-helper-${tag}-debug.apk"
+          jar_name="apk-download-helper-desktop-${tag}.jar"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/${apk_name}"
           cp app/build/outputs/apk/debug/app-debug.apk "dist/${debug_name}"
+          cp "desktop-helper/build/libs/apk-download-helper-desktop-${version_name}.jar" "dist/${jar_name}"
           ls -l dist
 
       - name: Generate release notes
@@ -142,12 +145,12 @@ jobs:
           tag="${{ steps.release_tag.outputs.tag }}"
 
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/*.apk --clobber
+            gh release upload "$tag" dist/*.apk dist/*.jar --clobber
             gh release edit "$tag" \
               --title "Release ${tag}" \
               --notes-file release-notes.md
           else
-            gh release create "$tag" dist/*.apk \
+            gh release create "$tag" dist/*.apk dist/*.jar \
               --title "Release ${tag}" \
               --notes-file release-notes.md \
               --verify-tag

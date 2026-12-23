@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "apk-download-helper"
 include(":app")
+include(":desktop-helper")

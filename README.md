@@ -23,6 +23,30 @@ Installing the APK is only half of it. **Morphe only offers helpers you have exp
 
 From then on, whenever Morphe needs an original APK it cannot find installed, the download screen offers **Use a helper app** -> **Open helper**. That launches this app, which resolves the requested version, downloads it, checks it against Morphe's package/version/signature expectations and hands the file straight back.
 
+## Desktop helper (Morphe Desktop)
+
+The same sources also ship as a single JAR for [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop). Download `apk-download-helper-desktop-vX.Y.Z.jar` from the [releases page](https://github.com/rushiranpise/helper-for-morphe/releases) and run it once with Java 21 or newer:
+
+```bash
+java -jar apk-download-helper-desktop-vX.Y.Z.jar
+```
+
+It writes `dev.rushi.apkdownloadhelper.json` to the helpers folder Morphe Desktop reads on your computer:
+
+- Windows: `%APPDATA%\Morphe\download-helpers\`
+- macOS: `~/Library/Application Support/Morphe/download-helpers/`
+- Linux: `$XDG_CONFIG_HOME/morphe/download-helpers/` (or `~/.config/morphe/download-helpers/`)
+
+Then open Morphe Desktop and trust the helper when it asks. If Morphe is already open, click **Rescan** under **Settings -> System -> APK download helpers**. You can also add it by hand there with **Add helper...**. If you move the JAR, run it again from the new place so the saved path stays correct. `java -jar apk-download-helper-desktop-vX.Y.Z.jar --morphe-describe` prints the registration as JSON without writing anything.
+
+When Morphe Desktop needs an original APK, it runs the JAR with a request file. The helper uses the same Fast Mode flow as the app: it walks APKMirror, Uptodown, APKPure, APKCube and Morphe Link in that order, downloads the file, checks the source's SHA-256 when it publishes one, checks the real manifest (package, version, and that the version is newer for a Latest request), and writes the result to Morphe Desktop. Progress is reported while it downloads.
+
+Limits on desktop:
+
+- The helper runs headless, so it cannot solve a captcha or Cloudflare check. A source that asks for one is skipped and the next source is tried. APKMirror often blocks desktop requests this way; Uptodown and APKPure usually still deliver.
+- Aurora and Play are not included because they need Android device profiles.
+- VirusTotal scanning and the in-app captcha browser are Android-only.
+
 ## Using the request screen
 
 When Morphe needs an original APK it opens this app with the package and version it wants. The **App info** card shows exactly what was asked for:
