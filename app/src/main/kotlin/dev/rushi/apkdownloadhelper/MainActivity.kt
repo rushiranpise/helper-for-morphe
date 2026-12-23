@@ -410,6 +410,7 @@ class MainActivity : ComponentActivity() {
     private var updatePrompt by mutableStateOf<UpdateInfo?>(null)
     private var updateRefreshToken by mutableIntStateOf(0)
     private var openReleaseToken by mutableIntStateOf(0)
+    private var releaseNavigationOpen by mutableStateOf(false)
     private val historyTimeFormat = SimpleDateFormat("MMM d, HH:mm", Locale.US)
     private var pendingDownload: PendingDownload? = null
 
@@ -500,6 +501,7 @@ class MainActivity : ComponentActivity() {
             helperSettings.preferDensitySpecificVariants
         )?.withRunningFormFactor(runningDeviceFormFactor(this))
         if (intent?.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false) == true) {
+            releaseNavigationOpen = true
             openReleaseToken++
         }
         val launchIntent = intent
@@ -700,7 +702,7 @@ class MainActivity : ComponentActivity() {
                                         onPagerPageChanged = { selectedPagerPage = it },
                                         onSettingsChange = ::updateHelperSettings,
                                         onOpenUpdates = { showUpdates = true },
-                                        suppressUpdatePrompt = openReleaseToken > 0 ||
+                                        suppressUpdatePrompt = releaseNavigationOpen ||
                                             activeSettingsCategory == SettingsCategory.HELP_INFO ||
                                             showUpdates,
                                         onRefresh = ::loadCandidates,
@@ -789,7 +791,12 @@ class MainActivity : ComponentActivity() {
                             PushedScreen {
                                 SettingsPageDetail(
                                     title = category.title,
-                                    onBack = { activeSettingsCategory = null },
+                                    onBack = {
+                                        if (activeSettingsCategory == SettingsCategory.HELP_INFO) {
+                                            releaseNavigationOpen = false
+                                        }
+                                        activeSettingsCategory = null
+                                    },
                                     scrollState = settingsDetailScrollState
                                 ) {
                                     when (category) {
@@ -1184,6 +1191,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UpdateManager.EXTRA_OPEN_UPDATES, false)) {
             showUpdates = false
             updatePrompt = null
+            releaseNavigationOpen = true
             openReleaseToken++
             installedPackageRefreshToken++
             return

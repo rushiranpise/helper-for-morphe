@@ -711,6 +711,14 @@ internal fun HelperStandaloneContent(
     // and it stays hidden while the user is already looking at Release.
     LaunchedEffect(suppressUpdatePrompt) {
         if (suppressUpdatePrompt) {
+            // Release navigation takes over: stop any active download without
+            // recording a snooze, and drop the prompt.
+            cancelRequested = true
+            downloadingVersion = null
+            downloadProgress = 0f
+            downloadedUpdateFile?.delete()
+            downloadedUpdateFile = null
+            readyToInstallVersion = null
             availableUpdate = null
             return@LaunchedEffect
         }
@@ -736,6 +744,7 @@ internal fun HelperStandaloneContent(
             downloadProgress = 1f
             val verification = UpdateManager.verifyDownloadedApk(context, file, info)
             if (verification != null) {
+                file.delete()
                 Toast.makeText(context, verification, Toast.LENGTH_LONG).show()
             } else if (cancelRequested) {
                 // Cancel already started sliding the sheet away: do not launch the installer.
