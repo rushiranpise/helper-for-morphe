@@ -87,6 +87,13 @@ android {
         }
     }
 
+    sourceSets {
+        getByName("main") {
+            // Plain-Kotlin source resolution and download code shared with the desktop helper.
+            kotlin.srcDir("src/shared/kotlin")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

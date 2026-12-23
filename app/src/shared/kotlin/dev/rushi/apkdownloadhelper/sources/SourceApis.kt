@@ -1,7 +1,7 @@
 ﻿package dev.rushi.apkdownloadhelper.sources
 
-import android.os.Build
 import com.google.gson.annotations.SerializedName
+import dev.rushi.apkdownloadhelper.HelperPlatform
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -131,10 +131,10 @@ internal data class ApkPureDeviceHeader(
 )
 
 internal data class ApkPureDeviceInfo(
-    val abis: List<String> = runCatching { Build.SUPPORTED_ABIS.toList() }.getOrDefault(emptyList()),
+    val abis: List<String> = HelperPlatform.deviceAbis(),
     val android_id: String = Random.nextLong().toString(16),
-    val os_ver: String = runCatching { Build.VERSION.SDK_INT.toString() }.getOrDefault(""),
-    val os_ver_name: String = runCatching { Build.VERSION.RELEASE }.getOrNull() ?: "",
+    val os_ver: String = HelperPlatform.androidSdkInt().takeIf { it > 0 }?.toString().orEmpty(),
+    val os_ver_name: String = HelperPlatform.androidRelease(),
     val platform: Int = 1
 )
 

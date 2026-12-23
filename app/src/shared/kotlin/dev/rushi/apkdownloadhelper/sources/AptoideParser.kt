@@ -4,6 +4,7 @@ import dev.rushi.apkdownloadhelper.download.compareVersionNames
 import dev.rushi.apkdownloadhelper.download.normalizedHttpUrlOrNull
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.slugForUrl
+import dev.rushi.apkdownloadhelper.HelperPlatform
 import dev.rushi.apkdownloadhelper.gson
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
@@ -106,7 +107,7 @@ internal class AptoideParser(private val ctx: SourceParserContext) : ApkSourcePa
     }
 
     private fun deviceFilter(request: HelperRequest): String? =
-        aptoideDeviceFilter(request, android.os.Build.VERSION.SDK_INT)
+        aptoideDeviceFilter(request, HelperPlatform.androidSdkInt())
 
     private suspend fun aptoideLatestCandidate(request: HelperRequest): DownloadCandidate? {
         val historyLatest = runCatching { aptoideLatestVersionHistoryCandidate(request) }.getOrNull()

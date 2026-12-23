@@ -1,7 +1,6 @@
 package dev.rushi.apkdownloadhelper.sources
 
-import android.net.Uri
-import android.util.Log
+import dev.rushi.apkdownloadhelper.HelperLog as Log
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
 import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.compareVersionNames
@@ -12,6 +11,7 @@ import dev.rushi.apkdownloadhelper.download.normalizedVersionName
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.sourceVersionFromText
 import dev.rushi.apkdownloadhelper.download.trailingVersionCode
+import dev.rushi.apkdownloadhelper.download.uriEncode
 import dev.rushi.apkdownloadhelper.download.withoutTrailingVersionCode
 import dev.rushi.apkdownloadhelper.gson
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
@@ -671,7 +671,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
         if (versionName.isNullOrBlank()) {
             "$appPageUrl/downloading/"
         } else {
-            "$appPageUrl/downloading/${Uri.encode(versionName)}"
+            "$appPageUrl/downloading/${uriEncode(versionName)}"
         }
 
     private fun apkPureCandidateFromDownloadPage(

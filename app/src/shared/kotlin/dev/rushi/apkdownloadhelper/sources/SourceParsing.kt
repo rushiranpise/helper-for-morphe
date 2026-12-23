@@ -1,8 +1,6 @@
 package dev.rushi.apkdownloadhelper.sources
 
-import android.content.Context
 import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
-import dev.rushi.apkdownloadhelper.play.PlayHttpClient
 import dev.rushi.apkdownloadhelper.sources.*
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
@@ -134,8 +132,7 @@ internal class OkHttpSourceTextFetcher(
 
 /**
  * Everything a per-source parser needs. `apkPureApi`/`aptoideApi` are non-null
- * so parsers can call them directly; `playHttpClient`/`appContext` are only
- * needed by the Aurora parser and are nullable for fixture-based tests.
+ * so parsers can call them directly.
  */
 internal class SourceParserContext(
     val fetcher: SourceTextFetcher,
@@ -147,8 +144,6 @@ internal class SourceParserContext(
     val prefetch: SourcePrefetch? = null,
     /** APKMirror's latest-release JSON endpoint; null keeps tests on the scrape path. */
     val apkMirrorApi: ApkMirrorApi? = null,
-    val playHttpClient: PlayHttpClient? = null,
-    val appContext: Context? = null,
     /**
      * Asks Morphe's resolver for the page its own dialog would use, or returns null to
      * scrape as usual. Null (the default) keeps every parser on its own scraping path, so

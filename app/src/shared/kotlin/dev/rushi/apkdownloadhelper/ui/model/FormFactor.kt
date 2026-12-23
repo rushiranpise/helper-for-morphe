@@ -1,8 +1,5 @@
 package dev.rushi.apkdownloadhelper.ui.model
 
-import android.app.UiModeManager
-import android.content.Context
-import android.content.res.Configuration
 import java.util.Locale
 
 /**
@@ -71,16 +68,6 @@ internal fun formFactorOfFeatures(features: Set<String>, televisionUiMode: Boole
             DeviceTypeFeatures.LEANBACK_ONLY in features -> FormFactor.TV
         else -> FormFactor.MOBILE
     }
-
-/** [formFactorOfFeatures] for the device this code runs on. */
-internal fun runningDeviceFormFactor(context: Context): FormFactor {
-    val features = runCatching {
-        context.packageManager.systemAvailableFeatures.mapNotNull { it.name }.toSet()
-    }.getOrDefault(emptySet())
-    val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-    val television = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-    return formFactorOfFeatures(features, television)
-}
 
 /**
  * True when Morphe asks for a TV, wearable or car build and the helper is not running

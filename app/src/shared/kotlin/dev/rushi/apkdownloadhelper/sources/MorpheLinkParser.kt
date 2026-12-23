@@ -2,6 +2,7 @@ package dev.rushi.apkdownloadhelper.sources
 
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_ORDER
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
+import dev.rushi.apkdownloadhelper.HelperLog
 import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.fileKindFromUrlOrNull
 import dev.rushi.apkdownloadhelper.download.isWebSearchPageUrl
@@ -66,7 +67,7 @@ internal class MorpheLinkParser(
         val notHostedUrls = mutableSetOf<String>()
         for ((url, _) in targets) {
             if (url.isCaptchaGatedSourcePage()) {
-                android.util.Log.i(
+                HelperLog.i(
                     TAG,
                     "Morphe resolver named a captcha-gated page; only direct files are used: $url"
                 )
@@ -75,7 +76,7 @@ internal class MorpheLinkParser(
             val candidates = try {
                 resolvedCandidates(request, url, option)
             } catch (error: SourceNotHostedException) {
-                android.util.Log.i(TAG, "Morphe resolver named a page that does not host the build: $url")
+                HelperLog.i(TAG, "Morphe resolver named a page that does not host the build: $url")
                 notHosted = error
                 notHostedUrls += url
                 continue
@@ -140,7 +141,7 @@ internal class MorpheLinkParser(
                 ?.findCandidatesFromResolvedUrl(request, url, option)
                 .orEmpty()
         }
-            .onFailure { android.util.Log.w(TAG, "Morphe Link handoff failed: $url", it) }
+            .onFailure { HelperLog.w(TAG, "Morphe Link handoff failed: $url", it) }
             // "Listed but not hosted" is an answer, not a failure: the caller needs it.
             .onFailure { if (it is SourceNotHostedException) throw it }
             .getOrDefault(emptyList())

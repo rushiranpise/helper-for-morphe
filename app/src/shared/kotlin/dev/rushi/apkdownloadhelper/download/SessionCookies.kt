@@ -1,5 +1,6 @@
 package dev.rushi.apkdownloadhelper.download
 
+import dev.rushi.apkdownloadhelper.HelperPlatform
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -42,13 +43,7 @@ internal object SessionCookies : CookieJar {
                 }
             }
         }
-        runCatching {
-            val cm = android.webkit.CookieManager.getInstance() ?: return@runCatching
-            cookies.forEach { cookie ->
-                cm.setCookie(url.toString(), cookie.toString())
-            }
-            cm.flush()
-        }
+        HelperPlatform.onCookiesSaved(url.toString(), cookies)
     }
 
     /**
@@ -102,12 +97,9 @@ internal object SessionCookies : CookieJar {
         // the jar's cookies would drop their Secure, path and expiry metadata.
         // Keep it request-scoped instead; CookieManager has already matched it
         // to this URL, and structured cookies fill in the rest.
-        val browserCookies = runCatching {
-            val cm = android.webkit.CookieManager.getInstance()
-            cm?.getCookie(url.toString())
-        }.getOrNull()?.let { header ->
-            parseCookieHeader(url, header, rootDomain(url.host))
-        }.orEmpty()
+        val browserCookies = HelperPlatform.browserCookiesFor(url.toString())
+            ?.let { header -> parseCookieHeader(url, header, rootDomain(url.host)) }
+            .orEmpty()
 
         val keys = candidateDomainKeys(url.host)
         val now = System.currentTimeMillis()

@@ -1,7 +1,6 @@
 package dev.rushi.apkdownloadhelper.sources
 
-import android.net.Uri
-import android.util.Log
+import dev.rushi.apkdownloadhelper.HelperLog as Log
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_ORDER
 import dev.rushi.apkdownloadhelper.TAG
 import dev.rushi.apkdownloadhelper.download.apkMirrorVersionSlug
@@ -14,6 +13,8 @@ import dev.rushi.apkdownloadhelper.download.parseInfoTableValue
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.slugForUrl
 import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
+import dev.rushi.apkdownloadhelper.download.uriPathOrNull
+import dev.rushi.apkdownloadhelper.download.uriQueryParameter
 import dev.rushi.apkdownloadhelper.download.variantFileSuffix
 import dev.rushi.apkdownloadhelper.download.versionNameEquals
 import dev.rushi.apkdownloadhelper.ui.model.ApkMirrorLatestInfo
@@ -888,7 +889,7 @@ internal class ApkMirrorParser(private val ctx: SourceParserContext) : ApkSource
 
     private fun apkMirrorUploadsUrl(appPageUrl: String): String {
         val category = runCatching {
-            Uri.parse(appPageUrl).path
+            uriPathOrNull(appPageUrl)
                 ?.trim('/')
                 ?.substringAfterLast('/')
                 ?.takeIf(String::isNotBlank)
@@ -1580,7 +1581,7 @@ private fun apkMirrorReleaseUrlMatchesVersion(url: String, version: String): Boo
             .map { it.absUrl("href").ifBlank { it.attr("href") } }
             .any { url ->
                 url.contains("play.google.com", ignoreCase = true) &&
-                    runCatching { Uri.parse(url).getQueryParameter("id") == packageName }
+                    runCatching { uriQueryParameter(url, "id") == packageName }
                         .getOrDefault(false)
             }
         val tablePackage = parseInfoTableValue(this, "Package Name") == packageName

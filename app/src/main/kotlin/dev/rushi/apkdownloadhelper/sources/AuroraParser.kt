@@ -40,14 +40,12 @@ internal fun auroraSignInFailedMessage(lastFailure: String?): String =
     "Aurora sign-in failed" + (lastFailure?.let { " ($it)" } ?: "") +
         ". Aurora's Google Play login service did not answer, so Play was not searched. Try again later."
 
-internal class AuroraParser(private val ctx: SourceParserContext) : ApkSourceParser {
-    override val source: DownloadSource = DownloadSource.AURORA
-
-    private val playHttpClient: PlayHttpClient
-        get() = checkNotNull(ctx.playHttpClient) { "Play client unavailable." }
-
+internal class AuroraParser(
+    private val ctx: SourceParserContext,
+    private val playHttpClient: PlayHttpClient,
     private val appContext: Context
-        get() = checkNotNull(ctx.appContext) { "App context unavailable." }
+) : ApkSourceParser {
+    override val source: DownloadSource = DownloadSource.AURORA
 
     // Play decides what to serve from the device profile sent at login, so a phone login
     // and a TV login cannot be shared: one anonymous login per profile.

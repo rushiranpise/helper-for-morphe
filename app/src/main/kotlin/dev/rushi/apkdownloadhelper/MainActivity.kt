@@ -134,6 +134,7 @@ import dev.rushi.apkdownloadhelper.ui.model.targetsOtherDevice
 import dev.rushi.apkdownloadhelper.ui.screen.captcha.CaptchaBrowserScreen
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
+import dev.rushi.apkdownloadhelper.ui.model.from
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.FailedAttempt
 import dev.rushi.apkdownloadhelper.ui.model.definitiveNotFoundReason
@@ -217,12 +218,6 @@ import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.HistoryTabContent
 
 
 internal const val AURORA_AUTH_URL = "https://auroraoss.com/api/auth"
-internal const val TAG = "ApkDownloadHelper"
-internal val DOWNLOAD_FILE_KIND_ORDER = listOf("apk", "apkm", "apks", "xapk")
-internal val DOWNLOAD_FILE_KIND_SET = DOWNLOAD_FILE_KIND_ORDER.toSet()
-internal val SPLIT_ARCHIVE_FILE_KINDS = setOf("apkm", "apks", "xapk")
-internal val DOWNLOAD_FILE_KIND_REGEX = Regex("""apkm|apks|xapk|apk""", RegexOption.IGNORE_CASE)
-internal val gson = Gson()
 
 // Morphe Manager installs to test against: release first, debug as fallback.
 internal val MORPHE_MANAGER_PACKAGES = listOf(
@@ -357,8 +352,6 @@ class MainActivity : ComponentActivity() {
             uptodownApi = uptodownApi,
             prefetch = sourcePrefetch,
             apkMirrorApi = apkMirrorApi,
-            playHttpClient = playHttpClient,
-            appContext = this,
             // Read through the settings each time, so flipping the switch takes effect on
             // the next request instead of needing a restart.
             resolveViaMorphe = { request ->
@@ -393,7 +386,7 @@ class MainActivity : ComponentActivity() {
                     aptoideParser
                 )
             ),
-            AuroraParser(parserContext)
+            AuroraParser(parserContext, playHttpClient, this)
         ).associateBy { it.source }
     }
 
@@ -486,6 +479,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installAndroidHelperPlatform()
         DownloadJobManager.liveHelperTaskId = taskId
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)

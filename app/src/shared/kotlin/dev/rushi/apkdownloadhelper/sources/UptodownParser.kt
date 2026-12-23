@@ -1,7 +1,6 @@
 package dev.rushi.apkdownloadhelper.sources
 
-import android.net.Uri
-import android.util.Log
+import dev.rushi.apkdownloadhelper.HelperLog as Log
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_ORDER
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
 import dev.rushi.apkdownloadhelper.TAG
@@ -9,6 +8,7 @@ import dev.rushi.apkdownloadhelper.download.compareVersionNames
 import dev.rushi.apkdownloadhelper.download.normalizedHttpUrlOrNull
 import dev.rushi.apkdownloadhelper.download.normalizedVersionName
 import dev.rushi.apkdownloadhelper.download.parseInfoTableValue
+import dev.rushi.apkdownloadhelper.download.uriQueryParameter
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.slugForUrl
 import dev.rushi.apkdownloadhelper.download.variantFileSuffix
@@ -706,7 +706,7 @@ internal class UptodownParser(private val ctx: SourceParserContext) : ApkSourceP
             ?.attr("data-url")
             ?.takeIf(String::isNotBlank)
         val playPackage = playUrl
-            ?.let { runCatching { Uri.parse(it).getQueryParameter("id") }.getOrNull() }
+            ?.let { runCatching { uriQueryParameter(it, "id") }.getOrNull() }
             ?.takeIf(String::isNotBlank)
             ?: playUrl
                 ?.substringAfter("id=", "")
