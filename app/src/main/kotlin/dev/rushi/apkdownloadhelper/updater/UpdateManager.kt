@@ -28,6 +28,10 @@ import dev.rushi.apkdownloadhelper.storage.loadHelperSettings
 import dev.rushi.apkdownloadhelper.updater.UpdateManager.checkForUpdates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -234,7 +238,17 @@ internal object UpdateManager {
         return result.info?.takeIf { result.available }
     }
 
-    suspend fun download(context: Context, info: UpdateInfo): File = withContext(Dispatchers.IO) {
+    /**
+     * Downloads the release APK. [onProgress] receives the copied byte count and
+     * the expected total whenever the transfer makes progress. Cancelling the
+     * calling coroutine cancels the HTTP call, stops retries and deletes the
+     * partial file.
+     */
+    suspend fun download(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: ((Long, Long) -> Unit)? = null
+    ): File = withContext(Dispatchers.IO) {
         if (info.assetUrl.isBlank()) throw IOException("This release has no APK asset")
         val dir = File(context.filesDir, "updates")
         if (!dir.exists() && !dir.mkdirs()) throw IOException("Cannot create update directory")
@@ -242,31 +256,62 @@ internal object UpdateManager {
 
         val target = File(dir, "update-v${info.version}.apk")
         var last: IOException? = null
-        for (attempt in 0 until 3) {
-            target.delete()
-            val request = Request.Builder()
-                .url(info.assetUrl)
-                .header("User-Agent", "HelperForMorphe/${BuildConfig.VERSION_NAME}")
-                .header("Accept", "application/octet-stream")
-                .build()
-            try {
-                HTTP.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw IOException("Update download HTTP ${response.code}")
-                    }
-                    val input = response.body.byteStream()
-                    FileOutputStream(target).use { output ->
-                        input.use { it.copyTo(output) }
-                    }
+        try {
+            for (attempt in 0 until 3) {
+                ensureActive()
+                target.delete()
+                val request = Request.Builder()
+                    .url(info.assetUrl)
+                    .header("User-Agent", "HelperForMorphe/${BuildConfig.VERSION_NAME}")
+                    .header("Accept", "application/octet-stream")
+                    .build()
+                val call = HTTP.newCall(request)
+                val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null) call.cancel()
                 }
-                last = null
-                break
-            } catch (error: IOException) {
-                last = error
-                if (attempt < 2) {
-                    runCatching { Thread.sleep(1500L * (attempt + 1)) }
+                try {
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw IOException("Update download HTTP ${response.code}")
+                        }
+                        val total = if (info.assetSize > 0L) {
+                            info.assetSize
+                        } else {
+                            response.body.contentLength()
+                        }
+                        val input = response.body.byteStream()
+                        var copied = 0L
+                        val buffer = ByteArray(64 * 1024)
+                        FileOutputStream(target).use { output ->
+                            input.use { stream ->
+                                while (true) {
+                                    ensureActive()
+                                    val read = stream.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    copied += read
+                                    if (total > 0L) {
+                                        onProgress?.invoke(copied.coerceAtMost(total), total)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    last = null
+                    break
+                } catch (error: IOException) {
+                    if (!isActive) throw CancellationException("Update download cancelled", error)
+                    last = error
+                    if (attempt < 2) {
+                        delay(1500L * (attempt + 1))
+                    }
+                } finally {
+                    cancelHandle?.dispose()
                 }
             }
+        } catch (cancelled: CancellationException) {
+            target.delete()
+            throw cancelled
         }
         if (last != null) {
             target.delete()

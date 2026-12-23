@@ -18,7 +18,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,31 +32,51 @@ import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.updater.UpdateInfo
 import dev.rushi.apkdownloadhelper.updater.UpdateManager
+import kotlinx.coroutines.launch
 
 // ==========================================
 // APP CHANGELOG (shared)
-// Latest cached release notes, shown as a version badge + notes card,
-// with "Open release page" as a distinct action below.
-// Drop it into any settings page or bottom sheet: AppChangeLog(onOpenUpdates = ...)
+// Latest cached release notes. When nothing is cached yet, the empty state
+// runs a manual update check so notes can load even with automatic checks off.
+// Drop it into any settings page or bottom sheet: AppChangeLog(fallbackInfo = ...)
 // ==========================================
 @Composable
 internal fun AppChangeLog(
-    onOpenUpdates: () -> Unit,
-    fallbackInfo: UpdateInfo? = null
+    fallbackInfo: UpdateInfo? = null,
+    onUpdateChecked: (UpdateInfo?) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val latest = remember(fallbackInfo) { UpdateManager.cachedLatest(context) ?: fallbackInfo }
+    val scope = rememberCoroutineScope()
+    var latest by remember(fallbackInfo) {
+        mutableStateOf(UpdateManager.cachedLatest(context) ?: fallbackInfo)
+    }
+    var checking by remember { mutableStateOf(false) }
 
-    if (latest == null) {
-        EmptyChangelogState(onOpenUpdates = onOpenUpdates)
+    val info = latest
+    if (info == null) {
+        EmptyChangelogState(
+            checking = checking,
+            onCheckForUpdates = {
+                if (!checking) {
+                    checking = true
+                    scope.launch {
+                        val result = UpdateManager.checkForUpdates(context, manual = true)
+                        val checked = result.info ?: UpdateManager.cachedLatest(context)
+                        latest = checked
+                        checking = false
+                        onUpdateChecked(checked)
+                    }
+                }
+            }
+        )
         return
     }
 
     SelectionContainer {
         ReleaseNotes(
-            version = latest.version,
-            notes = latest.notes,
-            prerelease = UpdateInfo.isPrerelease(latest.version)
+            version = info.version,
+            notes = info.notes,
+            prerelease = UpdateInfo.isPrerelease(info.version)
         )
     }
 }
@@ -105,7 +129,10 @@ private fun VersionBadgeHeader(version: String, prerelease: Boolean) {
 }
 
 @Composable
-private fun EmptyChangelogState(onOpenUpdates: () -> Unit) {
+private fun EmptyChangelogState(
+    checking: Boolean,
+    onCheckForUpdates: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -141,8 +168,8 @@ private fun EmptyChangelogState(onOpenUpdates: () -> Unit) {
         )
         SettingsItem(
             icon = Icons.Outlined.Refresh,
-            title = "Check for updates",
-            onClick = onOpenUpdates
+            title = if (checking) "Checking for updates…" else "Check for updates",
+            onClick = onCheckForUpdates
         )
     }
 }

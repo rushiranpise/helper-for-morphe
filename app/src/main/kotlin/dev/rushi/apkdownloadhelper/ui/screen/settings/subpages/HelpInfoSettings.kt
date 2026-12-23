@@ -30,6 +30,7 @@ import dev.rushi.apkdownloadhelper.HelperOutlinedButton
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.FullScreenPopup
 import dev.rushi.apkdownloadhelper.ui.shared.release.AppChangeLog
+import dev.rushi.apkdownloadhelper.ui.shared.settings.SearchableSetting
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsGroup
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
@@ -49,19 +50,19 @@ private const val URL_MORPHE_MANAGER = "https://github.com/MorpheApp/morphe-mana
 @Composable
 internal fun HelpInfoTabContent(
     settings: HelperSettings,
-    refreshToken: Int,
-    onOpenUpdates: () -> Unit
+    refreshToken: Int
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showChangelog by remember { mutableStateOf(false) }
     var showCredits by remember { mutableStateOf(false) }
-    var latest by remember { mutableStateOf(UpdateManager.cachedLatest(context)) }
+    // Keyed to the channel: a cached beta must not survive a switch to Stable.
+    var latest by remember(settings.updateChannel) { mutableStateOf(UpdateManager.cachedLatest(context)) }
     var checking by remember { mutableStateOf(false) }
     var checkToken by remember { mutableIntStateOf(0) }
-    var checkMessage by remember { mutableStateOf<String?>(null) }
+    var checkMessage by remember(settings.updateChannel) { mutableStateOf<String?>(null) }
     var installing by remember { mutableStateOf(false) }
-    var installMessage by remember { mutableStateOf<String?>(null) }
+    var installMessage by remember(settings.updateChannel) { mutableStateOf<String?>(null) }
 
     val shizukuStatus = remember(refreshToken, settings.shizukuPackage) {
         ShizukuHelper.status(context)
@@ -139,8 +140,13 @@ internal fun HelpInfoTabContent(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(settings.updateChannel) {
+        // Drop any result still in flight from the previous channel.
+        checkToken += 1
+        checking = false
         latest = UpdateManager.cachedLatest(context)
+        checkMessage = null
+        installMessage = null
         if (latest != null) return@LaunchedEffect
         if (!settings.checkUpdates) {
             checkMessage = "Update checks are disabled."
@@ -151,10 +157,10 @@ internal fun HelpInfoTabContent(
 
     if (showChangelog) {
         FullScreenPopup(title = "Changelog", onDismiss = { showChangelog = false }) {
-            AppChangeLog(onOpenUpdates = {
-                showChangelog = false
-                onOpenUpdates()
-            })
+            AppChangeLog(
+                fallbackInfo = latest,
+                onUpdateChecked = { checked -> if (checked != null) latest = checked }
+            )
         }
     }
 
@@ -217,36 +223,40 @@ internal fun HelpInfoTabContent(
 
     if (updateAvailable && latest != null) {
         val info = latest!!
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
+        SearchableSetting(
+            listOf("Download and install", "Install via Shizuku", "Install update", "Update available")
         ) {
-            HelperButton(
-                text = if (installing) "Working…" else "Download and install",
-                onClick = { install(false) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (shizukuStatus == ShizukuHelper.READY) {
-                HelperOutlinedButton(
-                    text = "Install via Shizuku",
-                    onClick = { install(true) },
-                    icon = Icons.Outlined.Shield,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
+            ) {
+                HelperButton(
+                    text = if (installing) "Working…" else "Download and install",
+                    onClick = { install(false) },
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-            if (info.assetUrl.isBlank()) {
-                Text(
-                    text = "This release has no APK attached.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            installMessage?.let { message ->
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                if (shizukuStatus == ShizukuHelper.READY) {
+                    HelperOutlinedButton(
+                        text = "Install via Shizuku",
+                        onClick = { install(true) },
+                        icon = Icons.Outlined.Shield,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (info.assetUrl.isBlank()) {
+                    Text(
+                        text = "This release has no APK attached.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                installMessage?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }

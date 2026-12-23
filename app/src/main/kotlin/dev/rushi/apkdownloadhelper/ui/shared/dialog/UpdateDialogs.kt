@@ -49,16 +49,15 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -168,18 +167,20 @@ internal fun UpdatePromptDialog(
     downloadProgress: Float = 0f,
     onUpdate: () -> Unit,
     onChangelog: () -> Unit,
+    onSkip: () -> Unit,
     onCancel: () -> Unit
 ) {
     // confirmValueChange still blocks user-driven swipe/back from snapping to
     // Hidden directly — our own exit never goes through Hidden at all, so this
     // stays locked permanently and nothing can shortcut the animation below.
+    // Opens fully expanded, and the content scrolls when the window is too short
+    // for it (for example a phone in landscape), so Cancel always stays reachable.
     val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = false,
+        skipPartiallyExpanded = true,
         confirmValueChange = { target ->
             target != androidx.compose.material3.SheetValue.Hidden
         }
     )
-    val maxHalfHeight = LocalConfiguration.current.screenHeightDp.dp * 0.50f
     val coroutineScope = rememberCoroutineScope()
 
     // ---- Exit-slide control (premium feel) ----
@@ -422,11 +423,7 @@ internal fun UpdatePromptDialog(
                     alpha = 1f - (exitOffsetFraction.value * 0.4f)
                 }
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { change, _ -> change.consume() }
-                    )
-                }
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(
                     start = AppDefaults.ContentPadding,
@@ -689,6 +686,18 @@ internal fun UpdatePromptDialog(
                     )
                 }
             }
+
+            if (!hideChangelog) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = onSkip) {
+                        Text(
+                            text = "Skip this version",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -696,7 +705,7 @@ internal fun UpdatePromptDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChangelogBottomSheet(
-    onOpenUpdates: () -> Unit,
+    fallbackInfo: UpdateInfo? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -784,7 +793,7 @@ internal fun ChangelogBottomSheet(
                         bottom = 24.dp + navBarInset
                     )
             ) {
-                AppChangeLog(onOpenUpdates = onOpenUpdates)
+                AppChangeLog(fallbackInfo = fallbackInfo)
             }
         }
     }

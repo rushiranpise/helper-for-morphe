@@ -103,7 +103,6 @@ internal fun SettingsPage(
                 HistoryLogsSection(settings, onSettingsChange, onOpenCategory, searchActive)
                 AboutSection(
                     settings = settings,
-                    onOpenUpdates = onOpenUpdates,
                     onOpenCategory = onOpenCategory,
                     searchActive = searchActive
                 )

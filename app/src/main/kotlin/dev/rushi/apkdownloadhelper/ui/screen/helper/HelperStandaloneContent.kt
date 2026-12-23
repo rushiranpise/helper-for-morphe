@@ -78,6 +78,7 @@ import dev.rushi.apkdownloadhelper.isHistoryUriUsable
 import dev.rushi.apkdownloadhelper.storage.DownloadHistoryStore
 import dev.rushi.apkdownloadhelper.storage.ScanVerdict
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
+import dev.rushi.apkdownloadhelper.storage.UpdateMode
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePath
 import dev.rushi.apkdownloadhelper.storage.externalDownloadsDir
 import dev.rushi.apkdownloadhelper.storage.DownloadLocation
@@ -117,6 +118,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
 import kotlinx.coroutines.launch
@@ -701,9 +703,10 @@ internal fun HelperStandaloneContent(
     // Real update check — same UpdateManager.checkOnLaunch path MainActivity's
     // own launch check uses. It already respects the "check updates" toggle,
     // snoozed/skipped state, and a 6-hour throttle internally, so calling it
-    // here too never double-fires a popup or spams the network.
+    // here too never double-fires a popup or spams the network. The interactive
+    // prompt is only offered in NOTIFY mode; SHIZUKU mode installs silently.
     LaunchedEffect(Unit) {
-        if (settings.updatePopup) {
+        if (settings.updatePopup && settings.updateMode == UpdateMode.NOTIFY) {
             availableUpdate = UpdateManager.checkOnLaunch(context)
         }
     }
@@ -713,9 +716,13 @@ internal fun HelperStandaloneContent(
         val targetVersion = downloadingVersion ?: return@LaunchedEffect
         if (info.version != targetVersion) return@LaunchedEffect
 
-        downloadProgress = 0.08f
+        downloadProgress = 0f
         try {
-            val file = UpdateManager.download(context, info)
+            val file = UpdateManager.download(context, info) { copied, total ->
+                if (total > 0L) {
+                    downloadProgress = (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                }
+            }
             downloadProgress = 1f
             val verification = UpdateManager.verifyDownloadedApk(context, file, info)
             if (verification != null) {
@@ -723,8 +730,16 @@ internal fun HelperStandaloneContent(
             } else {
                 downloadedUpdateFile = file
                 readyToInstallVersion = info.version
-                UpdateManager.openInstaller(context, file)
+                if (!UpdateManager.openInstaller(context, file)) {
+                    Toast.makeText(
+                        context,
+                        "Allow installs from this app, then tap Install again.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             Toast.makeText(
                 context,
@@ -732,7 +747,7 @@ internal fun HelperStandaloneContent(
                 Toast.LENGTH_LONG
             ).show()
         } finally {
-            downloadingVersion = null
+            if (downloadingVersion == targetVersion) downloadingVersion = null
             downloadProgress = 0f
         }
     }
@@ -973,43 +988,61 @@ internal fun HelperStandaloneContent(
         )
 
         availableUpdate?.let { info ->
-            val isDownloadingThis = downloadingVersion == info.version
-            val isReadyToInstallThis = readyToInstallVersion == info.version
-            UpdatePromptDialog(
-                info = info,
-                currentVersion = BuildConfig.VERSION_NAME,
-                isDownloading = isDownloadingThis,
-                isReadyToInstall = isReadyToInstallThis,
-                downloadProgress = if (isDownloadingThis) downloadProgress else 0f,
-                onUpdate = {
-                    if (isReadyToInstallThis) {
-                        val cachedFile = downloadedUpdateFile
-                        if (cachedFile != null && cachedFile.exists()) {
-                            UpdateManager.openInstaller(context, cachedFile)
+            if (settings.updateMode == UpdateMode.NOTIFY) {
+                val isDownloadingThis = downloadingVersion == info.version
+                val isReadyToInstallThis = readyToInstallVersion == info.version
+                UpdatePromptDialog(
+                    info = info,
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    isDownloading = isDownloadingThis,
+                    isReadyToInstall = isReadyToInstallThis,
+                    downloadProgress = if (isDownloadingThis) downloadProgress else 0f,
+                    onUpdate = {
+                        if (isReadyToInstallThis) {
+                            val cachedFile = downloadedUpdateFile
+                            if (cachedFile != null && cachedFile.exists()) {
+                                if (!UpdateManager.openInstaller(context, cachedFile)) {
+                                    Toast.makeText(
+                                        context,
+                                        "Allow installs from this app, then tap Install again.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            } else {
+                                downloadedUpdateFile = null
+                                readyToInstallVersion = null
+                                downloadingVersion = info.version
+                            }
                         } else {
-                            readyToInstallVersion = null
                             downloadingVersion = info.version
                         }
-                    } else {
-                        downloadingVersion = info.version
+                    },
+                    onChangelog = {
+                        showChangelogSheet = true
+                    },
+                    onSkip = {
+                        UpdateManager.skipVersion(context, info.version)
+                        downloadingVersion = null
+                        downloadProgress = 0f
+                        downloadedUpdateFile = null
+                        readyToInstallVersion = null
+                        availableUpdate = null
+                    },
+                    onCancel = {
+                        UpdateManager.snooze(context)
+                        downloadingVersion = null
+                        downloadProgress = 0f
+                        downloadedUpdateFile = null
+                        readyToInstallVersion = null
+                        availableUpdate = null
                     }
-                },
-                onChangelog = {
-                    showChangelogSheet = true
-                },
-                onCancel = {
-                    downloadingVersion = null
-                    downloadProgress = 0f
-                    availableUpdate = null
-                }
-            )
+                )
+            }
         }
 
         if (showChangelogSheet) {
             ChangelogBottomSheet(
-                onOpenUpdates = {
-                    showChangelogSheet = false
-                },
+                fallbackInfo = availableUpdate,
                 onDismiss = {
                     showChangelogSheet = false
                 }

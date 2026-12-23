@@ -19,7 +19,6 @@ import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsSection
 internal fun AboutSection(
     settings: HelperSettings,
     refreshToken: Int = 0,
-    onOpenUpdates: () -> Unit,
     onOpenCategory: (SettingsCategory) -> Unit,
     searchActive: Boolean
 ) {
@@ -47,8 +46,7 @@ internal fun AboutSection(
         SubpageMatchSection(SettingsCategory.HELP_INFO, onOpenCategory) {
             HelpInfoTabContent(
                 settings = settings,
-                refreshToken = refreshToken,
-                onOpenUpdates = onOpenUpdates
+                refreshToken = refreshToken
             )
         }
     }
