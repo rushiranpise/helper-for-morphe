@@ -1654,6 +1654,8 @@ private fun String.uniqueMediaStoreDisplayName(
     relativePath: String,
     resolver: android.content.ContentResolver
 ): String {
+    // MediaStore stores RELATIVE_PATH with a trailing slash ("Download/folder/").
+    val directory = relativePath.trimEnd('/') + "/"
     val base = substringBeforeLast('.', this)
     val extension = substringAfterLast('.', "")
         .takeIf { it != this && it.isNotBlank() }
@@ -1666,7 +1668,7 @@ private fun String.uniqueMediaStoreDisplayName(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Downloads._ID),
             "${MediaStore.Downloads.RELATIVE_PATH}=? AND ${MediaStore.Downloads.DISPLAY_NAME}=?",
-            arrayOf(relativePath, candidate),
+            arrayOf(directory, candidate),
             null
         )?.use { it.moveToFirst() } ?: false
         if (!exists) return candidate
