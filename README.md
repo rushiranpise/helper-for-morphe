@@ -165,6 +165,7 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 - **Themes**: dark, light, or follow-the-system, plus optional **Material You** wallpaper-tinted accents and surfaces (Android 12+).
 - **AdGuard DNS**: resolve app traffic through AdGuard DNS to block ads/trackers on download pages and in the captcha browser, with automatic fallback to the system resolver on failure. On by default.
 - **Category-based Settings**: Sources, Appearance, More customization, Downloads, Security & network, System & logs, and About each open a focused page instead of one long tab strip.
+- **Update sheet**: when a newer release is out, the prompt opens as a bottom sheet with the installed and new version, download progress, **Changelog**, **Cancel** (snoozes for 24 hours) and **Skip this version**. After the download it stays as **Ready to install**, so a closed Android installer can be reopened without downloading again.
 - **Logs** live under System & logs, split into **History**, **Logging** and **Request logs** sub-tabs. History records every past hand-off (with scan verdicts), and Request logs show the full in-app request + HTTP log - every URL, status code, redirect, and timing - with a **Share** button exporting it for bug reports (app version and device info included). Logcat mirroring is optional.
 
 ## Helper Settings
@@ -176,7 +177,8 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
 - **Downloads**: private storage, a visible copy in `Downloads/Morphe Helper`, or a custom folder; retention can clear files after 1 hour, 24 hours, 7 days, or keep them until you clear storage. Storage cards show cache and Downloads sizes and clear each location on its own. Also holds Fast Mode and the APKMirror density preference.
 - **Security & network**: Wi-Fi only, mobile data only, or both; network routing; AdGuard DNS (on by default, can be turned off); and VirusTotal scanning with API key and scan mode.
 - **System & logs**: mirror request/HTTP details to Logcat, plus history, request logs and diagnostics.
-- **About**: update channel (stable or beta), update notifications, and optional automatic install through Shizuku.
+- **About**: **Morphe Helper** and **Info** pages. Info holds the changelog, credits, and the **Release** section with the current version, **Check for updates**, **Download and install** and **Install via Shizuku**.
+- **Update**: **Updates** holds the in-app update popup, update channel (stable or beta), update mode (popup or silent install through Shizuku), Shizuku access, and battery optimization. **Check automatically** runs the launch check.
 
 Temporary hand-off is the default because Morphe Manager copies the returned APK URI into its own private workspace before patching.
 
@@ -287,7 +289,7 @@ Thanks to the people who contributed to this release:
 - [ammar-aziz-engr](https://github.com/ammar-aziz-engr): requested a retry for failed scans (#82).
 - [Sin-Shadow-Fox](https://github.com/Sin-Shadow-Fox): reported the VirusTotal quota failure on a filtered network (#79).
 - [thegodfather-hub](https://github.com/thegodfather-hub): reported the Requests toast overlap (#69).
-- [darkbyteprojects](https://github.com/darkbyteprojects): Settings and Helper screen redesigns, storage locations and notification return (#53, #55, #70).
+- [darkbyteprojects](https://github.com/darkbyteprojects): Settings and Helper screen redesigns, storage locations, notification return, update prompt sheet, update/info settings and unique saved APK names (#53, #55, #70, #94, #96).
 - [pholcroft](https://github.com/pholcroft): TV, Wear OS and car build support (#72).
 - [Akash-Sriram](https://github.com/Akash-Sriram): search caching, captcha cookie handling, split packaging, instant tabs and search badges (#54, #56, #57).
 - [parchito](https://github.com/parchito): resolver build-code handling (#59).
