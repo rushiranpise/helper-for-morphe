@@ -140,6 +140,23 @@ internal fun Context.clearExternalDownloads(): Long {
 
 private const val KEY_CUSTOM_DOWNLOAD_URIS = "custom_download_uris"
 
+/** Same idea as uniqueMediaStoreDisplayName, for a SAF tree's existing child names. */
+private fun String.uniqueDocumentFileName(existingNames: Set<String>): String {
+    if (this !in existingNames) return this
+    val base = substringBeforeLast('.', this)
+    val extension = substringAfterLast('.', "")
+        .takeIf { it != this && it.isNotBlank() }
+        ?.let { ".$it" }
+        .orEmpty()
+    var index = 1
+    var candidate: String
+    do {
+        candidate = "$base ($index)$extension"
+        index++
+    } while (candidate in existingNames)
+    return candidate
+}
+
 private fun Context.customDownloadUris(): Set<String> =
     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .getStringSet(KEY_CUSTOM_DOWNLOAD_URIS, emptySet())
@@ -221,7 +238,9 @@ internal fun Context.copyToCustomFolder(file: File, treeUri: String): Uri {
     val root = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
         ?: error("The custom download folder is not available")
     if (!root.canWrite()) error("The custom download folder is not writable")
-    val target = root.createFile(file.mimeType(), file.name)
+    val existingNames = root.listFiles().mapNotNull { it.name }.toSet()
+    val uniqueName = file.name.uniqueDocumentFileName(existingNames)
+    val target = root.createFile(file.mimeType(), uniqueName)
         ?: error("Could not create the file in the custom folder")
 
     trackCustomDownload(target.uri)

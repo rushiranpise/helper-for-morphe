@@ -1606,8 +1606,12 @@ internal fun Context.scheduleTemporaryDelete(file: File) {
 
 internal fun Context.copyToDownloads(file: File): Uri {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val displayName = file.name.uniqueMediaStoreDisplayName(
+            relativePath = downloadsCopyRelativePath(),
+            resolver = contentResolver
+        )
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
             put(MediaStore.Downloads.MIME_TYPE, file.mimeType())
             put(MediaStore.Downloads.RELATIVE_PATH, downloadsCopyRelativePath())
             put(MediaStore.Downloads.IS_PENDING, 1)
@@ -1638,6 +1642,38 @@ internal fun Context.copyToDownloads(file: File): Uri {
         val output = downloadsDir.uniqueChild(file.name)
         file.copyTo(output, overwrite = false)
         FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.files", output)
+    }
+}
+
+/**
+ * Returns [fileName] if nothing in [relativePath] already uses it, or an
+ * " (1)", " (2)", ... suffixed variant otherwise — so a new version's saved
+ * copy never silently replaces a previous one.
+ */
+private fun String.uniqueMediaStoreDisplayName(
+    relativePath: String,
+    resolver: android.content.ContentResolver
+): String {
+    // MediaStore stores RELATIVE_PATH with a trailing slash ("Download/folder/").
+    val directory = relativePath.trimEnd('/') + "/"
+    val base = substringBeforeLast('.', this)
+    val extension = substringAfterLast('.', "")
+        .takeIf { it != this && it.isNotBlank() }
+        ?.let { ".$it" }
+        .orEmpty()
+    var candidate = this
+    var index = 1
+    while (true) {
+        val exists = resolver.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Downloads._ID),
+            "${MediaStore.Downloads.RELATIVE_PATH}=? AND ${MediaStore.Downloads.DISPLAY_NAME}=?",
+            arrayOf(directory, candidate),
+            null
+        )?.use { it.moveToFirst() } ?: false
+        if (!exists) return candidate
+        candidate = "$base ($index)$extension"
+        index++
     }
 }
 

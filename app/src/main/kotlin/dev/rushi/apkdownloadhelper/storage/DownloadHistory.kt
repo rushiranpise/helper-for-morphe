@@ -138,9 +138,12 @@ internal object DownloadHistoryStore {
 
     fun add(context: Context, entry: DownloadHistoryEntry) {
         synchronized(mutationLock) {
-            // The cache handoff reuses one FileProvider URI per file name, so a newer
-            // download can replace an older file under the same URI: keep only the
-            // newest record for it.
+            // A reused location can hand out new bytes under the same URI: the temp
+            // cache reuses one FileProvider URI per file name, and an internal file
+            // can reuse the name of an earlier one after retention cleanup. Keep only
+            // the newest record for a URI. Distinct saved versions now get unique
+            // names in Downloads and the custom folder, so their URIs differ and they
+            // are kept side by side.
             val updated = (listOf(entry) + entries(context).filterNot { it.uri == entry.uri })
                 .take(MAX_ENTRIES)
             context.getSharedPreferences(PREFS_HISTORY, Context.MODE_PRIVATE)
