@@ -2158,7 +2158,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pauseDownload() {
-        appendLog(getString(R.string.log_cancelling_download).replace("Cancelling", "Pausing"), LogLevel.Info)
+        appendLog(getString(R.string.log_pausing_download), LogLevel.Info)
         when (val current = uiState) {
             is UiState.Downloading -> uiState = current.copy(paused = true)
             is UiState.FastMode -> uiState = current.copy(

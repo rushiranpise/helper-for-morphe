@@ -161,6 +161,7 @@ internal fun VirusTotalTabContent(
                         ) {
                             SearchableSetting(
                                 listOf(
+                                    stringResource(R.string.virustotal_quota_search),
                                     stringResource(R.string.virustotal_quota),
                                     stringResource(R.string.virustotal)
                                 )

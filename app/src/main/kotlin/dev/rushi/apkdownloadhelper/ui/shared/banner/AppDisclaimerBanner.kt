@@ -38,8 +38,7 @@ internal fun AppDisclaimerBanner() {
                 tint = SemanticTone.Warning.accent
             )
             Text(
-                text = stringResource(R.string.patch_index_maintained_by_the_community) +
-                        stringResource(R.string.patch_index_disclaimer_body),
+                text = stringResource(R.string.patch_index_disclaimer),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )

@@ -134,6 +134,7 @@
     <string name="log_opened_without_request">Opened without a Morphe request.</string>
     <string name="log_opening_browser">Opening in-app browser for %1$s to continue the download.</string>
     <string name="log_opening_morphe">Opening Morphe Manager (%1$s).</string>
+    <string name="log_pausing_download">Pausing download…</string>
     <string name="log_prev_download_cancelled">The previous request\'s download was cancelled.</string>
     <string name="log_query_canceled">Query canceled by user.</string>
     <string name="log_ready_manual_links">Ready. Manual links prepared for %1$d sources.</string>
@@ -293,8 +294,7 @@
     <string name="mismatch_version_default">Version code mismatch.</string>
     <string name="nav_item_with_settings">%1$s, %2$s</string>
     <string name="open_morphe_manager">Open Morphe Manager</string>
-    <string name="patch_index_disclaimer_body">Community bundles are maintained by their respective authors and are not individually verified. Morphe and the developer of this app are not responsible for third-party patches.</string>
-    <string name="patch_index_maintained_by_the_community">Patch index maintained by the community. Use at your own risk. </string>
+    <string name="patch_index_disclaimer">Patch index maintained by the community. Use at your own risk. Community bundles are maintained by their respective authors and are not individually verified. Morphe and the developer of this app are not responsible for third-party patches.</string>
     <string name="percent_value">%1$d%%</string>
     <string name="pre_release_badge">BETA</string>
     <string name="pre_release_build">Pre-release build</string>
@@ -842,6 +842,7 @@
     <string name="theme">Theme</string>
     <string name="virustotal">VirusTotal</string>
     <string name="virustotal_quota">API Quota</string>
+    <string name="virustotal_quota_search">VirusTotal quota</string>
     <string name="virustotal_toggle">VirusTotal</string>
     <string name="virustotal_toggle_desc">Scan downloaded files before returning them to Morphe.</string>
 
