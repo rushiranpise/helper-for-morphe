@@ -4,7 +4,6 @@ import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
 import dev.rushi.apkdownloadhelper.sources.*
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.FastModeNoMatchOutcome
-import dev.rushi.apkdownloadhelper.ui.model.fastModeNoMatchSummary
 import dev.rushi.apkdownloadhelper.ui.model.selectFastModeNoMatchOutcome
 
 import org.junit.Assert.assertEquals
@@ -16,40 +15,25 @@ class AuroraSignInTest {
 
     @Test
     fun fastModeSummary_doesNotClaimNoSourceHasTheBuildWhenSomeLookupsFailed() {
+        val noneFound = selectFastModeNoMatchOutcome(anyLookupCompleted = true, anyLookupFailed = false)
+        assertEquals(FastModeNoMatchOutcome.NONE_FOUND, noneFound)
+        assertEquals(R.string.ui_no_source_exact, noneFound.messageRes)
+
+        val partialFailed = selectFastModeNoMatchOutcome(anyLookupCompleted = true, anyLookupFailed = true)
+        assertEquals(FastModeNoMatchOutcome.PARTIAL_FAILED, partialFailed)
+        assertEquals(R.string.ui_no_source_exact_partial, partialFailed.messageRes)
+
+        val allFailed = selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = true)
+        assertEquals(FastModeNoMatchOutcome.ALL_FAILED, allFailed)
+        assertEquals(R.string.ui_no_source_checked, allFailed.messageRes)
         assertEquals(
-            FastModeNoMatchOutcome.NONE_FOUND,
-            selectFastModeNoMatchOutcome(anyLookupCompleted = true, anyLookupFailed = false)
+            "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below.",
+            allFailed.logLine
         )
-        assertEquals(
-            FastModeNoMatchOutcome.PARTIAL_FAILED,
-            selectFastModeNoMatchOutcome(anyLookupCompleted = true, anyLookupFailed = true)
-        )
-        assertEquals(
-            FastModeNoMatchOutcome.ALL_FAILED,
-            selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = true)
-        )
-        assertEquals(
-            FastModeNoMatchOutcome.NONE_CHECKED,
-            selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = false)
-        )
-        assertEquals(
-            "No source had the exact version 1.0.",
-            fastModeNoMatchSummary(anyLookupCompleted = true, anyLookupFailed = false, versionLabel = "1.0").message
-        )
-        assertEquals(
-            "No checked source had the exact version 1.0, and some sources could not be checked.",
-            fastModeNoMatchSummary(anyLookupCompleted = true, anyLookupFailed = true, versionLabel = "1.0").message
-        )
-        assertEquals(
-            "No source could be checked for 1.0.",
-            fastModeNoMatchSummary(anyLookupCompleted = false, anyLookupFailed = true, versionLabel = "1.0").message
-        )
-        val noneChecked = fastModeNoMatchSummary(
-            anyLookupCompleted = false,
-            anyLookupFailed = false,
-            versionLabel = "1.0"
-        )
-        assertEquals("No source could be checked for 1.0.", noneChecked.message)
+
+        val noneChecked = selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = false)
+        assertEquals(FastModeNoMatchOutcome.NONE_CHECKED, noneChecked)
+        assertEquals(R.string.ui_no_source_checked, noneChecked.messageRes)
         assertEquals(
             "Fast Mode: no source could be checked for the exact version. Use the sources below.",
             noneChecked.logLine

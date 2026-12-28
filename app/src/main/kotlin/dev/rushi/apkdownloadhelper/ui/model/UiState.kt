@@ -88,22 +88,6 @@ internal fun selectFastModeNoMatchOutcome(
  * about the build, so when some sources failed the message must not claim none has it.
  */
 internal fun fastModeNoMatchSummary(
-    anyLookupCompleted: Boolean,
-    anyLookupFailed: Boolean,
-    versionLabel: String
-): FastModeNoMatchSummary {
-    val outcome = selectFastModeNoMatchOutcome(anyLookupCompleted, anyLookupFailed)
-    val message = when (outcome) {
-        FastModeNoMatchOutcome.ALL_FAILED,
-        FastModeNoMatchOutcome.NONE_CHECKED -> "No source could be checked for $versionLabel."
-        FastModeNoMatchOutcome.PARTIAL_FAILED ->
-            "No checked source had the exact version $versionLabel, and some sources could not be checked."
-        FastModeNoMatchOutcome.NONE_FOUND -> "No source had the exact version $versionLabel."
-    }
-    return FastModeNoMatchSummary(message, outcome.logLine)
-}
-
-internal fun fastModeNoMatchSummary(
     context: Context,
     anyLookupCompleted: Boolean,
     anyLookupFailed: Boolean,
