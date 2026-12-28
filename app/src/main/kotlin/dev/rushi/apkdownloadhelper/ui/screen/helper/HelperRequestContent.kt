@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.helper
 
+import androidx.compose.ui.platform.LocalResources
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -391,7 +393,7 @@ internal fun HelperRequestContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Accepted formats",
+                                text = stringResource(R.string.accepted_formats),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.onSurface
@@ -404,7 +406,11 @@ internal fun HelperRequestContent(
                                     .padding(horizontal = 9.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = if (selectedCount == allKinds.size) "All ($selectedCount)" else "$selectedCount of ${allKinds.size}",
+                                    text = if (selectedCount == allKinds.size) {
+                                        stringResource(R.string.accepted_formats_all, selectedCount)
+                                    } else {
+                                        stringResource(R.string.accepted_formats_some, selectedCount, allKinds.size)
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = scheme.onPrimaryContainer
@@ -485,7 +491,7 @@ internal fun HelperRequestContent(
                             FastModeCard(
                                 progress = FastModeProgress(
                                     sourceLabel = target.label,
-                                    detail = "Switching source…"
+                                    detail = stringResource(R.string.fast_mode_switching_source)
                                 ),
                                 availableSources = availableSources,
                                 onCancel = onCancelFastMode,
@@ -731,6 +737,7 @@ internal fun HelperRequestContent(
                                 )
                             }
                         }
+                        val resources = LocalResources.current
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -738,7 +745,7 @@ internal fun HelperRequestContent(
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     clipboard?.setPrimaryClip(ClipData.newPlainText("package", request.packageName))
                                     copied = true
-                                    Toast.makeText(context, "Package copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.package_copied), Toast.LENGTH_SHORT).show()
                                 }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -763,7 +770,9 @@ internal fun HelperRequestContent(
 
                     GlassHeaderButton(
                         icon = Icons.Outlined.Bolt,
-                        contentDescription = if (settings.fastMode) "Fast Mode on" else "Fast Mode off",
+                        contentDescription = stringResource(
+                            if (settings.fastMode) R.string.fast_mode_on_desc else R.string.fast_mode_off_desc
+                        ),
                         active = settings.fastMode,
                         onClick = { confirmFastModeTarget = !settings.fastMode }
                     )
@@ -804,14 +813,14 @@ internal fun HelperRequestContent(
                             )
                         }
                         StatusBadge(
-                            text = request.requestedVersionName ?: "Any",
+                            text = request.requestedVersionName ?: stringResource(R.string.any_value),
                             icon = Icons.Outlined.History,
                             containerColor = badgeFill,
                             contentColor = scheme.onSurface
                         )
                         request.versionCodeSummary?.let { code ->
                             StatusBadge(
-                                text = "Build $code",
+                                text = stringResource(R.string.build_number, code),
                                 containerColor = badgeFill,
                                 contentColor = scheme.onSurface
                             )
@@ -865,18 +874,18 @@ internal fun HelperRequestContent(
         // 7. Pinned scan bar: Skip (left) + Scan (right), then Cancel (left) + Proceed (right)
         when (val scanState = state) {
             is UiState.ScanAsk -> ScanActionBar(
-                leftText = "Skip",
+                leftText = stringResource(R.string.scan_action_skip),
                 onLeft = onCancelAfterScan,
-                rightText = "Scan",
+                rightText = stringResource(R.string.download_notif_action_scan),
                 onRight = onProceedAfterScan,
                 hazeState = pageHaze,
                 onHeightChanged = { footerHeightDp = it },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
             is UiState.ScanResult -> ScanActionBar(
-                leftText = "Cancel",
+                leftText = stringResource(R.string.cancel),
                 onLeft = onCancelAfterScan,
-                rightText = "Proceed",
+                rightText = stringResource(R.string.scan_action_proceed),
                 onRight = onProceedAfterScan,
                 hazeState = pageHaze,
                 rightDestructive = scanState.isMalicious,

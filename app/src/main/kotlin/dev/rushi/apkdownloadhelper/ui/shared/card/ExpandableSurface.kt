@@ -26,8 +26,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.icon.ThemedIcon
 import dev.rushi.apkdownloadhelper.ui.theme.AppAnimations
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
@@ -87,7 +89,7 @@ internal fun ExpandableSurface(
 
                 ThemedIcon(
                     icon = Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = stringResource(if (expanded) R.string.collapse else R.string.expand),
                     modifier = Modifier.rotate(rotationAngle),
                     size = AppDefaults.IconSizeSmall,
                     tint = headerTint.copy(alpha = 0.7f)

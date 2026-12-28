@@ -38,12 +38,15 @@ internal fun SourceSection(
     val orderedSources = remember(settings.sourceOrder) { settings.orderedSources }
 
     if (sourceDialog) {
+        val autoTitle = stringResource(R.string.settings_source_auto_title)
+        val autoDesc = stringResource(R.string.settings_source_auto_desc)
+        val sourceDesc = stringResource(R.string.settings_source_choice_desc)
         val choices = buildList {
             add(
                 SettingsChoice(
                     Icons.Outlined.AutoAwesome,
-                    "Automatic",
-                    "Use the first enabled source in the custom order"
+                    autoTitle,
+                    autoDesc
                 )
             )
             addAll(
@@ -51,7 +54,7 @@ internal fun SourceSection(
                     SettingsChoice(
                         icon = null,
                         title = it.label,
-                        description = "Prefer this source when it has the file",
+                        description = sourceDesc,
                         source = it
                     )
                 }
@@ -77,23 +80,23 @@ internal fun SourceSection(
     }
 
     // Default source stays searchable; the subpage row hides during active search.
-    SettingsSection(title = "Source", icon = Icons.Outlined.Dns) {
+    SettingsSection(title = stringResource(R.string.settings_source_section), icon = Icons.Outlined.Dns) {
         SettingsGroup {
             SettingsItem(
                 icon = Icons.Outlined.Star,
                 title = stringResource(R.string.default_source),
-                subtitle = "Used first when a request is resolved",
+                subtitle = stringResource(R.string.settings_source_preferred_desc),
                 onClick = { sourceDialog = true },
                 trailingContent = {
-                    SettingsValueText(settings.preferredSource?.label ?: "Automatic")
+                    SettingsValueText(settings.preferredSource?.label ?: stringResource(R.string.settings_source_auto_title))
                 }
             )
             if (!searchActive) {
                 SettingsItem(
                     onClick = { onOpenCategory(SettingsCategory.SOURCES) },
                     icon = SettingsCategory.SOURCES.icon,
-                    title = SettingsCategory.SOURCES.title,
-                    subtitle = SettingsCategory.SOURCES.subtitle
+                    title = stringResource(SettingsCategory.SOURCES.titleRes),
+                    subtitle = stringResource(SettingsCategory.SOURCES.subtitleRes)
                 )
             }
         }

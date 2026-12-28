@@ -28,8 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.layout.AnimatedExpand
 
 @Composable
@@ -41,24 +43,22 @@ internal fun AboutModeCard(tab: SourceSubTab) {
         animationSpec = tween(200),
         label = "about_mode_chevron"
     )
-    val title = when (tab) {
-        SourceSubTab.Manual -> "About manual mode"
-        SourceSubTab.Recommended -> "About requested mode"
-        SourceSubTab.Latest -> "About latest mode"
-        SourceSubTab.History -> "About version history"
-    }
-    val description = when (tab) {
-        SourceSubTab.Manual ->
-            "Opens the source's website so you can download the file yourself, " +
-                    "then select it to return it to Morphe."
-        SourceSubTab.Recommended ->
-            "Finds the exact version Morphe requested from the selected source " +
-                    "and downloads it."
-        SourceSubTab.Latest ->
-            "Finds the newest compatible version from the selected source and downloads it."
-        SourceSubTab.History ->
-            "Lists every version this source offers — pick any of them and download it."
-    }
+    val title = stringResource(
+        when (tab) {
+            SourceSubTab.Manual -> R.string.source_about_manual
+            SourceSubTab.Recommended -> R.string.source_about_requested
+            SourceSubTab.Latest -> R.string.source_about_latest
+            SourceSubTab.History -> R.string.source_about_history
+        }
+    )
+    val description = stringResource(
+        when (tab) {
+            SourceSubTab.Manual -> R.string.source_about_manual_desc
+            SourceSubTab.Recommended -> R.string.source_about_requested_desc
+            SourceSubTab.Latest -> R.string.source_about_latest_desc
+            SourceSubTab.History -> R.string.source_about_history_desc
+        }
+    )
 
     Column(
         modifier = Modifier
@@ -89,7 +89,7 @@ internal fun AboutModeCard(tab: SourceSubTab) {
             )
             Icon(
                 imageVector = Icons.Outlined.ExpandMore,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription = stringResource(if (expanded) R.string.collapse else R.string.expand),
                 tint = scheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(18.dp)

@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
@@ -38,7 +40,7 @@ internal fun LazyListScope.sourcePageItems(
 
     item(key = "version_selection") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(text = "Version selection", icon = Icons.Outlined.Tune)
+            SectionTitle(text = stringResource(R.string.source_version_selection), icon = Icons.Outlined.Tune)
             VersionTypeRow(
                 tabs = subTabs,
                 selected = safeTab,
@@ -74,7 +76,7 @@ internal fun LazyListScope.sourcePageItems(
                 keyPrefix = "rec",
                 request = request,
                 state = group.recommended,
-                emptyText = "Requested version was not found on this source. Use Manual mode for this source instead.",
+                emptyTextRes = R.string.source_requested_not_found,
                 onDownload = onDownload,
                 onPickDownloadedFile = onPickDownloadedFile,
                 onUseInstalledApp = onUseInstalledApp,
@@ -86,10 +88,10 @@ internal fun LazyListScope.sourcePageItems(
         SourceSubTab.Latest -> {
             when (group.source) {
                 DownloadSource.AURORA -> item(key = "latest_hint_aurora") {
-                    ModeNoticeCard("Aurora only provides the latest Play Store version. Use other source if you need a specific version.")
+                    ModeNoticeCard(stringResource(R.string.source_aurora_latest_notice))
                 }
                 DownloadSource.PLAY -> item(key = "latest_hint_play") {
-                    ModeNoticeCard("Play opens the official Play Store listing for this app. Use other source if you need a specific version.")
+                    ModeNoticeCard(stringResource(R.string.source_play_latest_notice))
                 }
                 else -> Unit
             }
@@ -97,7 +99,7 @@ internal fun LazyListScope.sourcePageItems(
                 keyPrefix = "latest",
                 request = request,
                 state = group.latest,
-                emptyText = "Latest version was not found on this source. Use Manual mode for this source instead.",
+                emptyTextRes = R.string.source_latest_not_found,
                 onDownload = onDownload,
                 onPickDownloadedFile = onPickDownloadedFile,
                 onUseInstalledApp = onUseInstalledApp,
@@ -123,7 +125,7 @@ internal fun VersionTypeRow(
     onSelect: (SourceSubTab) -> Unit
 ) {
     OptionGroup(items = tabs) { tab, shape, interactionSource, itemModifier ->
-        val displayLabel = if (tab == SourceSubTab.Recommended) "Requested" else tab.label
+        val displayLabel = stringResource(if (tab == SourceSubTab.Recommended) R.string.requested else tab.labelRes)
         IconOptionCard(
             selected = tab == selected,
             onClick = { onSelect(tab) },

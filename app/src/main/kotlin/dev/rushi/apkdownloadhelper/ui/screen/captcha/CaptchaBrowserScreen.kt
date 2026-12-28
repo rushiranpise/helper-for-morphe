@@ -378,12 +378,12 @@ internal fun CaptchaBrowserScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     val browserTitle = when {
-                        isManualMode -> "Open in app · ${candidate.source.label}"
+                        isManualMode -> stringResource(R.string.captcha_title_open, candidate.source.label)
                         candidate.source == DownloadSource.APK_MIRROR ||
                             candidate.source == DownloadSource.APK_PURE -> candidate.source.label
                         candidate.captchaUrl != null && !candidate.directDownload ->
-                            "Solve captcha · ${candidate.source.label}"
-                        else -> "Open in app · ${candidate.source.label}"
+                            stringResource(R.string.captcha_title_solve, candidate.source.label)
+                        else -> stringResource(R.string.captcha_title_open, candidate.source.label)
                     }
                     Text(
                         text = browserTitle,
@@ -402,9 +402,9 @@ internal fun CaptchaBrowserScreen(
                     val appLabel = requiredAppName?.takeIf { it.isNotBlank() } ?: candidate.name
                     Text(
                         text = if (wanted != null) {
-                            "$appLabel · needs $wanted"
+                            stringResource(R.string.captcha_subtitle_needs, appLabel, wanted)
                         } else {
-                            "$appLabel · ${candidate.versionDisplay}"
+                            stringResource(R.string.captcha_subtitle_version, appLabel, candidate.versionDisplay)
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
@@ -417,13 +417,13 @@ internal fun CaptchaBrowserScreen(
                 IconButton(onClick = { infoExpanded = !infoExpanded }) {
                     Icon(
                         imageVector = if (infoExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.Info,
-                        contentDescription = "Show or hide download help"
+                        contentDescription = stringResource(R.string.captcha_toggle_help_desc)
                     )
                 }
                 IconButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "Close"
+                        contentDescription = stringResource(R.string.close)
                     )
                 }
             }
@@ -435,10 +435,12 @@ internal fun CaptchaBrowserScreen(
             if (!isManualMode && (candidate.source == DownloadSource.APK_MIRROR ||
                 candidate.source == DownloadSource.APK_PURE)
             ) {
-                InfoBox(title = "Download from ${candidate.source.label}", icon = Icons.Outlined.OpenInBrowser) {
+                InfoBox(
+                    title = stringResource(R.string.captcha_download_from_source, candidate.source.label),
+                    icon = Icons.Outlined.OpenInBrowser
+                ) {
                     Text(
-                        text = "Solve any captcha on the page. Once cleared, the app will handle " +
-                            "everything else automatically.",
+                        text = stringResource(R.string.captcha_manual_help_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -447,7 +449,7 @@ internal fun CaptchaBrowserScreen(
                 InfoBox(title = stringResource(R.string.solve_the_captcha), icon = Icons.Outlined.Shield) {
                     Text(
                         text = stringResource(R.string.when_the_page_starts_the_download) +
-                            "returned to Morphe automatically.",
+                            stringResource(R.string.captcha_returned_to_morphe),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -460,8 +462,11 @@ internal fun CaptchaBrowserScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "package \"${candidate.packageName}\" · version " +
-                            "\"${candidate.versionDisplay}\"",
+                        text = stringResource(
+                            R.string.captcha_package_version_chip,
+                            candidate.packageName,
+                            candidate.versionDisplay
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -541,7 +546,7 @@ internal fun CaptchaBrowserScreen(
                             IconButton(onClick = { verifyDismissed = true }) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Dismiss"
+                                    contentDescription = stringResource(R.string.dismiss)
                                 )
                             }
                         }

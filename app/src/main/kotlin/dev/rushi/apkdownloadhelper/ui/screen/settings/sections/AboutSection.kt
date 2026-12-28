@@ -3,6 +3,8 @@ package dev.rushi.apkdownloadhelper.ui.screen.settings.sections
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsCategory
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SubpageMatchSection
@@ -23,7 +25,7 @@ internal fun AboutSection(
     searchActive: Boolean
 ) {
     if (!searchActive) {
-        SettingsSection(title = "About", icon = Icons.Outlined.Info) {
+        SettingsSection(title = stringResource(R.string.settings_about_section), icon = Icons.Outlined.Info) {
             SettingsGroup {
                 listOf(
                     SettingsCategory.HELPER_DETAILS,
@@ -32,12 +34,14 @@ internal fun AboutSection(
                     SettingsItem(
                         onClick = { onOpenCategory(categoryItem) },
                         icon = categoryItem.icon,
-                        title = categoryItem.title,
-                        subtitle = if (categoryItem == SettingsCategory.HELP_INFO) {
-                            "Changelog, credits, version & update check"
-                        } else {
-                            categoryItem.subtitle
-                        }
+                        title = stringResource(categoryItem.titleRes),
+                        subtitle = stringResource(
+                            if (categoryItem == SettingsCategory.HELP_INFO) {
+                                R.string.settings_cat_help_info_desc
+                            } else {
+                                categoryItem.subtitleRes
+                            }
+                        )
                     )
                 }
             }

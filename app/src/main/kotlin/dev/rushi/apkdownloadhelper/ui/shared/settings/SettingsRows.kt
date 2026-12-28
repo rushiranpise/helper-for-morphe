@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.icon.ForwardChevronIcon
 import dev.rushi.apkdownloadhelper.ui.shared.icon.ThemedIcon
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
@@ -147,11 +149,12 @@ internal fun SettingsSwitchItem(
         leadingContent = leadingContent,
         subtitle = subtitle,
         trailingContent = {
+            val stateDesc = stringResource(if (checked) R.string.enabled else R.string.disabled)
             Switch(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                modifier = Modifier.semantics { stateDescription = if (checked) "Enabled" else "Disabled" },
+                modifier = Modifier.semantics { stateDescription = stateDesc },
                 thumbContent = {
                     Icon(
                         if (checked) Icons.Outlined.Check else Icons.Outlined.Close,

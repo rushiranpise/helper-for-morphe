@@ -20,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.shape.rememberPressShape
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.theme.pressScale
@@ -32,7 +34,7 @@ internal fun BoltButton(
 ) {
     IconActionButton(
         icon = Icons.Outlined.Bolt,
-        contentDescription = if (fastMode) "Fast Mode on" else "Fast Mode off",
+        contentDescription = stringResource(if (fastMode) R.string.fast_mode_on_desc else R.string.fast_mode_off_desc),
         onClick = onClick,
         selected = fastMode
     )
@@ -99,7 +101,7 @@ internal fun ThemeToggleButton(
 ) {
     IconActionButton(
         icon = if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-        contentDescription = if (dark) "Switch to light theme" else "Switch to dark theme",
+        contentDescription = stringResource(if (dark) R.string.theme_switch_to_light else R.string.theme_switch_to_dark),
         onClick = onToggle
     )
 }

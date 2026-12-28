@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 
 /**
@@ -51,7 +53,8 @@ internal fun ReleaseNotes(
     notes: String,
     prerelease: Boolean
 ) {
-    val groups = remember(notes) { parseReleaseNotes(notes) }
+    val defaultGroupTitle = stringResource(R.string.release_notes_changes_default)
+    val groups = remember(notes, defaultGroupTitle) { parseReleaseNotes(notes, defaultGroupTitle) }
     val colors = MaterialTheme.colorScheme
     val railColor = colors.outlineVariant.copy(alpha = 0.55f)
     val nodeColor = colors.primary
@@ -99,7 +102,7 @@ internal fun ReleaseNotes(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "v$version",
+                    text = stringResource(R.string.version_tag, version),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -120,7 +123,7 @@ internal fun ReleaseNotes(
                     contentColor = badgeContent
                 ) {
                     Text(
-                        text = if (prerelease) "BETA" else "STABLE",
+                        text = stringResource(if (prerelease) R.string.pre_release_badge else R.string.stable_badge),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
@@ -128,14 +131,14 @@ internal fun ReleaseNotes(
                 }
             }
             Text(
-                text = "Release notes",
+                text = stringResource(R.string.release_notes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (groups.isEmpty()) {
                 Text(
-                    text = "No release notes for this version.",
+                    text = stringResource(R.string.release_notes_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

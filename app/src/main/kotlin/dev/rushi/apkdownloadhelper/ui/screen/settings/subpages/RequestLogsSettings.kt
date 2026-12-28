@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,29 +53,30 @@ internal fun RequestLogsTabContent() {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            val resources = LocalResources.current
             HelperOutlinedButton(
-                text = "Share",
+                text = stringResource(R.string.share),
                 icon = Icons.Outlined.Share,
                 onClick = {
                     val share = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Morphe Helper logs")
+                        putExtra(Intent.EXTRA_SUBJECT, resources.getString(R.string.settings_logs_share_subject))
                         putExtra(Intent.EXTRA_TEXT, AppLog.exportText())
                     }
-                    context.startActivity(Intent.createChooser(share, "Share logs"))
+                    context.startActivity(Intent.createChooser(share, resources.getString(R.string.settings_logs_share_title)))
                 },
                 // Icon + text needs more room than the plain "Clear" button.
                 modifier = Modifier.widthIn(min = 120.dp)
             )
             HelperOutlinedButton(
-                text = "Clear",
+                text = stringResource(R.string.clear),
                 onClick = { AppLog.clear() },
                 modifier = Modifier.width(AppDefaults.CompactButtonWidth)
             )
         }
 
         if (logs.isEmpty()) {
-            InfoCard("No logs yet.")
+            InfoCard(stringResource(R.string.settings_logs_empty))
         } else {
             SurfaceCard(cornerRadius = AppDefaults.CompactCornerRadius) {
                 SelectionContainer {

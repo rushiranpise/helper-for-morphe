@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
@@ -51,41 +54,41 @@ internal fun UpdateScreen(
 
     // Same page shell as every other settings subpage (frosted header + bottom Close pill)
     SettingsPageDetail(
-        title = "Updates",
+        title = stringResource(R.string.settings_update_title),
         onBack = onBack
     ) {
-        SettingsSection(title = "Update settings", icon = Icons.Outlined.Settings) {
+        SettingsSection(title = stringResource(R.string.settings_update_settings_section), icon = Icons.Outlined.Settings) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.HelpOutline,
-                    title = "In-app update popup",
-                    subtitle = "Show a dialog on launch when a newer release is available.",
+                    title = stringResource(R.string.settings_update_popup),
+                    subtitle = stringResource(R.string.settings_update_popup_desc),
                     checked = settings.updatePopup,
                     onToggle = { onSettingsChange(settings.copy(updatePopup = !settings.updatePopup)) }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.TrendingUp,
-                    title = "Update channel",
-                    subtitle = settings.updateChannel.description,
+                    title = stringResource(R.string.settings_update_channel),
+                    subtitle = stringResource(settings.updateChannel.descriptionRes),
                     onClick = { channelDialog = true },
-                    trailingContent = { SettingsValueText(settings.updateChannel.title) }
+                    trailingContent = { SettingsValueText(stringResource(settings.updateChannel.titleRes)) }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Download,
-                    title = "Update mode",
-                    subtitle = settings.updateMode.description,
+                    title = stringResource(R.string.settings_update_mode),
+                    subtitle = stringResource(settings.updateMode.descriptionRes),
                     onClick = { modeDialog = true },
-                    trailingContent = { SettingsValueText(settings.updateMode.title) }
+                    trailingContent = { SettingsValueText(stringResource(settings.updateMode.titleRes)) }
                 )
             }
         }
 
-        SettingsSection(title = "Shizuku", icon = Icons.Outlined.Shield) {
+        SettingsSection(title = stringResource(R.string.settings_update_shizuku_title), icon = Icons.Outlined.Shield) {
             SettingsGroup {
                 SettingsItem(
                     icon = Icons.Outlined.Shield,
-                    title = "Shizuku",
-                    subtitle = "Silent installs need Shizuku running and this app approved.",
+                    title = stringResource(R.string.settings_update_shizuku_title),
+                    subtitle = stringResource(R.string.settings_update_shizuku_desc),
                     onClick = { handleShizukuAction(context, shizukuStatus) },
                     trailingContent = {
                         SettingsValueText(
@@ -98,22 +101,31 @@ internal fun UpdateScreen(
                 )
                 SettingsItem(
                     icon = Icons.Outlined.PhoneAndroid,
-                    title = "Shizuku app package",
-                    subtitle = "Only needed for a Shizuku fork with a different package name.",
+                    title = stringResource(R.string.settings_update_shizuku_pkg_title),
+                    subtitle = stringResource(R.string.settings_update_shizuku_pkg_desc),
                     onClick = { packageDialog = true },
-                    trailingContent = { SettingsValueText(settings.shizukuPackage.ifBlank { "Default" }) }
+                    trailingContent = {
+                        SettingsValueText(settings.shizukuPackage.ifBlank { stringResource(R.string.default_label) })
+                    }
                 )
             }
         }
 
-        SettingsSection(title = "Background", icon = Icons.Outlined.Settings) {
+        SettingsSection(title = stringResource(R.string.settings_appearance_background_section), icon = Icons.Outlined.Settings) {
             SettingsGroup {
                 SettingsItem(
                     icon = Icons.Outlined.Settings,
-                    title = "Battery optimization",
-                    subtitle = "Keep update checks reliable when Android restricts background work.",
+                    title = stringResource(R.string.settings_update_battery),
+                    subtitle = stringResource(R.string.settings_update_battery_desc),
                     onClick = { UpdateManager.requestBatteryExemption(context) },
-                    trailingContent = { SettingsValueText(if (batteryUnrestricted) "Unrestricted" else "Optimized") }
+                    trailingContent = {
+                        SettingsValueText(
+                            stringResource(
+                                if (batteryUnrestricted) R.string.settings_update_battery_unrestricted
+                                else R.string.settings_update_battery_optimized
+                            )
+                        )
+                    }
                 )
             }
         }
@@ -122,12 +134,12 @@ internal fun UpdateScreen(
     if (channelDialog) {
         val channels = UpdateChannel.entries
         SettingsChoiceDialog(
-            title = "Update channel",
+            title = stringResource(R.string.settings_update_channel),
             choices = channels.map { channel ->
                 SettingsChoice(
                     icon = if (channel == UpdateChannel.BETA) Icons.Outlined.TrendingUp else Icons.Outlined.CheckCircle,
-                    title = channel.title,
-                    description = channel.description
+                    title = stringResource(channel.titleRes),
+                    description = stringResource(channel.descriptionRes)
                 )
             },
             selectedIndex = channels.indexOf(settings.updateChannel),
@@ -148,15 +160,15 @@ internal fun UpdateScreen(
     if (modeDialog) {
         val modes = UpdateMode.entries
         SettingsChoiceDialog(
-            title = "Update mode",
+            title = stringResource(R.string.settings_update_mode),
             choices = modes.map { mode ->
                 SettingsChoice(
                     icon = when (mode) {
                         UpdateMode.NOTIFY -> Icons.Outlined.HelpOutline
                         UpdateMode.SHIZUKU -> Icons.Outlined.Shield
                     },
-                    title = mode.title,
-                    description = mode.description
+                    title = stringResource(mode.titleRes),
+                    description = stringResource(mode.descriptionRes)
                 )
             },
             selectedIndex = modes.indexOf(settings.updateMode),

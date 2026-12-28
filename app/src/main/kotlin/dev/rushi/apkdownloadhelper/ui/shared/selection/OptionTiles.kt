@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.shared.selection
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -73,14 +76,14 @@ internal fun ThemeSelectorCard(
             verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
         ) {
             ThemeOptionRow(
-                title = "Theme mode",
-                options = modes.map { ThemeOption(it, it.icon(), it.title) },
+                title = stringResource(R.string.settings_theme_mode),
+                options = modes.map { ThemeOption(it, it.icon(), stringResource(it.titleRes)) },
                 selected = themeMode,
                 onSelected = onThemeModeSelected
             )
             ThemeOptionRow(
-                title = "Color style",
-                options = styles.map { ThemeOption(it, it.icon(), it.title) },
+                title = stringResource(R.string.colour_style),
+                options = styles.map { ThemeOption(it, it.icon(), stringResource(it.titleRes)) },
                 selected = themeStyle,
                 onSelected = onThemeStyleSelected
             )

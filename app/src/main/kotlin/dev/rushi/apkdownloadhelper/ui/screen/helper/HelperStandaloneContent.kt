@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.screen.helper
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+
 import android.content.ClipData
 import android.content.ContentUris
 import android.content.Context
@@ -430,20 +433,20 @@ private fun loadAllStoredApkItems(context: Context, settings: HelperSettings): L
 
         val location = entry.storageLocation()
         val fullLabel = when {
-            entry.isCached -> "Cached (temporary)"
-            location == DownloadLocation.INTERNAL -> "Internal app storage"
-            location == DownloadLocation.EXTERNAL -> "Downloads/helper-for-morphe"
+            entry.isCached -> context.getString(R.string.helper_location_cached_temp)
+            location == DownloadLocation.INTERNAL -> context.getString(R.string.helper_location_internal)
+            location == DownloadLocation.EXTERNAL -> context.getString(R.string.helper_location_downloads_path)
             else -> dev.rushi.apkdownloadhelper.storage.customFolderRelativePath(
                 context,
                 uri,
                 settings.downloadCustomTreeUri
-            ) ?: "Custom folder"
+            ) ?: context.getString(R.string.helper_location_custom)
         }
         val shortLabel = when {
-            entry.isCached -> "Cached"
-            location == DownloadLocation.INTERNAL -> "Internal storage"
-            location == DownloadLocation.EXTERNAL -> "Downloads folder"
-            else -> "Custom folder"
+            entry.isCached -> context.getString(R.string.helper_location_cached)
+            location == DownloadLocation.INTERNAL -> context.getString(R.string.helper_location_internal_short)
+            location == DownloadLocation.EXTERNAL -> context.getString(R.string.helper_location_downloads)
+            else -> context.getString(R.string.helper_location_custom)
         }
 
         val saved = entry.details
@@ -581,7 +584,7 @@ private fun untrackedStorageEntries(
             appName = "",
             packageName = "",
             versionName = null,
-            sourceName = "Saved file",
+            sourceName = context.getString(R.string.helper_saved_file_source),
             fileName = name,
             fileKind = name.substringAfterLast('.', "").lowercase(Locale.US),
             uri = key,
@@ -729,6 +732,7 @@ internal fun HelperStandaloneContent(
         }
     }
 
+    val resources = LocalResources.current
     LaunchedEffect(downloadingVersion) {
         val info = availableUpdate ?: return@LaunchedEffect
         val targetVersion = downloadingVersion ?: return@LaunchedEffect
@@ -755,7 +759,7 @@ internal fun HelperStandaloneContent(
                 if (!UpdateManager.openInstaller(context, file)) {
                     Toast.makeText(
                         context,
-                        "Allow installs from this app, then tap Install again.",
+                        resources.getString(R.string.helper_install_permission_prompt),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -765,7 +769,10 @@ internal fun HelperStandaloneContent(
         } catch (error: Exception) {
             Toast.makeText(
                 context,
-                "Update download failed: ${error.message ?: "network error"}",
+                resources.getString(
+                    R.string.helper_update_download_failed,
+                    error.message ?: resources.getString(R.string.helper_update_network_error)
+                ),
                 Toast.LENGTH_LONG
             ).show()
         } finally {
@@ -816,7 +823,7 @@ internal fun HelperStandaloneContent(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching {
-                context.startActivity(Intent.createChooser(share, "Share ${item.fileName}"))
+                context.startActivity(Intent.createChooser(share, resources.getString(R.string.helper_share_file, item.fileName)))
             }
         } else {
             val uris = ArrayList(items.map { it.uri })
@@ -826,7 +833,12 @@ internal fun HelperStandaloneContent(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching {
-                context.startActivity(Intent.createChooser(share, "Share ${items.size} files"))
+                context.startActivity(
+                    Intent.createChooser(
+                        share,
+                        resources.getQuantityString(R.plurals.helper_share_files, items.size, items.size)
+                    )
+                )
             }
         }
         selectedIds = emptySet()
@@ -850,11 +862,16 @@ internal fun HelperStandaloneContent(
             }
             storedItems = storedItems?.filterNot { target -> deleted.any { it.id == target.id } }
             val message = when {
-                failed.isEmpty() && deleted.size == 1 -> "Deleted ${deleted.single().fileName}"
-                failed.isEmpty() -> "Deleted ${deleted.size} files"
-                deleted.isEmpty() && failed.size == 1 -> "Could not delete ${failed.single().fileName}"
-                deleted.isEmpty() -> "Could not delete ${failed.size} files"
-                else -> "Deleted ${deleted.size} files. Could not delete ${failed.size}."
+                failed.isEmpty() && deleted.size == 1 ->
+                    resources.getString(R.string.settings_history_deleted_single, deleted.single().fileName)
+                failed.isEmpty() ->
+                    resources.getQuantityString(R.plurals.helper_deleted_files, deleted.size, deleted.size)
+                deleted.isEmpty() && failed.size == 1 ->
+                    resources.getString(R.string.settings_history_delete_failed_single, failed.single().fileName)
+                deleted.isEmpty() ->
+                    resources.getQuantityString(R.plurals.helper_could_not_delete_files, failed.size, failed.size)
+                else ->
+                    resources.getString(R.string.helper_delete_summary_partial, deleted.size, failed.size)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -867,22 +884,22 @@ internal fun HelperStandaloneContent(
             onDismissRequest = { showDeleteSelectedConfirm = false },
             title = {
                 Text(
-                    text = if (count == 1) "Delete file?" else "Delete $count files?",
+                    text = pluralStringResource(R.plurals.helper_delete_files_title, count, count),
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
                     if (count == 1 && singleName != null) {
-                        "Delete $singleName from storage?"
+                        stringResource(R.string.helper_delete_single_message, singleName)
                     } else {
-                        "Delete $count selected files from storage?"
+                        pluralStringResource(R.plurals.helper_delete_files_message, count, count)
                     }
                 )
             },
             confirmButton = {
                 DialogButton(
-                    text = "Delete",
+                    text = stringResource(R.string.delete),
                     onClick = {
                         showDeleteSelectedConfirm = false
                         deleteSelectedItems()
@@ -893,7 +910,7 @@ internal fun HelperStandaloneContent(
             },
             dismissButton = {
                 DialogButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     onClick = { showDeleteSelectedConfirm = false },
                     filled = false,
                     modifier = Modifier.fillMaxWidth()
@@ -1027,7 +1044,7 @@ internal fun HelperStandaloneContent(
                                 if (!UpdateManager.openInstaller(context, cachedFile)) {
                                     Toast.makeText(
                                         context,
-                                        "Allow installs from this app, then tap Install again.",
+                                        resources.getString(R.string.helper_install_permission_prompt),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -1138,11 +1155,11 @@ private fun HelperFloatingHeader(
                 ) {
                     GlassHeaderButton(
                         icon = Icons.Outlined.Close,
-                        contentDescription = "Clear selection",
+                        contentDescription = stringResource(R.string.helper_clear_selection_desc),
                         onClick = onClearSelection
                     )
                     Text(
-                        text = "$selectedCount selected",
+                        text = stringResource(R.string.helper_selected_count, selectedCount),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -1153,7 +1170,7 @@ private fun HelperFloatingHeader(
                     if (totalCount > 1) {
                         GlassHeaderButton(
                             icon = Icons.Outlined.SelectAll,
-                            contentDescription = "Select all",
+                            contentDescription = stringResource(R.string.helper_select_all_desc),
                             active = selectedCount == totalCount,
                             onClick = onSelectAll
                         )
@@ -1161,12 +1178,12 @@ private fun HelperFloatingHeader(
                     // The two requested header actions for selected cards: Share & Delete
                     GlassHeaderButton(
                         icon = Icons.Outlined.Share,
-                        contentDescription = "Share selected",
+                        contentDescription = stringResource(R.string.helper_share_selected_desc),
                         onClick = onShareSelected
                     )
                     GlassHeaderButton(
                         icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Delete selected",
+                        contentDescription = stringResource(R.string.helper_delete_selected_desc),
                         onClick = onDeleteSelected
                     )
                 }
@@ -1199,7 +1216,7 @@ private fun HelperFloatingHeader(
                                 maxLines = 1
                             )
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
+                                text = stringResource(R.string.version_tag, BuildConfig.VERSION_NAME),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -1213,11 +1230,12 @@ private fun HelperFloatingHeader(
                     if (!hideTracking) {
                         GlassHeaderButton(
                             icon = Icons.Outlined.Notifications,
-                            contentDescription = "Tracking",
+                            contentDescription = stringResource(R.string.helper_tracking_desc),
                             onClick = onOpenTracking
                         )
                     }
 
+                    val resources = LocalResources.current
                     HelperGlassBoltButton(
                         fastMode = settings.fastMode,
                         onClick = {
@@ -1225,7 +1243,7 @@ private fun HelperFloatingHeader(
                             onSettingsChange(settings.copy(fastMode = enabled))
                             Toast.makeText(
                                 context,
-                                if (enabled) "Fast Mode on" else "Fast Mode off",
+                                resources.getString(if (enabled) R.string.fast_mode_on_desc else R.string.fast_mode_off_desc),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -1284,7 +1302,9 @@ private fun HelperGlassBoltButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Outlined.Bolt,
-                contentDescription = if (fastMode) "Fast Mode on" else "Fast Mode off",
+                contentDescription = stringResource(
+                    if (fastMode) R.string.fast_mode_on_desc else R.string.fast_mode_off_desc
+                ),
                 modifier = Modifier.size(20.dp)
             )
         }

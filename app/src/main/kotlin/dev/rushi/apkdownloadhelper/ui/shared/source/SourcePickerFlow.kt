@@ -163,10 +163,7 @@ internal fun LazyListScope.sourcePickerItems(
     val currentGroup = state.currentGroup
     if (state.groups.isEmpty() || currentGroup == null) {
         item(key = "all_sources_disabled") {
-            ModeNoticeCard(
-                "All sources are disabled. Enable at least one source in " +
-                        "Settings → Sources to resolve or download."
-            )
+            ModeNoticeCard(stringResource(R.string.source_all_disabled_notice))
         }
         return
     }
@@ -246,7 +243,7 @@ private fun SourceSwitcherCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Download source · $sourceCount available",
+                        text = stringResource(R.string.source_count_available, sourceCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.onSurfaceVariant,
                         maxLines = 1
@@ -261,7 +258,7 @@ private fun SourceSwitcherCard(
                 }
                 Icon(
                     imageVector = Icons.Outlined.ExpandMore,
-                    contentDescription = "Choose source",
+                    contentDescription = stringResource(R.string.source_choose_desc),
                     tint = scheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(22.dp)

@@ -60,7 +60,7 @@ internal fun VirusTotalTabContent(
 
     if (scanModeDialog) {
         SettingsChoiceDialog(
-            title = "Scan mode",
+            title = stringResource(R.string.settings_vt_scan_mode),
             choices = scanModes.map { mode ->
                 SettingsChoice(
                     icon = when (mode) {
@@ -68,8 +68,8 @@ internal fun VirusTotalTabContent(
                         VirusTotalScanMode.ASK -> Icons.Outlined.HelpOutline
                         VirusTotalScanMode.ALWAYS -> Icons.Outlined.CheckCircle
                     },
-                    title = mode.title,
-                    description = mode.description
+                    title = stringResource(mode.titleRes),
+                    description = stringResource(mode.descriptionRes)
                 )
             },
             selectedIndex = scanModes.indexOf(settings.virusTotalScanMode),
@@ -96,7 +96,7 @@ internal fun VirusTotalTabContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SettingsSection(title = "Configurations", icon = Icons.Outlined.Shield) {
+        SettingsSection(title = stringResource(R.string.settings_vt_configurations_section), icon = Icons.Outlined.Shield) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Shield,
@@ -115,11 +115,11 @@ internal fun VirusTotalTabContent(
                     Column {
                         SettingsItem(
                             icon = Icons.Outlined.Key,
-                            title = "API key",
+                            title = stringResource(R.string.api_key),
                             subtitle = if (hasApiKey) {
                                 "${settings.virusTotalApiKey.take(4)} • • • • • • • •"
                             } else {
-                                "Get free API key and enter here."
+                                stringResource(R.string.settings_vt_api_key_prompt)
                             },
                             onClick = { apiKeyDialog = true },
                             trailingContent = {
@@ -132,10 +132,10 @@ internal fun VirusTotalTabContent(
                                 VirusTotalScanMode.ASK -> Icons.Outlined.HelpOutline
                                 VirusTotalScanMode.ALWAYS -> Icons.Outlined.CheckCircle
                             },
-                            title = "Scan mode",
-                            subtitle = settings.virusTotalScanMode.description,
+                            title = stringResource(R.string.settings_vt_scan_mode),
+                            subtitle = stringResource(settings.virusTotalScanMode.descriptionRes),
                             onClick = { scanModeDialog = true },
-                            trailingContent = { SettingsValueText(settings.virusTotalScanMode.title) }
+                            trailingContent = { SettingsValueText(stringResource(settings.virusTotalScanMode.titleRes)) }
                         )
                         AnimatedVisibility(
                             visible = settings.virusTotalScanMode != VirusTotalScanMode.NEVER,
@@ -144,8 +144,8 @@ internal fun VirusTotalTabContent(
                         ) {
                             SettingsSwitchItem(
                                 icon = Icons.Outlined.Verified,
-                                title = "Proceed automatically when clean",
-                                subtitle = "Hand off without showing the result when VirusTotal finds nothing.",
+                                title = stringResource(R.string.settings_vt_auto_proceed),
+                                subtitle = stringResource(R.string.settings_vt_auto_proceed_desc),
                                 checked = settings.virusTotalAutoProceed,
                                 onToggle = {
                                     onSettingsChange(
@@ -159,7 +159,12 @@ internal fun VirusTotalTabContent(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
-                            SearchableSetting(listOf("VirusTotal quota", "API quota", "VirusTotal")) {
+                            SearchableSetting(
+                                listOf(
+                                    stringResource(R.string.virustotal_quota),
+                                    stringResource(R.string.virustotal)
+                                )
+                            ) {
                                 VirusTotalQuotaCard(apiKey = settings.virusTotalApiKey)
                             }
                         }
@@ -185,7 +190,10 @@ private fun ApiKeyStatusCircle(configured: Boolean) {
     ) {
         Icon(
             imageVector = if (configured) Icons.Outlined.Check else Icons.Outlined.Remove,
-            contentDescription = if (configured) "API key configured" else "API key not set",
+            contentDescription = stringResource(
+                if (configured) R.string.settings_vt_api_key_configured
+                else R.string.settings_vt_api_key_not_set
+            ),
             tint = if (configured) Color.White else scheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(AppDialogDefaults.SelectCheckSize)
         )

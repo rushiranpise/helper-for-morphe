@@ -9,8 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import dev.rushi.apkdownloadhelper.HelperButton
 import dev.rushi.apkdownloadhelper.HelperOutlinedButton
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.card.SurfaceCard
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 
@@ -23,13 +25,13 @@ internal fun FailureActions(
     onCancel: () -> Unit
 ) {
     HelperButton(
-        text = "Retry all",
+        text = stringResource(R.string.error_retry_all),
         onClick = onRetryAll,
         modifier = Modifier.fillMaxWidth()
     )
     if (canRetryFailedSources) {
         HelperOutlinedButton(
-            text = "Retry failed sources",
+            text = stringResource(R.string.error_retry_failed_sources),
             onClick = onRetryFailedSources,
             modifier = Modifier.fillMaxWidth()
         )
@@ -39,12 +41,12 @@ internal fun FailureActions(
         horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
     ) {
         HelperOutlinedButton(
-            text = "Copy details",
+            text = stringResource(R.string.error_copy_details),
             onClick = onCopyDetails,
             modifier = Modifier.weight(1f)
         )
         HelperOutlinedButton(
-            text = "Cancel",
+            text = stringResource(R.string.cancel),
             onClick = onCancel,
             modifier = Modifier.weight(1f)
         )

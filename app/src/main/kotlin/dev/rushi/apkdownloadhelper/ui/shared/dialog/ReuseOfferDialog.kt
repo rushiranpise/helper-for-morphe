@@ -221,17 +221,21 @@ internal fun ReuseOfferDialog(
                                     }
                                 }
 
+                                val cachedTempLabel = stringResource(R.string.helper_location_cached_temp)
+                                val internalLabel = stringResource(R.string.helper_location_internal)
+                                val externalLabel = stringResource(R.string.helper_location_downloads_path)
+                                val customLabel = stringResource(R.string.helper_location_custom)
                                 val locationLabel = remember(entry.uri, entry.storage, entry.isCached) {
                                     val loc = entry.storageLocation()
                                     when {
-                                        entry.isCached -> "Cached (temporary)"
-                                        loc == DownloadLocation.INTERNAL -> "Internal app storage"
-                                        loc == DownloadLocation.EXTERNAL -> "Downloads/helper-for-morphe"
+                                        entry.isCached -> cachedTempLabel
+                                        loc == DownloadLocation.INTERNAL -> internalLabel
+                                        loc == DownloadLocation.EXTERNAL -> externalLabel
                                         else -> customFolderRelativePath(
                                             context,
                                             Uri.parse(entry.uri),
                                             customTreeUri
-                                        ) ?: "Custom folder"
+                                        ) ?: customLabel
                                     }
                                 }
 
@@ -329,14 +333,14 @@ internal fun ReuseOfferDialog(
                     horizontalArrangement = Arrangement.spacedBy(AppDialogDefaults.ButtonSpacing)
                 ) {
                     DialogButton(
-                        text = "Download new",
+                        text = stringResource(R.string.reuse_download_new),
                         onClick = onDownloadNew,
                         filled = false,
                         icon = Icons.Outlined.Download,
                         modifier = Modifier.weight(1f)
                     )
                     DialogButton(
-                        text = "Use it",
+                        text = stringResource(R.string.reuse_use_it),
                         onClick = { options.getOrNull(selectedIndex)?.let(onUseExisting) },
                         icon = Icons.Outlined.CheckCircle,
                         buttonColor = useItButtonColor,

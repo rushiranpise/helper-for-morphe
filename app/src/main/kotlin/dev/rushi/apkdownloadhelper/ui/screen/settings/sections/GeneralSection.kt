@@ -3,6 +3,8 @@ package dev.rushi.apkdownloadhelper.ui.screen.settings.sections
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.CustomizationTabContent
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsCategory
@@ -24,7 +26,7 @@ internal fun GeneralSection(
     searchActive: Boolean
 ) {
     if (!searchActive) {
-        SettingsSection(title = "General", icon = Icons.Outlined.Tune) {
+        SettingsSection(title = stringResource(R.string.settings_general_section), icon = Icons.Outlined.Tune) {
             SettingsGroup {
                 listOf(
                     SettingsCategory.APPEARANCE,
@@ -33,8 +35,8 @@ internal fun GeneralSection(
                     SettingsItem(
                         onClick = { onOpenCategory(categoryItem) },
                         icon = categoryItem.icon,
-                        title = categoryItem.title,
-                        subtitle = categoryItem.subtitle
+                        title = stringResource(categoryItem.titleRes),
+                        subtitle = stringResource(categoryItem.subtitleRes)
                     )
                 }
             }

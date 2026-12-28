@@ -1,5 +1,7 @@
 ﻿package dev.rushi.apkdownloadhelper.storage
 
+import dev.rushi.apkdownloadhelper.R
+
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -473,8 +475,8 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
 internal fun downloadLocationLabel(context: Context, settings: HelperSettings): String =
     when (settings.downloadLocation) {
         DownloadLocation.CUSTOM -> customFolderName(context, settings.downloadCustomTreeUri)
-            ?.let { "Custom: $it" }
-            ?: "Custom folder"
-        else -> settings.downloadLocation.title
+            ?.let { context.getString(R.string.settings_location_custom_named, it) }
+            ?: context.getString(R.string.settings_location_custom_title)
+        else -> context.getString(settings.downloadLocation.titleRes)
     }
 

@@ -27,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import dev.rushi.apkdownloadhelper.R
 import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.updater.UpdateInfo
@@ -119,12 +121,12 @@ private fun VersionBadgeHeader(version: String, prerelease: Boolean) {
 
         Column {
             Text(
-                text = "Version $version",
+                text = stringResource(R.string.app_changelog_version, version),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = if (prerelease) "Pre-release build" else "Stable release",
+                text = stringResource(if (prerelease) R.string.pre_release_build else R.string.stable_release),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -162,18 +164,18 @@ private fun EmptyChangelogState(
             )
         }
         Text(
-            text = "No release notes yet",
+            text = stringResource(R.string.changelog_empty_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = message ?: "Check for updates to load the latest changelog.",
+            text = message ?: stringResource(R.string.changelog_load_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         SettingsItem(
             icon = Icons.Outlined.Refresh,
-            title = if (checking) "Checking for updates…" else "Check for updates",
+            title = stringResource(if (checking) R.string.checking_for_updates else R.string.check_for_updates),
             onClick = onCheckForUpdates
         )
     }

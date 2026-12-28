@@ -171,8 +171,8 @@ internal fun AppInfoHeader(
         ) {
             AppInfoStatCard(
                 label = stringResource(R.string.version),
-                value = request.requestedVersionName ?: "Any",
-                subtext = request.versionCodeSummary?.let { "build $it" },
+                value = request.requestedVersionName ?: stringResource(R.string.any_value),
+                subtext = request.versionCodeSummary?.let { stringResource(R.string.build_number_lower, it) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -247,7 +247,7 @@ internal fun AppInfoFormatCard(
     val shape = RoundedCornerShape(AppDefaults.CompactCornerRadius)
     val selected = kinds.filter { it in selectedKinds }
     val summary = when {
-        selected.isEmpty() || selected.size == kinds.size -> "Any"
+        selected.isEmpty() || selected.size == kinds.size -> stringResource(R.string.any_value)
         selected.size == 1 -> selected.first().uppercase(Locale.US)
         else -> selected.joinToString(" + ") { it.uppercase(Locale.US) }
     }
@@ -316,7 +316,7 @@ internal fun AppInfoFormatCard(
                             } else {
                                 Icons.Outlined.ExpandMore
                             },
-                            contentDescription = if (expanded) "Collapse formats" else "Choose formats",
+                            contentDescription = stringResource(if (expanded) R.string.collapse_formats else R.string.choose_formats),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -371,7 +371,7 @@ internal fun AppInfoFormatCard(
 internal fun AppInfoArchCard(abis: List<String>) {
     val shape = RoundedCornerShape(AppDefaults.CompactCornerRadius)
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val displayAbis = abis.takeIf { it.isNotEmpty() } ?: listOf("Default")
+    val displayAbis = abis.takeIf { it.isNotEmpty() } ?: listOf(stringResource(R.string.default_label))
 
     Surface(
         modifier = Modifier
@@ -418,7 +418,7 @@ internal fun AppInfoArchCard(abis: List<String>) {
                     } else {
                         Icons.Outlined.ExpandMore
                     },
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = stringResource(if (expanded) R.string.collapse else R.string.expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )

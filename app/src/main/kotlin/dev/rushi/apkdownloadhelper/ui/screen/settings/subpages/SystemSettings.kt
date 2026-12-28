@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.compose.ui.platform.LocalResources
+
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -67,9 +69,10 @@ internal fun SystemTabContent(
     var locationDialog by remember { mutableStateOf(false) }
     var retentionDialog by remember { mutableStateOf(false) }
     var connectionCountDialog by remember { mutableStateOf(false) }
+    val resources = LocalResources.current
     var pendingLocation by remember { mutableStateOf<DownloadLocation?>(null) }
     var storageRefreshToken by remember { mutableIntStateOf(0) }
-    var storageSummary by remember { mutableStateOf("Calculating storage…") }
+    var storageSummary by remember { mutableStateOf(resources.getString(R.string.settings_system_storage_calculating)) }
     var showClearStorageDialog by remember { mutableStateOf(false) }
     var showAfterHandoffConfirmDialog by remember { mutableStateOf(false) }
     var storageSizes by remember { mutableStateOf(Triple(0L, 0L, 0L)) }
@@ -77,9 +80,12 @@ internal fun SystemTabContent(
     val latestSettings by rememberUpdatedState(settings)
 
     fun summaryOf(sizes: Triple<Long, Long, Long>): String =
-        "Internal ${sizes.first.formatBytes()} \u00b7 " +
-            "External ${sizes.second.formatBytes()} \u00b7 " +
-            "Custom ${sizes.third.formatBytes()}"
+        resources.getString(
+            R.string.settings_system_storage_summary,
+            sizes.first.formatBytes(),
+            sizes.second.formatBytes(),
+            sizes.third.formatBytes()
+        )
 
     LaunchedEffect(storageRefreshToken) {
         val sizes = withContext(Dispatchers.IO) { context.locationSizes() }
@@ -97,7 +103,7 @@ internal fun SystemTabContent(
         val flags = (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         val persisted = runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }.isSuccess
         if (!persisted) {
-            Toast.makeText(context, "Could not keep write access.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, resources.getString(R.string.settings_system_write_access_failed), Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
         }
         onSettingsChange(latestSettings.copy(downloadLocation = DownloadLocation.CUSTOM, downloadCustomTreeUri = uri.toString()))
@@ -112,7 +118,7 @@ internal fun SystemTabContent(
     if (locationDialog) {
         SettingsChoiceDialog(
             title = stringResource(R.string.save_downloads),
-            choices = locations.map { SettingsChoice(it.icon(), it.title, it.description) },
+            choices = locations.map { SettingsChoice(it.icon(), stringResource(it.titleRes), stringResource(it.descriptionRes)) },
             selectedIndex = locations.indexOf(latestSettings.downloadLocation),
             onSelect = { index ->
                 locationDialog = false
@@ -132,7 +138,7 @@ internal fun SystemTabContent(
 
     if (retentionDialog) {
         SettingsChoiceDialog(
-            title = "Keep downloads",
+            title = stringResource(R.string.settings_system_keep_downloads),
             choices = DownloadRetention.entries.map { retention ->
                 SettingsChoice(
                     icon = when (retention) {
@@ -142,8 +148,8 @@ internal fun SystemTabContent(
                         DownloadRetention.HOUR_24,
                         DownloadRetention.DAY_7 -> Icons.Outlined.CleaningServices
                     },
-                    title = retention.title,
-                    description = retention.description
+                    title = stringResource(retention.titleRes),
+                    description = stringResource(retention.descriptionRes)
                 )
             },
             selectedIndex = DownloadRetention.entries.indexOf(settings.downloadRetention),
@@ -187,12 +193,14 @@ internal fun SystemTabContent(
         val totalExistingBytes = storageSizes.first + storageSizes.second + storageSizes.third
         AppAlertDialog(
             onDismissRequest = { showAfterHandoffConfirmDialog = false },
-            title = { Text("Delete existing downloads?") },
+            title = { Text(stringResource(R.string.settings_system_delete_existing_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "You currently have ${totalExistingBytes.formatBytes()} of previously downloaded files. " +
-                            "Would you like to clear them all now or keep them and only auto-delete future downloads after hand-off?"
+                        stringResource(
+                            R.string.settings_system_delete_existing_message,
+                            totalExistingBytes.formatBytes()
+                        )
                     )
                     Text(
                         text = storageSummary,
@@ -203,7 +211,7 @@ internal fun SystemTabContent(
             },
             confirmButton = {
                 DialogButton(
-                    text = "Clear all",
+                    text = stringResource(R.string.settings_system_clear_all),
                     onClick = {
                         showAfterHandoffConfirmDialog = false
                         onSettingsChange(latestSettings.copy(downloadRetention = DownloadRetention.AFTER_HANDOFF))
@@ -212,7 +220,8 @@ internal fun SystemTabContent(
                             storageRefreshToken++
                             Toast.makeText(
                                 context,
-                                if (freed > 0L) "Cleared ${freed.formatBytes()}" else "Nothing to clear",
+                                if (freed > 0L) resources.getString(R.string.settings_system_cleared_amount, freed.formatBytes())
+                                else resources.getString(R.string.settings_system_nothing_to_clear),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -223,7 +232,7 @@ internal fun SystemTabContent(
             },
             dismissButton = {
                 DialogButton(
-                    text = "Continue without clearing",
+                    text = stringResource(R.string.settings_system_continue_without_clearing),
                     onClick = {
                         showAfterHandoffConfirmDialog = false
                         onSettingsChange(latestSettings.copy(downloadRetention = DownloadRetention.AFTER_HANDOFF))
@@ -237,8 +246,8 @@ internal fun SystemTabContent(
 
     if (connectionCountDialog) {
         SettingsChoiceDialog(
-            title = "Download connections",
-            choices = connectionCounts.map { SettingsChoice(Icons.Outlined.Bolt, it.title, it.description) },
+            title = stringResource(R.string.settings_system_connections_title),
+            choices = connectionCounts.map { SettingsChoice(Icons.Outlined.Bolt, it.title(context), it.description(context)) },
             selectedIndex = connectionCounts.indexOf(settings.downloadConnections),
             onSelect = { index ->
                 onSettingsChange(settings.copy(downloadConnections = connectionCounts[index]))
@@ -265,10 +274,10 @@ internal fun SystemTabContent(
             Triple(DownloadLocation.CUSTOM, storageSizes.third, customColor)
         )
         AppConfirmDialog(
-            title = "Storage used",
+            title = stringResource(R.string.storage_used),
             message = "",
-            dismissText = "Close",
-            confirmText = "Clear all",
+            dismissText = stringResource(R.string.close),
+            confirmText = stringResource(R.string.settings_system_clear_all),
             onDismiss = { showStorageManager = false },
             onConfirm = {
                 showStorageManager = false
@@ -330,7 +339,7 @@ internal fun SystemTabContent(
                             Box(Modifier.size(10.dp).clip(CircleShape).background(color))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(location.title, style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(location.titleRes), style = MaterialTheme.typography.bodyLarge)
                                 Text(
                                     size.formatBytes(),
                                     style = MaterialTheme.typography.bodySmall,
@@ -338,7 +347,7 @@ internal fun SystemTabContent(
                                 )
                             }
                             SmallDialogButton(
-                                text = "Clear",
+                                text = stringResource(R.string.clear),
                                 enabled = size > 0L,
                                 onClick = { pendingClear = location }
                             )
@@ -351,10 +360,10 @@ internal fun SystemTabContent(
 
     pendingClear?.let { location ->
         AppConfirmDialog(
-            title = "Clear ${location.title}?",
-            message = "This permanently deletes every download saved here. This cannot be undone.",
-            dismissText = "Cancel",
-            confirmText = "Clear",
+            title = stringResource(R.string.settings_system_clear_location_title, stringResource(location.titleRes)),
+            message = stringResource(R.string.settings_system_clear_location_message),
+            dismissText = stringResource(R.string.cancel),
+            confirmText = stringResource(R.string.clear),
             onDismiss = { pendingClear = null },
             onConfirm = {
                 pendingClear = null
@@ -363,7 +372,8 @@ internal fun SystemTabContent(
                     storageRefreshToken++
                     Toast.makeText(
                         context,
-                        if (freed > 0L) "Cleared ${freed.formatBytes()}" else "Nothing to clear",
+                        if (freed > 0L) resources.getString(R.string.settings_system_cleared_amount, freed.formatBytes())
+                        else resources.getString(R.string.settings_system_nothing_to_clear),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -376,14 +386,10 @@ internal fun SystemTabContent(
     if (showClearStorageDialog) {
         AppAlertDialog(
             onDismissRequest = { showClearStorageDialog = false },
-            title = { Text("Clear storage?") },
+            title = { Text(stringResource(R.string.settings_system_clear_storage_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "This permanently deletes internal app files, " +
-                                "saved APKs in Downloads/helper-for-morphe, and copies saved to your custom folder. " +
-                                "This cannot be undone."
-                    )
+                    Text(stringResource(R.string.settings_system_clear_storage_message))
                     Text(
                         text = storageSummary,
                         style = MaterialTheme.typography.bodySmall,
@@ -393,7 +399,7 @@ internal fun SystemTabContent(
             },
             confirmButton = {
                 DialogButton(
-                    text = "Clear",
+                    text = stringResource(R.string.clear),
                     onClick = {
                         showClearStorageDialog = false
                         scope.launch {
@@ -401,7 +407,8 @@ internal fun SystemTabContent(
                             storageRefreshToken++
                             Toast.makeText(
                                 context,
-                                if (freed > 0L) "Cleared ${freed.formatBytes()}" else "Nothing to clear",
+                                if (freed > 0L) resources.getString(R.string.settings_system_cleared_amount, freed.formatBytes())
+                                else resources.getString(R.string.settings_system_nothing_to_clear),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -412,7 +419,7 @@ internal fun SystemTabContent(
             },
             dismissButton = {
                 DialogButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     onClick = { showClearStorageDialog = false },
                     filled = false,
                     modifier = Modifier.fillMaxWidth()
@@ -425,47 +432,50 @@ internal fun SystemTabContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SettingsSection(title = "Storage", icon = Icons.Outlined.SdStorage) {
+        SettingsSection(title = stringResource(R.string.settings_system_storage_section), icon = Icons.Outlined.SdStorage) {
             SettingsGroup {
                 SettingsItem(
                     icon = Icons.Outlined.Schedule,
-                    title = "Keep downloads",
-                    subtitle = settings.downloadRetention.description,
+                    title = stringResource(R.string.settings_system_keep_downloads),
+                    subtitle = stringResource(settings.downloadRetention.descriptionRes),
                     onClick = { retentionDialog = true },
-                    trailingContent = { SettingsValueText(settings.downloadRetention.title) }
+                    trailingContent = { SettingsValueText(stringResource(settings.downloadRetention.titleRes)) }
                 )
                 if (settings.downloadRetention != DownloadRetention.AFTER_HANDOFF) {
                     SettingsItem(
                         icon = settings.downloadLocation.icon(),
-                        title = "Save downloads in",
-                        subtitle = settings.downloadLocation.description,
+                        title = stringResource(R.string.settings_system_save_in),
+                        subtitle = stringResource(settings.downloadLocation.descriptionRes),
                         onClick = { locationDialog = true },
                         trailingContent = { SettingsValueText(downloadLocationLabel(context, settings)) }
                     )
                 }
                 SettingsItem(
                     icon = Icons.Outlined.CleaningServices,
-                    title = "Storage used",
-                    subtitle = "Total " + (storageSizes.first + storageSizes.second + storageSizes.third).formatBytes(),
+                    title = stringResource(R.string.storage_used),
+                    subtitle = stringResource(
+                        R.string.settings_system_storage_total,
+                        (storageSizes.first + storageSizes.second + storageSizes.third).formatBytes()
+                    ),
                     onClick = { showStorageManager = true },
-                    trailingContent = { SettingsValueText("Manage") }
+                    trailingContent = { SettingsValueText(stringResource(R.string.settings_system_manage)) }
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Bolt,
-                    title = "Download connections",
-                    subtitle = "Maximum parallel connections per download",
+                    title = stringResource(R.string.settings_system_connections_title),
+                    subtitle = stringResource(R.string.settings_system_connections_desc),
                     onClick = { connectionCountDialog = true },
-                    trailingContent = { SettingsValueText(settings.downloadConnections.title) }
+                    trailingContent = { SettingsValueText(settings.downloadConnections.title(context)) }
                 )
             }
         }
 
-        SettingsSection(title = "Download behavior", icon = Icons.Outlined.Tune) {
+        SettingsSection(title = stringResource(R.string.settings_system_behavior_section), icon = Icons.Outlined.Tune) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.PhoneAndroid,
-                    title = "Prefer density-specific APKs",
-                    subtitle = "Use APKMirror's variant for this screen's density instead of nodpi.",
+                    title = stringResource(R.string.settings_system_prefer_density),
+                    subtitle = stringResource(R.string.settings_system_prefer_density_desc),
                     checked = settings.preferDensitySpecificVariants,
                     onToggle = { onSettingsChange(settings.copy(preferDensitySpecificVariants = !settings.preferDensitySpecificVariants)) }
                 )

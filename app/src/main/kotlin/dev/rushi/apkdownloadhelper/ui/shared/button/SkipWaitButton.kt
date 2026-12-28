@@ -9,7 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import dev.rushi.apkdownloadhelper.HelperOutlinedButton
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
 import kotlinx.coroutines.delay
 
@@ -41,7 +43,7 @@ internal fun SkipWaitButton(active: Boolean, onSkipWait: () -> Unit) {
     }
     if (active && !skipped) {
         HelperOutlinedButton(
-            text = if (secondsLeft > 0) "Skip wait · ${secondsLeft}s" else "Skip wait",
+            text = if (secondsLeft > 0) stringResource(R.string.skip_wait_seconds, secondsLeft) else stringResource(R.string.skip_wait),
             onClick = {
                 skipped = true
                 onSkipWait()

@@ -6,7 +6,9 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
 import dev.rushi.apkdownloadhelper.BuildConfig
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.updater.UpdateInfo
@@ -160,84 +162,84 @@ internal data class HelperSettings(
 )
 
 internal enum class VirusTotalScanMode(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     NEVER(
-        title = "Never scan",
-        description = "Skip VirusTotal scanning entirely."
+        titleRes = R.string.settings_vt_scan_never_title,
+        descriptionRes = R.string.settings_vt_scan_never_desc
     ),
     ASK(
-        title = "Ask before scanning",
-        description = "Prompt to scan each download before handing off."
+        titleRes = R.string.settings_vt_scan_ask_title,
+        descriptionRes = R.string.settings_vt_scan_ask_desc
     ),
     ALWAYS(
-        title = "Always scan",
-        description = "Automatically scan every download before handing off."
+        titleRes = R.string.settings_vt_scan_always_title,
+        descriptionRes = R.string.settings_vt_scan_always_desc
     )
 }
 
 internal enum class UpdateChannel(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     STABLE(
-        title = "Stable",
-        description = "Only stable releases are offered."
+        titleRes = R.string.settings_update_channel_stable_title,
+        descriptionRes = R.string.settings_update_channel_stable_desc
     ),
     BETA(
-        title = "Beta",
-        description = "Include pre-release builds tagged beta or rc."
+        titleRes = R.string.settings_update_channel_beta_title,
+        descriptionRes = R.string.settings_update_channel_beta_desc
     )
 }
 
 internal enum class UpdateMode(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     NOTIFY(
-        title = "Notify me",
-        description = "Show a notification when a newer release is available."
+        titleRes = R.string.settings_update_mode_notify_title,
+        descriptionRes = R.string.settings_update_mode_notify_desc
     ),
     SHIZUKU(
-        title = "Automatic via Shizuku",
-        description = "Download and install updates silently when Shizuku is running and approved. Falls back to a notification."
+        titleRes = R.string.settings_update_mode_shizuku_title,
+        descriptionRes = R.string.settings_update_mode_shizuku_desc
     )
 }
 
 internal enum class FastModePolicy(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     REQUESTED(
-        title = "Requested version",
-        description = "Find the exact requested version + version code across sources (current behaviour)."
+        titleRes = R.string.settings_fast_mode_requested_title,
+        descriptionRes = R.string.settings_fast_mode_requested_desc
     ),
     LATEST(
-        title = "Latest version",
-        description = "Fetch the newest version any source offers, even if it differs from the requested one."
+        titleRes = R.string.settings_fast_mode_latest_title,
+        descriptionRes = R.string.settings_fast_mode_latest_desc
     ),
     ALWAYS_ASK(
-        title = "Always ask",
-        description = "Ask once per request which version to fetch."
+        titleRes = R.string.settings_fast_mode_ask_title,
+        descriptionRes = R.string.settings_fast_mode_ask_desc
     )
 }
 
 internal enum class ThemeMode(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     SYSTEM(
-        title = "System",
-        description = "Follow the device's dark / light setting."
+        titleRes = R.string.settings_theme_system_title,
+        descriptionRes = R.string.settings_theme_system_desc
     ),
     DARK(
-        title = "Dark",
-        description = "Always use the dark theme."
+        titleRes = R.string.settings_theme_dark_title,
+        descriptionRes = R.string.settings_theme_dark_desc
     ),
     LIGHT(
-        title = "Light",
-        description = "Always use the light theme."
+        titleRes = R.string.settings_theme_light_title,
+        descriptionRes = R.string.settings_theme_light_desc
     )
 }
 
@@ -248,67 +250,67 @@ internal enum class ThemeMode(
  * [MATERIAL_YOU] taking them from the wallpaper and [MONOCHROME] having none.
  */
 internal enum class ThemeStyle(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     MORPHE(
-        title = "Morphe",
-        description = "The app's own blue palette, light or dark. Pick your own accent below."
+        titleRes = R.string.settings_theme_style_morphe_title,
+        descriptionRes = R.string.settings_theme_style_morphe_desc
     ),
     MATERIAL_YOU(
-        title = "Material You",
-        description = "Tint the whole app from your wallpaper (Android 12+)."
+        titleRes = R.string.settings_theme_style_material_you_title,
+        descriptionRes = R.string.settings_theme_style_material_you_desc
     ),
     MONOCHROME(
-        title = "Monochrome",
-        description = "Neutral greys with no colour accent."
+        titleRes = R.string.settings_theme_style_monochrome_title,
+        descriptionRes = R.string.settings_theme_style_monochrome_desc
     )
 }
 
 internal enum class DownloadLocation(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     INTERNAL(
-        title = "Internal app storage",
-       description = "Private to Helper. Follows your Keep downloads timer."
+        titleRes = R.string.settings_location_internal_title,
+        descriptionRes = R.string.settings_location_internal_desc
     ),
     EXTERNAL(
-        title = "External storage",
-        description = "Visible copy in Downloads/helper-for-morphe."
+        titleRes = R.string.settings_location_external_title,
+        descriptionRes = R.string.settings_location_external_desc
     ),
     CUSTOM(
-        title = "Custom folder",
-        description = "A folder you choose with the system picker."
+        titleRes = R.string.settings_location_custom_title,
+        descriptionRes = R.string.settings_location_custom_desc
     )
 }
 
 internal enum class DownloadRetention(
-    val title: String,
-    val description: String,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int,
     val durationMillis: Long = 0L
 ) {
     KEEP(
-        title = "Keep forever",
-        description = "Keep saved copies until you clear storage."
+        titleRes = R.string.settings_retention_keep_title,
+        descriptionRes = R.string.settings_retention_keep_desc
     ),
     AFTER_HANDOFF(
-        title = "After hand-off",
-        description = "Don't save a copy. The temporary file is removed shortly after hand-off."
+        titleRes = R.string.settings_retention_after_handoff_title,
+        descriptionRes = R.string.settings_retention_after_handoff_desc
     ),
     HOUR_1(
-        title = "1 hour",
-        description = "Delete downloads from every location after 1 hour.",
+        titleRes = R.string.settings_retention_1h_title,
+        descriptionRes = R.string.settings_retention_1h_desc,
         durationMillis = 60L * 60L * 1000L
     ),
     HOUR_24(
-        title = "24 hours",
-        description = "Delete downloads from every location after 24 hours.",
+        titleRes = R.string.settings_retention_24h_title,
+        descriptionRes = R.string.settings_retention_24h_desc,
         durationMillis = 24L * 60L * 60L * 1000L
     ),
     DAY_7(
-        title = "7 days",
-        description = "Delete downloads from every location after 7 days.",
+        titleRes = R.string.settings_retention_7d_title,
+        descriptionRes = R.string.settings_retention_7d_desc,
         durationMillis = 7L * 24L * 60L * 60L * 1000L
     )
 }
@@ -320,49 +322,49 @@ internal enum class DownloadConnectionCount(val count: Int) {
     SIXTEEN(16),
     THIRTY_TWO(32);
 
-    val title: String
-        get() = "$count connections"
+    fun title(context: Context): String =
+        context.resources.getQuantityString(R.plurals.settings_download_connections_title, count, count)
 
-    val description: String
-        get() = "Use up to $count parallel connections. File size can reduce this."
+    fun description(context: Context): String =
+        context.resources.getQuantityString(R.plurals.settings_download_connections_desc, count, count)
 }
 
 internal enum class NetworkPolicy(
-    val title: String,
-    val description: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int
 ) {
     WIFI_ONLY(
-        title = "Wi-Fi only",
-        description = "Use Wi-Fi for source checks and downloads."
+        titleRes = R.string.settings_network_policy_wifi_title,
+        descriptionRes = R.string.settings_network_policy_wifi_desc
     ),
     MOBILE_DATA_ONLY(
-        title = "Mobile data only",
-        description = "Use cellular data and pause when Wi-Fi is active."
+        titleRes = R.string.settings_network_policy_mobile_title,
+        descriptionRes = R.string.settings_network_policy_mobile_desc
     ),
     WIFI_AND_MOBILE(
-        title = "Wi-Fi or mobile data",
-        description = "Use whichever connection Android is already using."
+        titleRes = R.string.settings_network_policy_wifi_mobile_title,
+        descriptionRes = R.string.settings_network_policy_wifi_mobile_desc
     );
 
     fun blockReason(context: Context): String? {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-            ?: return "Network status is unavailable. Change Helper settings or try Manual mode."
+            ?: return context.getString(R.string.settings_network_block_unavailable)
         val activeNetwork = connectivity.activeNetwork
-            ?: return "No active network is available. Connect to an allowed network or use Manual mode."
+            ?: return context.getString(R.string.settings_network_block_no_active)
         val capabilities = connectivity.getNetworkCapabilities(activeNetwork)
-            ?: return "Network status is unavailable. Change Helper settings or try Manual mode."
+            ?: return context.getString(R.string.settings_network_block_unavailable)
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            return "The active network has no internet access. Connect to another network or use Manual mode."
+            return context.getString(R.string.settings_network_block_no_internet)
         }
 
         return when (this) {
             WIFI_ONLY -> if (connectivity.isActiveNetworkMetered) {
-                "Helper is set to Wi-Fi only. Connect to Wi-Fi or change Helper settings."
+                context.getString(R.string.settings_network_block_wifi_only)
             } else {
                 null
             }
             MOBILE_DATA_ONLY -> if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                "Helper is set to mobile data only. Switch to mobile data or change Helper settings."
+                context.getString(R.string.settings_network_block_mobile_only)
             } else {
                 null
             }

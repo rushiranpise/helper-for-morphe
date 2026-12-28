@@ -15,6 +15,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.rushi.apkdownloadhelper.MainActivity
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.RepatchActivity
 import dev.rushi.apkdownloadhelper.storage.loadHelperSettings
 import dev.rushi.apkdownloadhelper.ui.model.InstalledBuild
@@ -138,34 +139,34 @@ private fun showNotification(
     val title = if (changes.size == 1) {
         val change = changes.single()
         when {
-            change.newlyAvailable -> "${change.app.name} is now available"
+            change.newlyAvailable -> context.getString(R.string.tracking_notif_app_available, change.app.name)
             change.changes.updates > 0 && change.changes.newPatches > 0 ->
-                "${change.app.name} has updates"
-            change.changes.updates > 0 -> "${change.app.name} has new versions"
-            else -> "${change.app.name} has new patches"
+                context.getString(R.string.tracking_notif_app_has_updates, change.app.name)
+            change.changes.updates > 0 -> context.getString(R.string.tracking_notif_app_has_versions, change.app.name)
+            else -> context.getString(R.string.tracking_notif_app_has_patches, change.app.name)
         }
     } else if (changes.all { it.newlyAvailable }) {
-        "${changes.size} tracked apps are now available"
+        context.resources.getQuantityString(R.plurals.tracking_apps_available, changes.size, changes.size)
     } else {
-        "${changes.size} tracked apps have changes"
+        context.resources.getQuantityString(R.plurals.tracking_apps_changes, changes.size, changes.size)
     }
     val text = if (changes.size == 1) {
         val change = changes.single()
         if (change.newlyAvailable) {
-            "It is now in the Morphe index."
+            context.getString(R.string.tracking_notif_now_in_index)
         } else {
-            change.changes.summary()
+            change.changes.summary(context)
         }
     } else {
-        "New versions, patches, or apps are available."
+        context.getString(R.string.tracking_notif_multiple_changes_text)
     }
     val style = NotificationCompat.InboxStyle()
         .setBigContentTitle(title)
     changes.take(MAX_NOTIFICATION_APPS).forEach { change ->
-        style.addLine("${change.app.name}: ${change.summary()}")
+        style.addLine(context.getString(R.string.tracking_notif_app_line, change.app.name, change.summary(context)))
     }
     if (changes.size > MAX_NOTIFICATION_APPS) {
-        style.setSummaryText("+${changes.size - MAX_NOTIFICATION_APPS} more")
+        style.setSummaryText(context.getString(R.string.tracking_notif_summary_more, changes.size - MAX_NOTIFICATION_APPS))
     }
 
     val open = Intent(context, MainActivity::class.java)
@@ -194,19 +195,23 @@ private fun showNotification(
     }.isSuccess
 }
 
-private fun TrackedAppNotification.summary(): String =
-    if (newlyAvailable) "now available" else changes.summary()
+private fun TrackedAppNotification.summary(context: Context): String =
+    if (newlyAvailable) context.getString(R.string.tracking_notif_now_available) else changes.summary(context)
 
-private fun TrackedAppChanges.summary(): String {
+private fun TrackedAppChanges.summary(context: Context): String {
     val parts = buildList {
         if (updates > 0) {
-            add("$updates new version" + if (updates == 1) "" else "s")
+            add(context.resources.getQuantityString(R.plurals.tracking_new_version_count, updates, updates))
         }
         if (newPatches > 0) {
-            add("$newPatches new patch" + if (newPatches == 1) "" else "es")
+            add(context.resources.getQuantityString(R.plurals.tracking_new_patch_count, newPatches, newPatches))
         }
     }
-    return parts.joinToString(" and ")
+    return when (parts.size) {
+        2 -> context.getString(R.string.tracking_summary_join, parts[0], parts[1])
+        1 -> parts[0]
+        else -> ""
+    }
 }
 
 private fun canPostNotifications(context: Context): Boolean {
@@ -226,10 +231,10 @@ private fun ensureNotificationChannel(context: Context) {
     manager.createNotificationChannel(
         NotificationChannel(
             CHANNEL_TRACKED_APPS,
-            "Tracked app updates",
+            context.getString(R.string.tracking_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "New versions and patches for tracked apps"
+            description = context.getString(R.string.tracking_channel_desc)
         }
     )
 }
@@ -300,9 +305,9 @@ private fun showRepatchNotification(
 ): Boolean {
     ensureNotificationChannel(context)
     val title = if (targets.size == 1) {
-        "${targets.single().second} can be re-patched"
+        context.getString(R.string.tracking_notif_repatch_single, targets.single().second)
     } else {
-        "${targets.size} tracked apps can be re-patched"
+        context.resources.getQuantityString(R.plurals.tracking_apps_repatch, targets.size, targets.size)
     }
     val open = Intent(context, RepatchActivity::class.java)
         .putExtra(RepatchActivity.EXTRA_PACKAGES, targets.map { it.first }.toTypedArray())
@@ -313,8 +318,7 @@ private fun showRepatchNotification(
         open,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val text = "Tap to queue ${targets.joinToString { it.second }} in Morphe. " +
-        "Morphe asks you to confirm before it patches."
+    val text = context.getString(R.string.tracking_notif_repatch_text, targets.joinToString { it.second })
     val notification = NotificationCompat.Builder(context, CHANNEL_TRACKED_APPS)
         .setSmallIcon(android.R.drawable.stat_sys_download_done)
         .setContentTitle(title)

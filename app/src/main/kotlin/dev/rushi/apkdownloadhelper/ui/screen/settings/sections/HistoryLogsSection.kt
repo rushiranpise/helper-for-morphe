@@ -28,14 +28,14 @@ internal fun HistoryLogsSection(
         SettingsSwitchItem(
             icon = Icons.Outlined.BugReport,
             title = stringResource(R.string.log_to_logcat),
-            subtitle = "Write logs to the system log (adb logcat).",
+            subtitle = stringResource(R.string.settings_log_to_logcat_desc),
             checked = settings.logcatLogging,
             onToggle = { onSettingsChange(settings.copy(logcatLogging = !settings.logcatLogging)) }
         )
     }
 
     if (!searchActive) {
-        SettingsSection(title = "History & logs", icon = Icons.AutoMirrored.Outlined.ViewList) {
+        SettingsSection(title = stringResource(R.string.settings_history_section), icon = Icons.AutoMirrored.Outlined.ViewList) {
             SettingsGroup {
                 listOf(
                     SettingsCategory.HISTORY,
@@ -44,8 +44,8 @@ internal fun HistoryLogsSection(
                     SettingsItem(
                         onClick = { onOpenCategory(categoryItem) },
                         icon = categoryItem.icon,
-                        title = categoryItem.title,
-                        subtitle = categoryItem.subtitle
+                        title = stringResource(categoryItem.titleRes),
+                        subtitle = stringResource(categoryItem.subtitleRes)
                     )
                 }
                 logcatSwitch()
@@ -53,7 +53,7 @@ internal fun HistoryLogsSection(
         }
     } else {
         // History and Request logs are not searchable; only the logcat switch is.
-        SettingsSection(title = "System & logs", icon = Icons.AutoMirrored.Outlined.ViewList) {
+        SettingsSection(title = stringResource(R.string.settings_system_logs_section), icon = Icons.AutoMirrored.Outlined.ViewList) {
             SettingsGroup {
                 logcatSwitch()
             }

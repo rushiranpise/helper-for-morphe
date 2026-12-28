@@ -95,15 +95,19 @@ internal fun FastModeCard(
     }
 
     if (showCancelConfirm) {
+        val fastModeLabel = stringResource(R.string.fast_mode)
         CancelDownloadDialog(
-            title = if (progress.percent != null) "Stop download?" else "Cancel ${progress.title ?: "Fast Mode"}?",
-            message = if (progress.percent != null) {
-                "The current download progress will be discarded."
+            title = if (progress.percent != null) {
+                stringResource(R.string.cancel_download_title)
             } else {
-                "The active source search will be stopped."
+                stringResource(R.string.fast_mode_cancel_title, progress.title ?: fastModeLabel)
             },
+            message = stringResource(
+                if (progress.percent != null) R.string.cancel_download_message
+                else R.string.fast_mode_search_stop_message
+            ),
             // Searching sources is cancelled, not "stopped"; a real download keeps "Stop".
-            confirmLabel = if (progress.percent != null) "Stop" else "Cancel",
+            confirmLabel = stringResource(if (progress.percent != null) R.string.cancel_download_stop else R.string.cancel),
             confirmDestructive = progress.percent != null,
             onKeepDownloading = { showCancelConfirm = false },
             onConfirmStop = {
@@ -125,7 +129,7 @@ internal fun FastModeCard(
             else listOf(DownloadSource.MORPHE_LINK) + availableSources
         }
         SettingsChoiceDialog(
-            title = "Switch source",
+            title = stringResource(R.string.fast_mode_switch_source),
             choices = switchSources.map { it.toSettingsChoice() },
             // The source that is running right now comes pre-selected
             selectedIndex = switchSources.indexOfFirst { it.label == progress.sourceLabel },
@@ -171,7 +175,7 @@ internal fun FastModeCard(
             }
             if (!showingTransfer) {
                 Text(
-                    text = progress.detail,
+                    text = progress.detail.ifEmpty { stringResource(R.string.fast_mode_starting) },
                     color = when {
                         progress.done && !progress.succeeded -> MaterialTheme.colorScheme.error
                         progress.done -> MaterialTheme.colorScheme.onSurface
@@ -211,7 +215,7 @@ internal fun FastModeCard(
                                 ThemedIcon(icon = Icons.Outlined.Tune, size = 20.dp)
                             },
                             title = progress.versionChoiceDetail
-                                ?: "Which version should Fast Mode fetch?",
+                                ?: stringResource(R.string.fast_mode_which_version),
                             titleStyle = MaterialTheme.typography.bodyMedium,
                             titleWeight = FontWeight.Normal,
                             titleColor = SemanticTone.Primary.content
@@ -241,18 +245,18 @@ internal fun FastModeCard(
                     horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
                 ) {
                     HelperButton(
-                        text = "Requested version",
+                        text = stringResource(R.string.settings_fast_mode_requested_title),
                         onClick = { onChooseVersion(FastModePolicy.REQUESTED) },
                         modifier = Modifier.weight(1f)
                     )
                     HelperButton(
-                        text = "Latest version",
+                        text = stringResource(R.string.settings_fast_mode_latest_title),
                         onClick = { onChooseVersion(FastModePolicy.LATEST) },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 HelperOutlinedButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     onClick = onCancel,
                     icon = Icons.Outlined.Close,
                     modifier = Modifier.fillMaxWidth()
@@ -276,7 +280,7 @@ internal fun FastModeCard(
                                 tint = decisionTone.accent
                             )
                         },
-                        title = progress.mismatchDetail ?: "Version code mismatch.",
+                        title = progress.mismatchDetail ?: stringResource(R.string.mismatch_version_default),
                         titleStyle = MaterialTheme.typography.bodyMedium,
                         titleWeight = FontWeight.Normal,
                         titleColor = decisionTone.content
@@ -287,12 +291,14 @@ internal fun FastModeCard(
                     horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
                 ) {
                     HelperOutlinedButton(
-                        text = "Skip to next source",
+                        text = stringResource(R.string.fast_mode_skip_to_next),
                         onClick = onSkipMismatch,
                         modifier = Modifier.weight(1f)
                     )
                     DialogButton(
-                        text = if (captchaDecision) "Solve captcha" else "Use this version",
+                        text = stringResource(
+                            if (captchaDecision) R.string.fast_mode_solve_captcha else R.string.fast_mode_use_this_version
+                        ),
                         onClick = onUseMismatch,
                         modifier = Modifier.weight(1f),
                         filled = true,
@@ -301,7 +307,7 @@ internal fun FastModeCard(
                     )
                 }
                 HelperOutlinedButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     onClick = onCancel,
                     icon = Icons.Outlined.Close,
                     modifier = Modifier.fillMaxWidth()
@@ -333,7 +339,7 @@ internal fun FastModeCard(
                 )
             } else if (!progress.done) {
                 DownloadPillButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     icon = Icons.Outlined.Close,
                     onClick = { showCancelConfirm = true },
                     primary = false,

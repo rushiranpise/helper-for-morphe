@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import dev.rushi.apkdownloadhelper.MORPHE_MANAGER_PACKAGES
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.updater.ShizukuHelper
 
 internal fun openAddSource(context: Context, addUrl: String) {
@@ -26,20 +27,20 @@ internal fun openVirusTotalPage(context: Context, sha256: String) {
     ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
     runCatching { context.startActivity(open) }
         .onFailure {
-            Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.toast_no_browser_available, Toast.LENGTH_SHORT).show()
         }
 }
 
 internal fun handleShizukuAction(context: Context, status: Int) {
     when (status) {
         ShizukuHelper.READY -> {
-            Toast.makeText(context, "Shizuku is ready.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.toast_shizuku_ready, Toast.LENGTH_SHORT).show()
         }
         ShizukuHelper.PERMISSION_REQUIRED -> ShizukuHelper.requestPermission()
         ShizukuHelper.NOT_RUNNING,
         ShizukuHelper.NOT_INSTALLED -> ShizukuHelper.openManager(context)
         else -> {
-            Toast.makeText(context, "This Shizuku version is not supported.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.toast_shizuku_not_supported, Toast.LENGTH_SHORT).show()
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -88,13 +90,13 @@ internal fun HelperDetailsTabContent(onOpenUpdates: () -> Unit) {
             HelperLogo()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Morphe",
+                    text = stringResource(R.string.helper_morphe_wordmark),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Helper",
+                    text = stringResource(R.string.helper),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -114,13 +116,13 @@ internal fun HelperDetailsTabContent(onOpenUpdates: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Version",
+                        text = stringResource(R.string.version),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     if (isPrerelease) {
-                        StatusBadge(text = "Pre-release", tone = SemanticTone.Warning)
+                        StatusBadge(text = stringResource(R.string.settings_details_pre_release), tone = SemanticTone.Warning)
                     }
                 }
                 Text(
@@ -143,7 +145,7 @@ internal fun HelperDetailsTabContent(onOpenUpdates: () -> Unit) {
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Update available: v${latest.version}",
+                            text = stringResource(R.string.settings_details_update_available, latest.version),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -151,7 +153,7 @@ internal fun HelperDetailsTabContent(onOpenUpdates: () -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                         StatusBadge(
-                            text = "Update",
+                            text = stringResource(R.string.settings_details_update_action),
                             tone = SemanticTone.Primary,
                             onClick = onOpenUpdates
                         )
@@ -161,31 +163,31 @@ internal fun HelperDetailsTabContent(onOpenUpdates: () -> Unit) {
         }
 
         // Official links
-        SettingsSection(title = "Official links", icon = Icons.Outlined.Link) {
+        SettingsSection(title = stringResource(R.string.settings_details_official_links), icon = Icons.Outlined.Link) {
             Column(verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)) {
                 LinkButton(
                     icon = Icons.Outlined.FavoriteBorder,
-                    label = "Donate",
+                    label = stringResource(R.string.settings_details_donate),
                     onClick = { openExternal(context, URL_DONATE) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)) {
                     LinkButton(
                         icon = Icons.Outlined.Language,
-                        label = "Website",
+                        label = stringResource(R.string.settings_details_website),
                         onClick = { openExternal(context, URL_WEBSITE) },
                         modifier = Modifier.weight(1f)
                     )
                     LinkButton(
                         icon = Icons.Outlined.Code,
-                        label = "GitHub",
+                        label = stringResource(R.string.settings_details_github),
                         onClick = { openExternal(context, URL_GITHUB) },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 LinkButton(
                     icon = Icons.Outlined.Groups,
-                    label = "Contributors",
+                    label = stringResource(R.string.contributors),
                     onClick = { showContributors = true },
                     modifier = Modifier.fillMaxWidth()
                 )

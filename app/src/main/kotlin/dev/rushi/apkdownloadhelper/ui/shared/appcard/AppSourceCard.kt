@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.shared.appcard
 
+import androidx.compose.ui.res.pluralStringResource
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -171,9 +173,11 @@ internal fun AppSourceCard(
             // 2. Soft-Tinted Segmented Metadata Pills (Dead-centered icons & text)
             val metaItems = buildList {
                 add(
-                    Icons.Outlined.Extension to (
-                            "${source.patches.size} " + if (source.patches.size == 1) "patch" else "patches"
-                            )
+                    Icons.Outlined.Extension to pluralStringResource(
+                        R.plurals.common_patch_count,
+                        source.patches.size,
+                        source.patches.size
+                    )
                 )
                 bundleVersion?.let { ver ->
                     add(Icons.Outlined.Dns to ver)
@@ -198,11 +202,14 @@ internal fun AppSourceCard(
             }
 
             // 3. Supported App Versions from patches-list.json (falls back to "Any version")
+            val loadingLabel = stringResource(R.string.loading)
+            val unavailableLabel = stringResource(R.string.unavailable)
+            val anyVersionLabel = stringResource(R.string.version_any)
             val versionsToDisplay = when {
                 supportedAppVersions.isNotEmpty() -> supportedAppVersions
-                liveVersions == null -> listOf("Loading…")
-                liveVersionsUnavailable -> listOf("Unavailable")
-                else -> listOf("Any version")
+                liveVersions == null -> listOf(loadingLabel)
+                liveVersionsUnavailable -> listOf(unavailableLabel)
+                else -> listOf(anyVersionLabel)
             }
             ExpandableVersionRow(
                 versions = versionsToDisplay,
@@ -213,14 +220,14 @@ internal fun AppSourceCard(
                 expanded = expandedVersionKeys[source.repo] == true,
                 onExpandedChange = { expandedVersionKeys[source.repo] = it },
                 containerColorFor = { ver ->
-                    if (ver == "Any version" || ver == "Loading…") {
+                    if (ver == anyVersionLabel || ver == loadingLabel) {
                         colors.surfaceVariant.copy(alpha = 0.45f)
                     } else {
                         colors.primaryContainer
                     }
                 },
                 contentColorFor = { ver ->
-                    if (ver == "Any version" || ver == "Loading…") {
+                    if (ver == anyVersionLabel || ver == loadingLabel) {
                         colors.onSurfaceVariant
                     } else {
                         colors.onPrimaryContainer
@@ -236,15 +243,18 @@ internal fun AppSourceCard(
                 val isPrimary: Boolean,
                 val onClick: () -> Unit
             )
+            val repoLabel = stringResource(R.string.app_detail_repo_label)
+            val patchesLabel = stringResource(R.string.app_detail_patches_label)
+            val addLabel = stringResource(R.string.app_detail_source_add)
             val repoDesc = stringResource(R.string.open_repo)
             val addDesc = stringResource(R.string.add_to_morphe)
             val actionSpecs = buildList {
                 source.webUrl?.takeIf { it.isNotBlank() }?.let { webUrl ->
-                    add(SourceActionSpec("Repo", Icons.Outlined.OpenInNew, repoDesc, false) { onOpenUrl(webUrl) })
+                    add(SourceActionSpec(repoLabel, Icons.Outlined.OpenInNew, repoDesc, false) { onOpenUrl(webUrl) })
                 }
-                add(SourceActionSpec("Patches", Icons.Outlined.Extension, "Patches", false, onViewPatches))
+                add(SourceActionSpec(patchesLabel, Icons.Outlined.Extension, patchesLabel, false, onViewPatches))
                 source.addUrl?.takeIf { it.isNotBlank() }?.let { addUrl ->
-                    add(SourceActionSpec("Add", Icons.Outlined.Add, addDesc, true) { onAddToMorphe(addUrl) })
+                    add(SourceActionSpec(addLabel, Icons.Outlined.Add, addDesc, true) { onAddToMorphe(addUrl) })
                 }
             }
             Row(
@@ -337,8 +347,10 @@ internal fun AppSourceCard(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "Same patches from other " +
-                                        (if (mirrors.size == 1) "repo" else "repos"),
+                                text = pluralStringResource(
+                                    R.plurals.app_detail_same_patches_other_repos,
+                                    mirrors.size
+                                ),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                                         includeFontPadding = false
@@ -371,7 +383,10 @@ internal fun AppSourceCard(
                             }
                             Icon(
                                 imageVector = Icons.Outlined.ExpandMore,
-                                contentDescription = if (mirrorsExpanded) "Collapse mirrors" else "Expand mirrors",
+                                contentDescription = stringResource(
+                                    if (mirrorsExpanded) R.string.app_detail_mirror_collapse
+                                    else R.string.app_detail_mirror_expand
+                                ),
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier
                                     .size(18.dp)
@@ -386,7 +401,7 @@ internal fun AppSourceCard(
                                 val mirrorVersion = bundleVersionOf(mirror.latestChanges)
                                 val mirrorDate = formatReleaseDate(releaseDateOf(mirror.latestChanges))
                                 val mirrorMeta = listOfNotNull(
-                                    "${mirror.patches.size} " + if (mirror.patches.size == 1) "patch" else "patches",
+                                    pluralStringResource(R.plurals.common_patch_count, mirror.patches.size, mirror.patches.size),
                                     mirrorVersion,
                                     mirrorDate
                                 ).joinToString(" · ")
@@ -415,11 +430,11 @@ internal fun AppSourceCard(
                                 }
                                 val mirrorVersionsToDisplay = when {
                                     mirrorSupportedVersions.isNotEmpty() -> mirrorSupportedVersions
-                                    liveMirrorVersions == null -> listOf("Loading…")
+                                    liveMirrorVersions == null -> listOf(loadingLabel)
                                     mirrorVersionsUnavailable && supportedAppVersions.isNotEmpty() ->
                                         supportedAppVersions
-                                    mirrorVersionsUnavailable -> listOf("Unavailable")
-                                    else -> listOf("Any version")
+                                    mirrorVersionsUnavailable -> listOf(unavailableLabel)
+                                    else -> listOf(anyVersionLabel)
                                 }
 
                                 Column(
@@ -473,14 +488,14 @@ internal fun AppSourceCard(
                                         expanded = expandedVersionKeys["${source.repo}->${mirror.repo}"] == true,
                                         onExpandedChange = { expandedVersionKeys["${source.repo}->${mirror.repo}"] = it },
                                         containerColorFor = { ver ->
-                                            if (ver == "Any version" || ver == "Loading…" || ver == "Unavailable") {
+                                            if (ver == anyVersionLabel || ver == loadingLabel || ver == unavailableLabel) {
                                                 colors.surfaceVariant.copy(alpha = 0.45f)
                                             } else {
                                                 colors.primaryContainer
                                             }
                                         },
                                         contentColorFor = { ver ->
-                                            if (ver == "Any version" || ver == "Loading…" || ver == "Unavailable") {
+                                            if (ver == anyVersionLabel || ver == loadingLabel || ver == unavailableLabel) {
                                                 colors.onSurfaceVariant
                                             } else {
                                                 colors.onPrimaryContainer
@@ -490,11 +505,11 @@ internal fun AppSourceCard(
 
                                     val mirrorActions = buildList {
                                         mirror.webUrl?.takeIf { it.isNotBlank() }?.let { webUrl ->
-                                            add(SourceActionSpec("Repo", Icons.Outlined.OpenInNew, "Open ${mirror.repo}", false) { onOpenUrl(webUrl) })
+                                            add(SourceActionSpec(repoLabel, Icons.Outlined.OpenInNew, stringResource(R.string.app_detail_open_repo, mirror.repo), false) { onOpenUrl(webUrl) })
                                         }
-                                        add(SourceActionSpec("Patches", Icons.Outlined.Extension, "View ${mirror.repo} patches", false) { onViewMirrorPatches(mirror) })
+                                        add(SourceActionSpec(patchesLabel, Icons.Outlined.Extension, stringResource(R.string.app_detail_view_repo_patches, mirror.repo), false) { onViewMirrorPatches(mirror) })
                                         mirror.addUrl?.takeIf { it.isNotBlank() }?.let { addUrl ->
-                                            add(SourceActionSpec("Add", Icons.Outlined.Add, "Add ${mirror.repo} to Morphe", true) { onAddToMorphe(addUrl) })
+                                            add(SourceActionSpec(addLabel, Icons.Outlined.Add, stringResource(R.string.app_detail_add_repo_to_morphe, mirror.repo), true) { onAddToMorphe(addUrl) })
                                         }
                                     }
                                     Row(

@@ -27,7 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import dev.rushi.apkdownloadhelper.R
 import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.ui.theme.SearchFieldStyle
 
@@ -92,7 +94,7 @@ internal fun SearchField(
             if (query.isNotEmpty()) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
-                    contentDescription = "Clear search",
+                    contentDescription = stringResource(R.string.clear_search),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(SearchFieldStyle.IconSize)

@@ -41,7 +41,7 @@ internal fun AdvancedTabContent(
     if (policyDialog) {
         SettingsChoiceDialog(
             title = stringResource(R.string.connection),
-            choices = policies.map { SettingsChoice(it.icon(), it.title, it.description) },
+            choices = policies.map { SettingsChoice(it.icon(), stringResource(it.titleRes), stringResource(it.descriptionRes)) },
             selectedIndex = policies.indexOf(settings.networkPolicy),
             onSelect = { index ->
                 onSettingsChange(settings.copy(networkPolicy = policies[index]))
@@ -55,26 +55,26 @@ internal fun AdvancedTabContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SettingsSection(title = "Network routing", icon = Icons.Outlined.NetworkCheck) {
+        SettingsSection(title = stringResource(R.string.settings_network_routing_section), icon = Icons.Outlined.NetworkCheck) {
             SettingsGroup {
                 SettingsItem(
                     icon = settings.networkPolicy.icon(),
                     title = stringResource(R.string.network_policy),
-                    subtitle = settings.networkPolicy.description,
+                    subtitle = stringResource(settings.networkPolicy.descriptionRes),
                     onClick = { policyDialog = true },
-                    trailingContent = { SettingsValueText(settings.networkPolicy.title) }
+                    trailingContent = { SettingsValueText(stringResource(settings.networkPolicy.titleRes)) }
                 )
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Dns,
                     title = stringResource(R.string.adguard_dns),
-                    subtitle = "Blocks ads and trackers on download pages.",
+                    subtitle = stringResource(R.string.settings_network_adguard_desc),
                     checked = settings.adGuardDns,
                     onToggle = { onSettingsChange(settings.copy(adGuardDns = !settings.adGuardDns)) }
                 )
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Explore,
-                    title = "Use Morphe's resolver",
-                    subtitle = "Ask Morphe where its own download dialog would go.",
+                    title = stringResource(R.string.settings_network_morphe_resolver),
+                    subtitle = stringResource(R.string.settings_network_morphe_resolver_desc),
                     checked = settings.useMorpheResolver,
                     onToggle = { onSettingsChange(settings.copy(useMorpheResolver = !settings.useMorpheResolver)) }
                 )

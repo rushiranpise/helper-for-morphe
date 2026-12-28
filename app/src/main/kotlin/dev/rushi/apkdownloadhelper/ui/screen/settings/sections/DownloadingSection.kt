@@ -54,7 +54,7 @@ internal fun DownloadingSection(
         SettingsChoiceDialog(
             title = stringResource(R.string.select_version_to_fetch),
             choices = fastPolicies.map { policy ->
-                SettingsChoice(Icons.Outlined.Tune, policy.title, policy.description)
+                SettingsChoice(Icons.Outlined.Tune, stringResource(policy.titleRes), stringResource(policy.descriptionRes))
             },
             selectedIndex = fastPolicies.indexOf(settings.fastModePolicy),
             onSelect = { index ->
@@ -66,7 +66,7 @@ internal fun DownloadingSection(
     }
 
     if (!searchActive) {
-        SettingsSection(title = "Downloading", icon = Icons.Outlined.SdStorage) {
+        SettingsSection(title = stringResource(R.string.settings_cat_downloads_title), icon = Icons.Outlined.SdStorage) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Bolt,
@@ -96,38 +96,38 @@ internal fun DownloadingSection(
                         icon = Icons.Outlined.Tune,
                         title = stringResource(R.string.select_version_to_fetch),
                         onClick = { fastModePolicyDialog = true },
-                        trailingContent = { SettingsValueText(settings.fastModePolicy.title) }
+                        trailingContent = { SettingsValueText(stringResource(settings.fastModePolicy.titleRes)) }
                     )
                 }
                 SettingsItem(
                     onClick = { onOpenCategory(SettingsCategory.DOWNLOADS) },
                     icon = SettingsCategory.DOWNLOADS.icon,
-                    title = SettingsCategory.DOWNLOADS.title,
-                    subtitle = SettingsCategory.DOWNLOADS.subtitle
+                    title = stringResource(SettingsCategory.DOWNLOADS.titleRes),
+                    subtitle = stringResource(SettingsCategory.DOWNLOADS.subtitleRes)
                 )
             }
         }
     } else {
         // Search mode: Fast mode items stay searchable, then the subpage matches.
         SettingsSection(
-            title = "Downloading",
+            title = stringResource(R.string.settings_cat_downloads_title),
             icon = Icons.Outlined.SdStorage,
             onTitleClick = { onOpenCategory(SettingsCategory.DOWNLOADS) }
         ) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Bolt,
-                    title = "Enable Fast mode",
-                    subtitle = "Auto-fetch a version across sources and return it automatically.",
+                    title = stringResource(R.string.enable_fast_mode),
+                    subtitle = stringResource(R.string.enable_fast_mode_subtitle),
                     checked = settings.fastMode,
                     onToggle = { onSettingsChange(settings.copy(fastMode = !settings.fastMode)) }
                 )
                 if (settings.fastMode) {
                     SettingsItem(
                         icon = Icons.Outlined.Tune,
-                        title = "Which version to fetch",
+                        title = stringResource(R.string.settings_downloading_which_version),
                         onClick = { fastModePolicyDialog = true },
-                        trailingContent = { SettingsValueText(settings.fastModePolicy.title) }
+                        trailingContent = { SettingsValueText(stringResource(settings.fastModePolicy.titleRes)) }
                     )
                 }
             }

@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.findapps
 
+import androidx.compose.ui.res.pluralStringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -176,7 +178,7 @@ internal fun SourcePatchesScreen(
                         if (patchQuery.isBlank()) {
                             stringResource(R.string.no_patches_listed_for_this_source)
                         } else {
-                            "No patches match \"$patchQuery\"."
+                            stringResource(R.string.source_patches_empty_search, patchQuery)
                         }
                     )
                 }
@@ -246,11 +248,14 @@ internal fun SourcePatchesScreen(
                                 ?.takeIf { it.isNotEmpty() }
                                 ?: patch.versions.takeIf { it.isNotEmpty() }
 
+                            val loadingLabel = stringResource(R.string.loading)
+                            val unavailableLabel = stringResource(R.string.unavailable)
+                            val anyVersionLabel = stringResource(R.string.version_any)
                             val versionsToShow = when {
                                 !resolvedVersions.isNullOrEmpty() -> resolvedVersions.orEmpty()
-                                liveVersions == null -> listOf("Loading…")
-                                liveVersionsUnavailable -> listOf("Unavailable")
-                                else -> listOf("Any version")
+                                liveVersions == null -> listOf(loadingLabel)
+                                liveVersionsUnavailable -> listOf(unavailableLabel)
+                                else -> listOf(anyVersionLabel)
                             }
 
                             val patchKey = "${patch.name}_$originalNumber"
@@ -263,14 +268,14 @@ internal fun SourcePatchesScreen(
                                 expanded = expandedPatchVersionKeys[patchKey] == true,
                                 onExpandedChange = { expandedPatchVersionKeys[patchKey] = it },
                                 containerColorFor = { ver ->
-                                    if (ver == "Any version" || ver == "Loading…" || ver == "Unavailable") {
+                                    if (ver == anyVersionLabel || ver == loadingLabel || ver == unavailableLabel) {
                                         colors.surfaceVariant.copy(alpha = 0.45f)
                                     } else {
                                         colors.primaryContainer
                                     }
                                 },
                                 contentColorFor = { ver ->
-                                    if (ver == "Any version" || ver == "Loading…" || ver == "Unavailable") {
+                                    if (ver == anyVersionLabel || ver == loadingLabel || ver == unavailableLabel) {
                                         colors.onSurfaceVariant
                                     } else {
                                         colors.onPrimaryContainer
@@ -353,14 +358,14 @@ internal fun SourcePatchesScreen(
                         SearchField(
                             query = patchQuery,
                             onQueryChange = { patchQuery = it },
-                            placeholder = "Search patches or versions",
+                            placeholder = stringResource(R.string.source_patches_search_placeholder),
                             focusRequester = searchFocusRequester,
                             modifier = Modifier.weight(1f)
                         )
 
                         GlassHeaderButton(
                             icon = Icons.Outlined.SearchOff,
-                            contentDescription = "Close search",
+                            contentDescription = stringResource(R.string.close_search),
                             active = true,
                             onClick = {
                                 patchQuery = ""
@@ -391,8 +396,11 @@ internal fun SourcePatchesScreen(
                                 modifier = Modifier.basicMarquee()
                             )
                             Text(
-                                text = "${source.patches.size} " +
-                                        if (source.patches.size == 1) "patch" else "patches",
+                                text = pluralStringResource(
+                                    R.plurals.common_patch_count,
+                                    source.patches.size,
+                                    source.patches.size
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,
@@ -402,7 +410,7 @@ internal fun SourcePatchesScreen(
 
                         GlassHeaderButton(
                             icon = Icons.Outlined.Search,
-                            contentDescription = "Search patches",
+                            contentDescription = stringResource(R.string.source_patches_search_desc),
                             onClick = { searchExpanded = true }
                         )
                     }

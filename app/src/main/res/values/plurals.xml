@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- ==================== App & Notifications ==================== -->
+    <plurals name="helper_source_needs_choice">
+        <item quantity="one">%1$s needs a choice: %2$d candidate for %3$s.</item>
+        <item quantity="other">%1$s needs a choice: %2$d candidates for %3$s.</item>
+    </plurals>
+    <plurals name="tracking_apps_available">
+        <item quantity="one">%1$d tracked app is now available</item>
+        <item quantity="other">%1$d tracked apps are now available</item>
+    </plurals>
+    <plurals name="tracking_apps_changes">
+        <item quantity="one">%1$d tracked app has changes</item>
+        <item quantity="other">%1$d tracked apps have changes</item>
+    </plurals>
+    <plurals name="tracking_apps_repatch">
+        <item quantity="one">%1$d tracked app can be re-patched</item>
+        <item quantity="other">%1$d tracked apps can be re-patched</item>
+    </plurals>
+    <plurals name="tracking_new_patch_count">
+        <item quantity="one">%1$d new patch</item>
+        <item quantity="other">%1$d new patches</item>
+    </plurals>
+    <plurals name="tracking_new_version_count">
+        <item quantity="one">%1$d new version</item>
+        <item quantity="other">%1$d new versions</item>
+    </plurals>
+
+<!-- ==================== App Detail Screen ==================== -->
+    <plurals name="app_detail_same_patches_other_repos">
+        <item quantity="one">Same patches from other repo</item>
+        <item quantity="other">Same patches from other repos</item>
+    </plurals>
+    <plurals name="app_detail_version_count">
+        <item quantity="one">%1$d version</item>
+        <item quantity="other">%1$d versions</item>
+    </plurals>
+
+<!-- ==================== Common / Shared ==================== -->
+    <plurals name="common_commit_count">
+        <item quantity="one">%1$d commit</item>
+        <item quantity="other">%1$d commits</item>
+    </plurals>
+    <plurals name="common_patch_count">
+        <item quantity="one">%1$d patch</item>
+        <item quantity="other">%1$d patches</item>
+    </plurals>
+    <plurals name="common_source_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+    <plurals name="scan_more_engines">
+        <item quantity="one">+%1$d more engine</item>
+        <item quantity="other">+%1$d more engines</item>
+    </plurals>
+
+<!-- ==================== Find Apps Screen ==================== -->
+    <plurals name="find_apps_new_patch_count">
+        <item quantity="one">%1$d new patch</item>
+        <item quantity="other">%1$d new patches</item>
+    </plurals>
+    <plurals name="find_apps_update_count">
+        <item quantity="one">%1$d update</item>
+        <item quantity="other">%1$d updates</item>
+    </plurals>
+    <plurals name="find_apps_waiting_tracked_packages">
+        <item quantity="one">Waiting for %1$d tracked package to appear in the Morphe index.</item>
+        <item quantity="other">Waiting for %1$d tracked packages to appear in the Morphe index.</item>
+    </plurals>
+
+<!-- ==================== Helper Screen ==================== -->
+    <plurals name="helper_could_not_delete_files">
+        <item quantity="one">Could not delete %1$d file</item>
+        <item quantity="other">Could not delete %1$d files</item>
+    </plurals>
+    <plurals name="helper_delete_files_message">
+        <item quantity="one">Delete %1$d selected file from storage?</item>
+        <item quantity="other">Delete %1$d selected files from storage?</item>
+    </plurals>
+    <plurals name="helper_delete_files_title">
+        <item quantity="one">Delete file?</item>
+        <item quantity="other">Delete %1$d files?</item>
+    </plurals>
+    <plurals name="helper_deleted_files">
+        <item quantity="one">Deleted %1$d file</item>
+        <item quantity="other">Deleted %1$d files</item>
+    </plurals>
+    <plurals name="helper_share_files">
+        <item quantity="one">Share %1$d file</item>
+        <item quantity="other">Share %1$d files</item>
+    </plurals>
+
+<!-- ==================== Settings Screen ==================== -->
+    <plurals name="settings_download_connections_desc">
+        <item quantity="one">Use up to %1$d parallel connection. File size can reduce this.</item>
+        <item quantity="other">Use up to %1$d parallel connections. File size can reduce this.</item>
+    </plurals>
+    <plurals name="settings_download_connections_title">
+        <item quantity="one">%1$d connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
+
+</resources>

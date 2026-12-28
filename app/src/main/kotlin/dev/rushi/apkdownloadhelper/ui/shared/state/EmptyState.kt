@@ -70,7 +70,7 @@ internal fun EmptyLaunchState(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Open Morphe Manager",
+                text = stringResource(R.string.open_morphe_manager),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )

@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.model
 
+import android.content.Context
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
 
 internal sealed interface UiState {
@@ -53,21 +55,22 @@ internal data class FastModeNoMatchSummary(val message: String, val logLine: Str
  * about the build, so when some sources failed the message must not claim none has it.
  */
 internal fun fastModeNoMatchSummary(
+    context: Context,
     anyLookupCompleted: Boolean,
     anyLookupFailed: Boolean,
     versionLabel: String
 ): FastModeNoMatchSummary = when {
     !anyLookupCompleted -> FastModeNoMatchSummary(
-        "No source could be checked for $versionLabel.",
-        "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
+        context.getString(R.string.ui_no_source_checked, versionLabel),
+        context.getString(R.string.ui_no_source_log_all_failed)
     )
     anyLookupFailed -> FastModeNoMatchSummary(
-        "No checked source had the exact version $versionLabel, and some sources could not be checked.",
-        "Fast Mode: no checked source had the exact version; some lookups failed. Use the sources below."
+        context.getString(R.string.ui_no_source_exact_partial, versionLabel),
+        context.getString(R.string.ui_no_source_log_partial)
     )
     else -> FastModeNoMatchSummary(
-        "No source had the exact version $versionLabel.",
-        "Fast Mode: no source had the exact version. Use the sources below."
+        context.getString(R.string.ui_no_source_exact, versionLabel),
+        context.getString(R.string.ui_no_source_log_none)
     )
 }
 
@@ -79,7 +82,7 @@ internal data class SwitchCandidatePrompt(
 
 internal data class FastModeProgress(
     val sourceLabel: String? = null,
-    val detail: String = "Starting…",
+    val detail: String = "",
     val percent: Int? = null,
     val speedBytesPerSec: Double = 0.0,
     val etaMs: Long? = null,

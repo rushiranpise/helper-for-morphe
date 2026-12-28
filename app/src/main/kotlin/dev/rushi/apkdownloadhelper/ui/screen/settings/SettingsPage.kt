@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -114,7 +117,7 @@ internal fun SettingsPage(
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
-                    InfoCard("No settings match \"$query\".")
+                    InfoCard(stringResource(R.string.settings_empty_search, query))
                 }
             }
         }
@@ -126,12 +129,12 @@ internal fun SettingsPage(
             onSearchExpandedChange = { searchExpanded = it },
             query = query,
             onQueryChange = { query = it },
-            searchPlaceholder = "Search settings",
+            searchPlaceholder = stringResource(R.string.settings_search_placeholder),
             onHeaderHeightChanged = { headerHeightDp = it },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             Text(
-                text = "Settings",
+                text = stringResource(R.string.settings),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
@@ -153,7 +156,7 @@ internal fun SubpageMatchSection(
     content: @Composable () -> Unit
 ) {
     SettingsSection(
-        title = category.title,
+        title = stringResource(category.titleRes),
         icon = category.icon,
         onTitleClick = { onOpenCategory(category) }
     ) {

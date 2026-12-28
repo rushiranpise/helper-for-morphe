@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.shared.download
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -131,21 +134,21 @@ internal fun CandidateCard(
 
         if (candidate.directDownload) {
             ModePrimaryPillButton(
-                text = "Download",
+                text = stringResource(R.string.download),
                 icon = Icons.Outlined.Download,
                 onClick = onDownload,
                 modifier = Modifier.fillMaxWidth()
             )
         } else if (candidate.option == CandidateOption.MANUAL) {
             ModePrimaryPillButton(
-                text = "Pick downloaded APK",
+                text = stringResource(R.string.candidate_pick_downloaded),
                 icon = Icons.Outlined.FolderOpen,
                 onClick = onPickDownloadedFile,
                 modifier = Modifier.fillMaxWidth()
             )
             if (showUseInstalledApp) {
                 ModeSecondaryPillButton(
-                    text = "Use installed app",
+                    text = stringResource(R.string.candidate_use_installed),
                     icon = Icons.Outlined.CheckCircle,
                     onClick = onUseInstalledApp,
                     modifier = Modifier.fillMaxWidth()
@@ -156,14 +159,14 @@ internal fun CandidateCard(
                 candidate.source != DownloadSource.PLAY
             ) {
                 ModePrimaryPillButton(
-                    text = "Solve captcha in app",
+                    text = stringResource(R.string.candidate_solve_captcha),
                     icon = Icons.Outlined.VerifiedUser,
                     onClick = { onSolveCaptcha(candidate) },
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 ModeSecondaryPillButton(
-                    text = "Open in app",
+                    text = stringResource(R.string.candidate_open_in_app),
                     icon = Icons.Outlined.OpenInBrowser,
                     onClick = {
                         if (candidate.source == DownloadSource.PLAY) {
@@ -178,7 +181,7 @@ internal fun CandidateCard(
             }
             if (showUseInstalledApp) {
                 ModePrimaryPillButton(
-                    text = "Use installed app",
+                    text = stringResource(R.string.candidate_use_installed),
                     icon = Icons.Outlined.CheckCircle,
                     onClick = onUseInstalledApp,
                     modifier = Modifier.fillMaxWidth()
@@ -353,7 +356,7 @@ internal fun CandidateInfoChips(request: HelperRequest, candidate: DownloadCandi
             StatusBadgeRow(modifier = Modifier.fillMaxWidth()) {
                 candidate.versionCode?.let { code ->
                     StatusBadge(
-                        text = "Build $code",
+                        text = stringResource(R.string.build_number, code.toString()),
                         containerColor = if (versionCodeMatches) {
                             scheme.surfaceVariant.copy(alpha = 0.55f)
                         } else {
@@ -375,7 +378,7 @@ internal fun CandidateInfoChips(request: HelperRequest, candidate: DownloadCandi
                 }
                 candidate.variantNumber?.let { number ->
                     StatusBadge(
-                        text = "Variant $number",
+                        text = stringResource(R.string.candidate_variant_number, number),
                         containerColor = scheme.surfaceVariant.copy(alpha = 0.55f),
                         contentColor = scheme.onSurfaceVariant
                     )
@@ -437,8 +440,16 @@ internal fun CandidateMatchBox(match: CandidateMatchSummary) {
                 val requestedValue = parsed.groupValues[2].trim()
                 val foundValue = parsed.groupValues[3].trim()
                 val showFieldSuffix = match.details.size > 1
-                val requestedLabel = if (showFieldSuffix) "Requested ${fieldLabel.lowercase()}" else "Requested"
-                val foundLabel = if (showFieldSuffix) "Found ${fieldLabel.lowercase()}" else "Found"
+                val requestedLabel = if (showFieldSuffix) {
+                    stringResource(R.string.requested_field, fieldLabel.lowercase())
+                } else {
+                    stringResource(R.string.requested)
+                }
+                val foundLabel = if (showFieldSuffix) {
+                    stringResource(R.string.found_field, fieldLabel.lowercase())
+                } else {
+                    stringResource(R.string.found)
+                }
 
                 Column(
                     modifier = Modifier
