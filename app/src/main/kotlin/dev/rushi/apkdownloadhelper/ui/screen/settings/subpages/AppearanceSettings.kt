@@ -63,7 +63,7 @@ internal fun AppearanceTabContent(
                     stringResource(R.string.settings_theme_system_title),
                     stringResource(R.string.settings_theme_light_title),
                     stringResource(R.string.settings_theme_dark_title),
-                    stringResource(R.string.settings_theme_style_morphe_title),
+                    stringResource(R.string.helper_morphe_wordmark),
                     stringResource(R.string.settings_theme_style_material_you_title),
                     stringResource(R.string.settings_theme_style_monochrome_title)
                 )

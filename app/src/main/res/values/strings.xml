@@ -685,7 +685,6 @@
     <string name="settings_theme_style_monochrome_desc">Neutral greys with no colour accent.</string>
     <string name="settings_theme_style_monochrome_title">Monochrome</string>
     <string name="settings_theme_style_morphe_desc">The app\'s own blue palette, light or dark. Pick your own accent below.</string>
-    <string name="settings_theme_style_morphe_title">Morphe</string>
     <string name="settings_theme_system_desc">Follow the device\'s dark / light setting.</string>
     <string name="settings_theme_system_title">System</string>
     <string name="settings_update_auto_check">Check automatically</string>

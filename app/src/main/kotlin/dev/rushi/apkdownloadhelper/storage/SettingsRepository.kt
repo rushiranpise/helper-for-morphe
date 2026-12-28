@@ -254,7 +254,7 @@ internal enum class ThemeStyle(
     @param:StringRes val descriptionRes: Int
 ) {
     MORPHE(
-        titleRes = R.string.settings_theme_style_morphe_title,
+        titleRes = R.string.helper_morphe_wordmark,
         descriptionRes = R.string.settings_theme_style_morphe_desc
     ),
     MATERIAL_YOU(
