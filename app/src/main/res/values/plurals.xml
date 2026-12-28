@@ -2,10 +2,6 @@
 <resources>
 
     <!-- ==================== App & Notifications ==================== -->
-    <plurals name="helper_source_needs_choice">
-        <item quantity="one">%1$s needs a choice: %2$d candidate for %3$s.</item>
-        <item quantity="other">%1$s needs a choice: %2$d candidates for %3$s.</item>
-    </plurals>
     <plurals name="tracking_apps_available">
         <item quantity="one">%1$d tracked app is now available</item>
         <item quantity="other">%1$d tracked apps are now available</item>

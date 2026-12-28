@@ -1220,10 +1220,8 @@ class MainActivity : ComponentActivity() {
         val activeRequest = request ?: return
         uiState = UiState.Ready(initialCandidateResult(activeRequest))
         appendLog(
-            getString(
-                R.string.log_ready_manual_links,
-                DownloadSource.entries.count { it !in effectiveDisabledSources }
-            )
+            "Ready. Manual links prepared for " +
+                "${DownloadSource.entries.count { it !in effectiveDisabledSources }} sources."
         )
     }
 
@@ -1236,7 +1234,7 @@ class MainActivity : ComponentActivity() {
             updateResolveState(source, option, state)
             return
         }
-        appendLog(getString(R.string.log_checking_option_from_source, option.labelForLogs, source.label))
+        appendLog("Checking ${option.labelForLogs} from ${source.label}.")
         updateResolveState(source, option, ResolveState.Loading)
         lifecycleScope.launch {
             val resolved = withContext(Dispatchers.IO) {
@@ -1384,7 +1382,7 @@ class MainActivity : ComponentActivity() {
         }
         fastModeRunPolicy = policy
         appendLog(
-            getString(R.string.log_fast_mode_retry_sources, label, sources.joinToString { it.label })
+            "Fast Mode retry for $label: " + sources.joinToString { it.label } + "."
         )
         uiState = UiState.FastMode(FastModeProgress(detail = getString(R.string.fast_mode_retrying, label)))
         lifecycleScope.launch {
@@ -1407,11 +1405,8 @@ class MainActivity : ComponentActivity() {
         lastFailureOption = null
         DownloadJobManager.clearEvent()
         appendLog(
-            getString(
-                R.string.log_retrying_list,
-                label,
-                attempts.joinToString { "${it.source.label} ${it.option.labelForLogs}" }
-            )
+            "Retrying $label: " +
+                attempts.joinToString { "${it.source.label} ${it.option.labelForLogs}" } + "."
         )
         uiState = UiState.FastMode(
             FastModeProgress(
@@ -1434,7 +1429,7 @@ class MainActivity : ComponentActivity() {
                 CandidateOption.REQUESTED -> attempt.option
                 CandidateOption.MANUAL -> defaultRetryOption()
             }
-            appendLog(getString(R.string.log_resolving_again, attempt.source.label, option.labelForLogs))
+            appendLog("Retrying ${attempt.source.label} for ${option.labelForLogs}…")
             uiState = UiState.FastMode(
                 FastModeProgress(
                     title = getString(R.string.fast_mode_retrying_title),
@@ -1458,18 +1453,14 @@ class MainActivity : ComponentActivity() {
             if (candidate == null) {
                 recordFailedAttempt(attempt.source, option)
                 appendLog(
-                    getString(R.string.log_retry_no_direct_file, attempt.source.label),
+                    "Retry: ${attempt.source.label} did not offer a direct file.",
                     LogLevel.Warning
                 )
                 continue
             }
             appendLog(
-                getString(
-                    R.string.log_retry_downloading,
-                    candidate.versionDisplay,
-                    attempt.source.label,
-                    candidate.fileKind.uppercase(Locale.US)
-                )
+                "Retry: downloading ${candidate.versionDisplay} from " +
+                    "${attempt.source.label} (${candidate.fileKind.uppercase(Locale.US)})."
             )
             downloadAndReturn(candidate)
             return
@@ -1480,7 +1471,7 @@ class MainActivity : ComponentActivity() {
         autoRetryQueue = null
         autoRetryTarget = null
         val message = getString(R.string.fast_mode_retry_failed, activeRequest.appName)
-        appendLog(getString(R.string.log_retry_failed, message), LogLevel.Error)
+        appendLog("Retry failed: $message", LogLevel.Error)
         showFailure(message)
     }
 
@@ -1569,14 +1560,14 @@ class MainActivity : ComponentActivity() {
         sourcePrefetch.cancel()
 
         updateHistoryState(source, VersionHistoryState.Loading)
-        appendLog(getString(R.string.log_history_loading, source.label))
+        appendLog("Loading ${source.label} version history.")
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { resolveVersionHistory(activeRequest, source) }
             }
             result
                 .onSuccess { candidates ->
-                    appendLog(getString(R.string.log_history_loaded, source.label, candidates.size))
+                    appendLog("${source.label} version history loaded: ${candidates.size} versions.")
                     updateHistoryState(source, VersionHistoryState.Done(candidates))
                 }
                 .onFailure { error ->
@@ -1598,7 +1589,7 @@ class MainActivity : ComponentActivity() {
         val currentResult = (uiState as? UiState.Ready)?.result
             ?: initialCandidateResult(activeRequest)
         val candidateKey = candidate.identityKey()
-        appendLog(getString(R.string.log_resolving_candidate, candidate.versionDisplay, candidate.source.label))
+        appendLog("Resolving ${candidate.versionDisplay} from ${candidate.source.label} for download...")
         // Keep the History list visible and show an inline spinner on this row's button
         // instead of replacing the screen with UiState.Loading.
         uiState = UiState.Ready(
@@ -2097,13 +2088,8 @@ class MainActivity : ComponentActivity() {
         }
         activeDownloadCandidate = candidate
         appendLog(
-            getString(
-                R.string.log_downloading_candidate,
-                candidate.source.label,
-                candidate.option.labelForLogs,
-                candidate.versionDisplay,
-                candidate.fileKind.uppercase(Locale.US)
-            )
+            "Downloading ${candidate.source.label} ${candidate.option.labelForLogs} " +
+                "${candidate.versionDisplay} (${candidate.fileKind.uppercase(Locale.US)})."
         )
         uiState = if (fastModeActive) {
             UiState.FastMode(
@@ -2146,19 +2132,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelDownload(onlyEpoch: Long? = null) {
-        appendLog(getString(R.string.log_cancelling_download), LogLevel.Warning)
+        appendLog("Cancelling download…", LogLevel.Warning)
         runCatching {
             startService(
                 Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_DOWNLOAD)
                     .apply { onlyEpoch?.let { putExtra(EXTRA_CANCEL_EPOCH, it) } }
             )
         }.onFailure {
-            appendLog(getString(R.string.log_could_not_cancel_download), LogLevel.Error)
+            appendLog("Could not cancel the download.", LogLevel.Error)
         }
     }
 
     private fun pauseDownload() {
-        appendLog(getString(R.string.log_pausing_download), LogLevel.Info)
+        appendLog("Pausing download…", LogLevel.Info)
         when (val current = uiState) {
             is UiState.Downloading -> uiState = current.copy(paused = true)
             is UiState.FastMode -> uiState = current.copy(
@@ -2306,13 +2292,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         appendLog(
-            resources.getQuantityString(
-                R.plurals.helper_source_needs_choice,
-                choices.size,
-                source.label,
-                choices.size,
-                option.labelForLogs
-            ),
+            "${source.label} needs a choice: ${choices.size} candidate(s) for ${option.labelForLogs}.",
             LogLevel.Warning
         )
         uiState = UiState.Ready(initialCandidateResult(activeRequest))
@@ -2338,7 +2318,7 @@ class MainActivity : ComponentActivity() {
     private fun openCaptchaBrowser(candidate: DownloadCandidate) {
         if (candidate.source == DownloadSource.AURORA || candidate.source == DownloadSource.PLAY) return
         appendLog(
-            getString(R.string.log_opening_browser, candidate.source.label),
+            "Opening in-app browser for ${candidate.source.label} to continue the download.",
             LogLevel.Info
         )
         captchaBrowser = candidate
@@ -2366,7 +2346,7 @@ class MainActivity : ComponentActivity() {
         val activeRequest = request
         val hasNextSource = activeRequest != null && !fastModeQueue.isNullOrEmpty()
         appendLog(
-            if (hasNextSource) getString(R.string.fast_mode_browser_closed_next, message) else message,
+            if (hasNextSource) "$message Trying the next source." else message,
             LogLevel.Warning
         )
         recordFailedAttempt(candidate.source, candidate.option)
@@ -2522,7 +2502,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         if (policy == FastModePolicy.ALWAYS_ASK) {
-            appendLog(getString(R.string.log_fast_mode_which_version), LogLevel.Info)
+            appendLog("Fast Mode: asking which version to fetch.", LogLevel.Info)
             val gate = CompletableDeferred<FastModePolicy?>()
             fastModeVersionDecision = gate
             uiState = UiState.FastMode(
@@ -2541,13 +2521,13 @@ class MainActivity : ComponentActivity() {
                 fastModeVersionDecision = null
                 if (!isCurrentFastModeRun(runId) || chosen == null) return@launch
                 fastModeRunPolicy = chosen
-                appendLog(getString(R.string.log_fast_mode_resolving_choice, chosen.name.lowercase(Locale.US)), LogLevel.Info)
+                appendLog("Fast Mode: resolving ${chosen.name.lowercase(Locale.US)} version.", LogLevel.Info)
                 uiState = UiState.FastMode(FastModeProgress(detail = getString(R.string.fast_mode_searching)))
                 fastModeRun(request, chosen)
             }
         } else {
             appendLog(
-                getString(R.string.log_fast_mode_auto_searching, policy.name.lowercase(Locale.US)),
+                "Fast Mode: auto-searching sources for the ${policy.name.lowercase(Locale.US)} version.",
                 LogLevel.Info
             )
             uiState = UiState.FastMode(FastModeProgress(detail = getString(R.string.fast_mode_searching)))
@@ -2596,12 +2576,12 @@ class MainActivity : ComponentActivity() {
         pendingSwitchTarget = null
         pendingSwitchOption = null
         if (autoRetryActive) {
-            appendLog(getString(R.string.log_retry_cancelled), LogLevel.Warning)
+            appendLog("Retry cancelled  taking over manually.", LogLevel.Warning)
             autoRetryActive = false
             autoRetryQueue = null
             autoRetryTarget = null
         } else {
-            appendLog(getString(R.string.log_fast_mode_cancelled), LogLevel.Warning)
+            appendLog("Fast Mode cancelled  taking over manually.", LogLevel.Warning)
         }
         fastModeActive = false
         fastModeQueue = null
@@ -2995,7 +2975,7 @@ class MainActivity : ComponentActivity() {
         fastModeQueue = null
         val message = getString(R.string.fast_mode_no_newer_version, request.requestedVersionLabel)
         lastFailureMessage = message
-        appendLog(getString(R.string.log_fast_mode_no_newer_any), LogLevel.Warning)
+        appendLog("Fast Mode: no source offered a newer version than requested. Use the sources below.", LogLevel.Warning)
         val activeRequest = request
         uiState = if (activeRequest != null) {
             UiState.FastMode(
@@ -3282,7 +3262,7 @@ class MainActivity : ComponentActivity() {
                 // there is nothing to judge when every engine came back clean. Anything
                 // short of that still shows the card.
                 if (helperSettings.virusTotalAutoProceed && scanResult.isEntirelyClean()) {
-                    appendLog(getString(R.string.log_vt_clean_auto_handoff), LogLevel.Info)
+                    appendLog("VirusTotal found nothing; handing off without asking.", LogLevel.Info)
                     proceedAfterScan()
                     return
                 }
@@ -3793,11 +3773,11 @@ class MainActivity : ComponentActivity() {
         val settings = helperSettings
 
         if (uri == null) {
-            appendLog(getString(R.string.log_file_selection_canceled), LogLevel.Warning)
+            appendLog("File selection canceled.", LogLevel.Warning)
             return
         }
 
-        appendLog(getString(R.string.log_checking_picked_file, candidate.source.label))
+        appendLog("Checking manually selected file for ${candidate.source.label}.")
         uiState = UiState.CheckingPickedFile(candidate)
 
         lifecycleScope.launch {
@@ -3811,7 +3791,7 @@ class MainActivity : ComponentActivity() {
 
             result
                 .onSuccess { file ->
-                    appendLog(getString(R.string.log_selected_file_validated, file.name, file.length()))
+                    appendLog("Selected file validated: ${file.name} (${file.length()} bytes).")
                     runCatching {
                         returnPreparedFile(activeRequest, candidate, file, settings)
                     }.onFailure { error ->

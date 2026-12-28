@@ -29,6 +29,10 @@ class AuroraSignInTest {
             selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = true)
         )
         assertEquals(
+            FastModeNoMatchOutcome.NONE_CHECKED,
+            selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = false)
+        )
+        assertEquals(
             "No source had the exact version 1.0.",
             fastModeNoMatchSummary(anyLookupCompleted = true, anyLookupFailed = false, versionLabel = "1.0").message
         )
@@ -39,6 +43,16 @@ class AuroraSignInTest {
         assertEquals(
             "No source could be checked for 1.0.",
             fastModeNoMatchSummary(anyLookupCompleted = false, anyLookupFailed = true, versionLabel = "1.0").message
+        )
+        val noneChecked = fastModeNoMatchSummary(
+            anyLookupCompleted = false,
+            anyLookupFailed = false,
+            versionLabel = "1.0"
+        )
+        assertEquals("No source could be checked for 1.0.", noneChecked.message)
+        assertEquals(
+            "Fast Mode: no source could be checked for the exact version. Use the sources below.",
+            noneChecked.logLine
         )
     }
 

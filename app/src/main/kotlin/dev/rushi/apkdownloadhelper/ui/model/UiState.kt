@@ -53,18 +53,32 @@ internal data class FastModeNoMatchSummary(val message: String, val logLine: Str
 
 internal enum class FastModeNoMatchOutcome(
     @param:StringRes val messageRes: Int,
-    @param:StringRes val logLineRes: Int
+    val logLine: String
 ) {
-    ALL_FAILED(R.string.ui_no_source_checked, R.string.ui_no_source_log_all_failed),
-    PARTIAL_FAILED(R.string.ui_no_source_exact_partial, R.string.ui_no_source_log_partial),
-    NONE_FOUND(R.string.ui_no_source_exact, R.string.ui_no_source_log_none)
+    ALL_FAILED(
+        R.string.ui_no_source_checked,
+        "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
+    ),
+    NONE_CHECKED(
+        R.string.ui_no_source_checked,
+        "Fast Mode: no source could be checked for the exact version. Use the sources below."
+    ),
+    PARTIAL_FAILED(
+        R.string.ui_no_source_exact_partial,
+        "Fast Mode: no checked source had the exact version; some lookups failed. Use the sources below."
+    ),
+    NONE_FOUND(
+        R.string.ui_no_source_exact,
+        "Fast Mode: no source had the exact version. Use the sources below."
+    )
 }
 
 internal fun selectFastModeNoMatchOutcome(
     anyLookupCompleted: Boolean,
     anyLookupFailed: Boolean
 ): FastModeNoMatchOutcome = when {
-    !anyLookupCompleted -> FastModeNoMatchOutcome.ALL_FAILED
+    !anyLookupCompleted && anyLookupFailed -> FastModeNoMatchOutcome.ALL_FAILED
+    !anyLookupCompleted -> FastModeNoMatchOutcome.NONE_CHECKED
     anyLookupFailed -> FastModeNoMatchOutcome.PARTIAL_FAILED
     else -> FastModeNoMatchOutcome.NONE_FOUND
 }
@@ -77,19 +91,16 @@ internal fun fastModeNoMatchSummary(
     anyLookupCompleted: Boolean,
     anyLookupFailed: Boolean,
     versionLabel: String
-): FastModeNoMatchSummary = when (selectFastModeNoMatchOutcome(anyLookupCompleted, anyLookupFailed)) {
-    FastModeNoMatchOutcome.ALL_FAILED -> FastModeNoMatchSummary(
-        "No source could be checked for $versionLabel.",
-        "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
-    )
-    FastModeNoMatchOutcome.PARTIAL_FAILED -> FastModeNoMatchSummary(
-        "No checked source had the exact version $versionLabel, and some sources could not be checked.",
-        "Fast Mode: no checked source had the exact version; some lookups failed. Use the sources below."
-    )
-    FastModeNoMatchOutcome.NONE_FOUND -> FastModeNoMatchSummary(
-        "No source had the exact version $versionLabel.",
-        "Fast Mode: no source had the exact version. Use the sources below."
-    )
+): FastModeNoMatchSummary {
+    val outcome = selectFastModeNoMatchOutcome(anyLookupCompleted, anyLookupFailed)
+    val message = when (outcome) {
+        FastModeNoMatchOutcome.ALL_FAILED,
+        FastModeNoMatchOutcome.NONE_CHECKED -> "No source could be checked for $versionLabel."
+        FastModeNoMatchOutcome.PARTIAL_FAILED ->
+            "No checked source had the exact version $versionLabel, and some sources could not be checked."
+        FastModeNoMatchOutcome.NONE_FOUND -> "No source had the exact version $versionLabel."
+    }
+    return FastModeNoMatchSummary(message, outcome.logLine)
 }
 
 internal fun fastModeNoMatchSummary(
@@ -101,7 +112,7 @@ internal fun fastModeNoMatchSummary(
     val outcome = selectFastModeNoMatchOutcome(anyLookupCompleted, anyLookupFailed)
     return FastModeNoMatchSummary(
         context.getString(outcome.messageRes, versionLabel),
-        context.getString(outcome.logLineRes)
+        outcome.logLine
     )
 }
 

@@ -168,7 +168,7 @@ private fun shareHistoryEntry(context: Context, entry: DownloadHistoryEntry) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }.onFailure {
-        AppLog.record(LogLevel.Warning, context.getString(R.string.settings_history_could_not_share, entry.fileName))
+        AppLog.record(LogLevel.Warning, "Could not share ${entry.fileName}.")
     }
 }
 
@@ -181,7 +181,7 @@ private fun openHistoryEntry(context: Context, entry: DownloadHistoryEntry) {
     runCatching {
         context.startActivity(open)
     }.onFailure {
-        AppLog.record(LogLevel.Warning, context.getString(R.string.settings_history_could_not_open, entry.fileName))
+        AppLog.record(LogLevel.Warning, "Could not open ${entry.fileName}.")
     }
 }
 
