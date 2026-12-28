@@ -3,7 +3,9 @@ package dev.rushi.apkdownloadhelper
 import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
 import dev.rushi.apkdownloadhelper.sources.*
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
+import dev.rushi.apkdownloadhelper.ui.model.FastModeNoMatchOutcome
 import dev.rushi.apkdownloadhelper.ui.model.fastModeNoMatchSummary
+import dev.rushi.apkdownloadhelper.ui.model.selectFastModeNoMatchOutcome
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,6 +16,18 @@ class AuroraSignInTest {
 
     @Test
     fun fastModeSummary_doesNotClaimNoSourceHasTheBuildWhenSomeLookupsFailed() {
+        assertEquals(
+            FastModeNoMatchOutcome.NONE_FOUND,
+            selectFastModeNoMatchOutcome(anyLookupCompleted = true, anyLookupFailed = false)
+        )
+        assertEquals(
+            FastModeNoMatchOutcome.PARTIAL_FAILED,
+            selectFastModeNoMatchOutcome(anyLookupCompleted = true, anyLookupFailed = true)
+        )
+        assertEquals(
+            FastModeNoMatchOutcome.ALL_FAILED,
+            selectFastModeNoMatchOutcome(anyLookupCompleted = false, anyLookupFailed = true)
+        )
         assertEquals(
             "No source had the exact version 1.0.",
             fastModeNoMatchSummary(anyLookupCompleted = true, anyLookupFailed = false, versionLabel = "1.0").message
