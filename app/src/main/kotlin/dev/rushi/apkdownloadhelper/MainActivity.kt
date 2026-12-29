@@ -2791,9 +2791,14 @@ class MainActivity : ComponentActivity() {
                         recordFailedAttempt(source, CandidateOption.REQUESTED)
                         continue
                     }
+                    val variantInfo = (candidate.variantLabel ?: candidate.variantTag)
+                        ?.takeIf(String::isNotBlank)
+                        ?.let { ", variant=$it" }
+                        .orEmpty()
                     appendLog(
                         "Fast Mode: found ${candidate.versionDisplay} on ${source.label} " +
-                            "(${candidate.fileKind.uppercase(Locale.US)})  downloading.",
+                            "(${candidate.fileKind.uppercase(Locale.US)}$variantInfo, " +
+                            "requestedABI=${request.availableAbis.firstOrNull() ?: "any"})  downloading.",
                         LogLevel.Info
                     )
                     uiState = UiState.FastMode(

@@ -701,17 +701,23 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
         val doc = fetchDocument(downloadPageUrl, referer = appPageUrl)
         if (!apkPureDownloadPageIsValid(doc)) return null
 
-        val downloadUrl = doc.selectFirst("a#download_link[href]")
+        val rawDownloadUrl = doc.selectFirst("a#download_link[href]")
             ?.absUrl("href")
             ?.replace("http://", "https://")
             ?.normalizedHttpUrlOrNull()
             ?: return null
+        val downloadUrl = apkPureWithNativeCode(rawDownloadUrl, request.availableAbis.firstOrNull())
+        if (downloadUrl != rawDownloadUrl) {
+            Log.i(TAG, "APKPure download_link rewritten for ABI ${request.availableAbis.firstOrNull()}: $rawDownloadUrl -> $downloadUrl")
+        }
         val resolvedVersion = versionName
             ?: Regex("""["']softwareVersion["']\s*:\s*["']([^"']+)["']""")
                 .find(doc.html())
                 ?.groupValues
                 ?.getOrNull(1)
             ?: sourceVersionFromText(doc.select("h1, h2").joinToString(" ") { it.text() })
+        val resolvedCode = versionCode
+            ?: Regex("""[?&]versionCode=(\d+)""").find(downloadUrl)?.groupValues?.getOrNull(1)?.toLongOrNull()
         val fileKind = fileKindFromUrl(downloadUrl)
 
         return DownloadCandidate(
@@ -719,12 +725,12 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             name = request.appName,
             packageName = request.packageName,
             versionName = resolvedVersion,
-            versionCode = versionCode,
+            versionCode = resolvedCode,
             url = downloadUrl,
             fileKind = fileKind,
             option = option,
             directDownload = true,
-            versionStatus = request.versionStatus(resolvedVersion, versionCode),
+            versionStatus = request.versionStatus(resolvedVersion, resolvedCode),
             formatMatches = request.acceptsCandidateFormat(fileKind),
             files = listOf(
                 CandidateDownloadFile(

@@ -38,7 +38,8 @@ internal fun apkPureDirectUrl(
     packageName: String,
     kind: String,
     versionCode: Long?,
-    versionName: String? = null
+    versionName: String? = null,
+    nativeCode: String? = null
 ): String =
     buildString {
         append("https://")
@@ -54,7 +55,33 @@ internal fun apkPureDirectUrl(
                     .append(URLEncoder.encode(versionName.trim(), "UTF-8"))
             else -> append("?version=latest")
         }
+        nativeCode?.trim()?.takeIf(String::isNotBlank)?.let { abi ->
+            append("&nc=").append(URLEncoder.encode(abi, "UTF-8"))
+        }
     }
+
+/**
+ * Rewrites APKPure's `nc=` native-code (ABI) query parameter when present on
+ * `d.apkpure.com/b/...` download links so a scraped `/downloading/` page link
+ * (which APKPure emits with `nc=armeabi-v7a`) targets [nativeCode].
+ */
+internal fun apkPureWithNativeCode(url: String, nativeCode: String?): String {
+    val abi = nativeCode?.trim()?.takeIf(String::isNotBlank) ?: return url
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return url
+    val host = uri.host?.lowercase(Locale.US).orEmpty()
+    if (!host.endsWith("apkpure.com") || !uri.path.orEmpty().startsWith("/b/")) return url
+
+    val rawQuery = uri.rawQuery.orEmpty()
+    if (rawQuery.isEmpty()) return url
+    val parts = rawQuery.split('&').filter(String::isNotEmpty)
+    if (parts.none { it.substringBefore('=') == "nc" }) return url
+
+    val encodedAbi = URLEncoder.encode(abi, "UTF-8")
+    val updatedQuery = parts.joinToString("&") { part ->
+        if (part.substringBefore('=') == "nc") "nc=$encodedAbi" else part
+    }
+    return url.substringBefore('?') + "?" + updatedQuery
+}
 
 /**
  * Reads APKPure's redirect target.
