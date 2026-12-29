@@ -5,19 +5,50 @@ files:
   - source: app/src/main/res/values/strings.xml
     translation: app/src/main/res/values-%android_code%/%original_file_name%
 
-    # No `languages_mapping` yet, and that is the correct state rather than an omission: the app
-    # has no translations and the Crowdin project has no target languages, so nothing is exported
-    # and there is nothing to map.
-    #
-    # It becomes necessary with the first language. Crowdin's own Android code for a language is
-    # regional - German is `de-rDE`, French is `fr-rFR` - so Android's placeholder would write
-    # `values-de-rDE` next to the `values-de` this app would want. The mapping is a line per
-    # language saying which code the placeholder should produce:
-    #
-    #   languages_mapping:
-    #     android_code:
-    #       de: de
-    #       pt-BR: pt-rBR
-    #
-    # Without it, a language arrives as a folder the app does not carry and the pull request that
-    # brings it is refused - which is the guard working, not a failure.
+    # This is where the app's languages are decided. Crowdin's own Android code for a language is
+    # regional - German is `de-rDE` and French is `fr-rFR` - so Android's placeholder would write
+    # `values-de-rDE` and `values-fr-rFR` next to the `values-de` and `values-fr` this app wants.
+    # Each target language of the Crowdin project is named here instead, with Crowdin's language
+    # code on the left and the Android folder code on the right. The list covers every target the
+    # project has: a target that is not named here falls back to Crowdin's regional code and
+    # writes a folder the app does not use.
+    languages_mapping: &android_languages
+      android_code:
+        af: af
+        ar: ar
+        ca: ca
+        cs: cs
+        da: da
+        de: de
+        el: el
+        en: en
+        es-ES: es
+        fi: fi
+        fr: fr
+        he: he
+        hu: hu
+        it: it
+        ja: ja
+        ko: ko
+        nl: nl
+        # Quoted because a bare `no` is the boolean false to some YAML parsers.
+        "no": "no"
+        pl: pl
+        pt-BR: pt-rBR
+        pt-PT: pt
+        ro: ro
+        ru: ru
+        sr: sr
+        sv-SE: sv
+        tr: tr
+        uk: uk
+        vi: vi
+        zh-CN: zh-rCN
+        zh-TW: zh-rTW
+
+  # The plural strings live in their own resource file, so they are their own source. Crowdin
+  # sets languages_mapping per file entry, so this entry reuses the mapping above to write to
+  # the same locale folders, each file keeping its own name (values-de/plurals.xml and so on).
+  - source: app/src/main/res/values/plurals.xml
+    translation: app/src/main/res/values-%android_code%/%original_file_name%
+    languages_mapping: *android_languages

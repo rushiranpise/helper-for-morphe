@@ -1,7 +1,7 @@
 name: Translations
 
 # Two halves of one job, on two different days, because they answer different questions. A push
-# that changes the source strings tells Crowdin what there is to translate, and that has to happen
+# that changes the source files tells Crowdin what there is to translate, and that has to happen
 # while the change is still fresh. Translations arrive whenever a translator gets to them, which no
 # push can predict, so the download runs on a schedule and opens a pull request with whatever
 # changed - the one part of this that needs a person.
@@ -11,14 +11,14 @@ name: Translations
 # look before it is made.
 #
 # `CROWDIN_PROJECT_ID` is a repository *variable*, not a secret (Settings -> Secrets and variables
-# -> Actions -> Variables). Until it is set there, every job below is skipped: the project it names
-# has to be licensed on Crowdin first, and a workflow that fails on every push until then would
-# only be noise.
+# -> Actions -> Variables). While it is empty every job below is skipped, so a fork or a copy
+# without the project id stays quiet instead of failing on every push.
 on:
   push:
     branches: [master]
     paths:
       - app/src/main/res/values/strings.xml
+      - app/src/main/res/values/plurals.xml
       - crowdin.yml
       - .github/workflows/crowdin.yml
   schedule:
@@ -43,7 +43,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Send the source strings
+      - name: Send the source files
         uses: crowdin/github-action@v3
         with:
           config: crowdin.yml
@@ -88,7 +88,8 @@ jobs:
           pull_request_title: 'chore(i18n): new translations from Crowdin'
           pull_request_body: >-
             Translations that arrived in Crowdin since the last sync. Only
-            `app/src/main/res/values-*/strings.xml` changes, and the merge is
+            `app/src/main/res/values-*/strings.xml` and
+            `app/src/main/res/values-*/plurals.xml` change, and the merge is
             automatic once that is all it is.
           commit_message: 'chore(i18n): new translations from Crowdin'
         env:
@@ -132,18 +133,18 @@ jobs:
           set -euo pipefail
           # A translation cannot break anything the way code can, but a pull request that touches
           # something other than the locale folders is not a translation pull request.
-          bad=$(grep -vE '^app/src/main/res/values-[^/]+/strings\.xml$' changed.txt || true)
+          bad=$(grep -vE '^app/src/main/res/values-[^/]+/(strings|plurals)\.xml$' changed.txt || true)
           if [ -n "$bad" ]; then
             echo "::error::this changes something other than the locale folders:"
             echo "$bad"
             exit 1
           fi
-          # And a file with no strings in it would wipe a language rather than add to it.
+          # And a file with no strings or plurals in it would wipe a language rather than add to it.
           while read -r f; do
             [ -f "$f" ] || continue
-            n=$(grep -c '<string ' "$f" || true)
+            n=$(grep -cE '<(string|plurals) ' "$f" || true)
             if [ "$n" -eq 0 ]; then
-              echo "::error::$f holds no strings"
+              echo "::error::$f holds no strings or plurals"
               exit 1
             fi
           done < changed.txt
@@ -156,4 +157,4 @@ jobs:
           gh pr merge ${{ steps.pr.outputs.number }} \
             --squash --delete-branch \
             --subject 'chore(i18n): new translations from Crowdin' \
-            --body 'Merged automatically: only translated strings.xml files changed.'
+            --body 'Merged automatically: only translated resource files changed.'
