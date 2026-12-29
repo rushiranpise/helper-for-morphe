@@ -320,4 +320,47 @@ class UptodownParserTest {
         assertEquals(listOf("arm64-v8a"), candidates.map { it.variantLabel })
         assertEquals(listOf("https://dw.uptodown.com/dwn/arm64"), candidates.map { it.url })
     }
+
+    @Test
+    fun resolveLatest_keepsBothAbisAndOrdersArm64FirstOnMultiAbiDevice() = runBlocking {
+        val downloadPage = """
+            <html><body>
+              <div id="detail-app-name" data-code="12345">Example App</div>
+              <table><tr><th>Package Name</th><td>$packageName</td></tr></table>
+              <div class="version">2.0.0</div>
+              <button class="button variants" data-version="999">Variants</button>
+            </body></html>
+        """.trimIndent()
+        val variantsJson = """
+            {"content":"<div class=\"content\"><div>armeabi-v7a</div><div class=\"variant\"><div class=\"v-file\"><span>APK</span></div><div class=\"v-report\" data-file-id=\"111\"></div></div><div>arm64-v8a</div><div class=\"variant\"><div class=\"v-file\"><span>APK</span></div><div class=\"v-report\" data-file-id=\"222\"></div></div></div>"}
+        """.trimIndent()
+        val v7aTokenPage = """
+            <html><body><button id="detail-download-button" data-url="https://dw.uptodown.com/dwn/v7a"></button></body></html>
+        """.trimIndent()
+        val arm64TokenPage = """
+            <html><body><button id="detail-download-button" data-url="https://dw.uptodown.com/dwn/arm64"></button></body></html>
+        """.trimIndent()
+        val parser = UptodownParser(
+            testParserContext(
+                pages = mapOf(
+                    searchUrl to "<html><body><a href=\"$detailUrl\">Example App</a></body></html>",
+                    "$detailUrl/download" to downloadPage,
+                    "https://example-app.en.uptodown.com/app/12345/version/999/files" to variantsJson,
+                    "$detailUrl/download/111-x" to v7aTokenPage,
+                    "$detailUrl/download/222-x" to arm64TokenPage
+                )
+            )
+        )
+
+        val candidates = parser.findCandidates(
+            testRequest(packageName = packageName).copy(supportedAbis = listOf("arm64-v8a", "armeabi-v7a")),
+            CandidateOption.LATEST
+        )
+
+        assertEquals(listOf("arm64-v8a", "armeabi-v7a"), candidates.map { it.variantLabel })
+        assertEquals(
+            listOf("https://dw.uptodown.com/dwn/arm64", "https://dw.uptodown.com/dwn/v7a"),
+            candidates.map { it.url }
+        )
+    }
 }
