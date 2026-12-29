@@ -3000,6 +3000,10 @@ class MainActivity : ComponentActivity() {
         val requested = request.requestedVersionName
         val newer = candidates
             .filter { it.directDownload && it.versionName != null }
+            .filter {
+                archMatchRank(it.variantLabel ?: it.variantTag, request.availableAbis) !=
+                    ARCH_RANK_MISMATCH
+            }
             // A "-SECONDARY" build ties the requested version on its numbers
             // and then wins the string tiebreak, so it would be reported as
             // "latest"  but Morphe cannot patch those builds. Never
@@ -3011,7 +3015,13 @@ class MainActivity : ComponentActivity() {
         return newer.maxWithOrNull(
             Comparator<DownloadCandidate> { a, b ->
                 val byVersion = compareVersionNames(b.versionName, a.versionName)
-                if (byVersion != 0) byVersion else a.sortIndex.compareTo(b.sortIndex)
+                if (byVersion != 0) {
+                    byVersion
+                } else {
+                    val byArch = archMatchRank(b.variantLabel ?: b.variantTag, request.availableAbis)
+                        .compareTo(archMatchRank(a.variantLabel ?: a.variantTag, request.availableAbis))
+                    if (byArch != 0) byArch else a.sortIndex.compareTo(b.sortIndex)
+                }
             }
         )
     }
@@ -3033,9 +3043,14 @@ class MainActivity : ComponentActivity() {
         }
         val exact = allowed
             .filter { (_, candidate) -> request.matchesRequestedVersionStrict(candidate) }
+            .filter { (_, candidate) ->
+                archMatchRank(candidate.variantLabel ?: candidate.variantTag, request.availableAbis) !=
+                    ARCH_RANK_MISMATCH
+            }
             .minWithOrNull(
                 compareBy(
                     { request.fileKindPriority(it.value.fileKind) },
+                    { archMatchRank(it.value.variantLabel ?: it.value.variantTag, request.availableAbis) },
                     { it.index }
                 )
             )

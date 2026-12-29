@@ -130,6 +130,13 @@ internal data class ApkPureDeviceHeader(
     val device_info: ApkPureDeviceInfo = ApkPureDeviceInfo()
 )
 
+internal fun apkPureDeviceHeader(abis: List<String>): ApkPureDeviceHeader =
+    ApkPureDeviceHeader(
+        device_info = ApkPureDeviceInfo(
+            abis = abis.ifEmpty { HelperPlatform.deviceAbis() }
+        )
+    )
+
 internal data class ApkPureDeviceInfo(
     val abis: List<String> = HelperPlatform.deviceAbis(),
     val android_id: String = Random.nextLong().toString(16),

@@ -201,4 +201,93 @@ class ApkPureParserTest {
         assertEquals("apk", candidate.fileKind)
         assertTrue(candidate.url.startsWith("https://download.apkpure.com/"))
     }
+
+    @Test
+    fun findCandidates_requested_sendsAvailableAbisInHeader() = runBlocking {
+        var capturedHeader: String? = null
+        val recordingApi = object : ApkPureApi {
+            override suspend fun getAppUpdate(header: String, request: ApkPureUpdateRequest) =
+                ApkPureUpdateResponse()
+
+            override suspend fun getAppHistoryVersions(
+                packageName: String,
+                header: String,
+                hl: String
+            ): ApkPureHistoryResponse {
+                capturedHeader = header
+                return ApkPureHistoryResponse(
+                    versionList = listOf(
+                        ApkPureHistoryVersion(
+                            versionName = "8.72.0",
+                            versionCode = "593",
+                            asset = ApkPureAsset(
+                                type = "APK",
+                                url = "https://download.apkpure.com/b/APK/$packageName?version=8.72.0"
+                            )
+                        )
+                    )
+                )
+            }
+        }
+        val parser = ApkPureParser(testParserContext(pages = emptyMap(), apkPureApi = recordingApi))
+
+        val candidates = parser.findCandidates(
+            request = testRequest(packageName = packageName, versionName = "8.72.0")
+                .copy(supportedAbis = listOf("arm64-v8a")),
+            option = CandidateOption.REQUESTED
+        )
+
+        assertEquals(1, candidates.size)
+        assertTrue(capturedHeader?.contains("\"arm64-v8a\"") == true)
+    }
+
+    @Test
+    fun findCandidates_latest_prefersApiWithAbisOverAbiLessDirectShortcut() = runBlocking {
+        var capturedHeader: String? = null
+        var redirectCalled = false
+        val recordingApi = object : ApkPureApi {
+            override suspend fun getAppUpdate(
+                header: String,
+                request: ApkPureUpdateRequest
+            ): ApkPureUpdateResponse {
+                capturedHeader = header
+                return ApkPureUpdateResponse(
+                    app_update_response = listOf(
+                        ApkPureAppUpdate(
+                            package_name = packageName,
+                            version_code = 2000L,
+                            version_name = "2.0.0",
+                            label = "Example App",
+                            asset = ApkPureAsset(
+                                type = "APK",
+                                url = "https://download.apkpure.com/b/APK/$packageName?version=2.0.0"
+                            )
+                        )
+                    )
+                )
+            }
+
+            override suspend fun getAppHistoryVersions(packageName: String, header: String, hl: String) =
+                ApkPureHistoryResponse()
+        }
+        val context = SourceParserContext(
+            fetcher = FakeSourceTextFetcher(emptyMap()),
+            apkPureApi = recordingApi,
+            aptoideApi = FakeAptoideApi(),
+            resolveRedirect = {
+                redirectCalled = true
+                null
+            }
+        )
+
+        val candidates = ApkPureParser(context).findCandidates(
+            request = testRequest(packageName = packageName).copy(supportedAbis = listOf("arm64-v8a")),
+            option = CandidateOption.LATEST
+        )
+
+        assertEquals(1, candidates.size)
+        assertEquals(2000L, candidates[0].versionCode)
+        assertTrue(capturedHeader?.contains("\"arm64-v8a\"") == true)
+        assertTrue(!redirectCalled)
+    }
 }
