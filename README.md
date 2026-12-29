@@ -326,6 +326,10 @@ Thanks to the people who contributed to this release:
 
 This helper does not claim ownership of source website data, packages, trademarks, or services.
 
+## Translations
+
+Help translate Morphe Helper on [Crowdin](https://crowdin.com/project/helper-for-morphe). See [`docs/translations.md`](docs/translations.md) for how translations are synced.
+
 ## Support APK Sources
 
 APK hosting and indexing costs money. If this helper saves you time, consider supporting the services it relies on:
