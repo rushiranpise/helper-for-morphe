@@ -40,19 +40,22 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
         CandidateOption.REQUESTED -> apkPureRequestedCandidates(request)
 
         CandidateOption.LATEST -> {
+            // With ABIs known, ask the ABI-aware update API before the ABI-less direct
+            // shortcut. Remember whether that lookup ran, so an empty answer is not
+            // requested a second time in the fallback chain below.
             val apiLatest = if (request.availableAbis.isNotEmpty()) {
-                runCatching { apkPureApiLatestCandidates(request) }
+                runSourceLookup { apkPureApiLatestCandidates(request) }
                     .onFailure { Log.w(TAG, "APKPure latest API resolve failed", it) }
                     .getOrDefault(emptyList())
             } else {
-                emptyList()
+                null
             }
-            apiLatest.ifEmpty {
+            apiLatest.orEmpty().ifEmpty {
                 apkPureDirectCandidates(
                     request = request,
                     option = CandidateOption.LATEST,
                     versionCode = null
-                ) ?: apkPureLatestCandidates(request)
+                ) ?: apkPureLatestCandidates(request, apiLatest)
             }
         }
 
@@ -212,14 +215,20 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
      */
     private suspend fun apkPureRequestedCandidates(request: HelperRequest): List<DownloadCandidate> {
         val versionName = request.requestedVersionNames.firstOrNull()
-        // A build code is the cheapest exact lookup. Try them in request order
-        // (deviceVersionCode first) before falling back to the history API or
-        // a name-only direct lookup.
-        for (versionCode in request.requestedVersionCodes) {
+        // A build code is the cheapest exact lookup, and the first one (the device's
+        // own build code on a phone request) goes first. The direct URL cannot say
+        // which ABI it serves, so any other requested code waits until the ABI-aware
+        // history lookup has had its turn.
+        val versionCodes = request.requestedVersionCodes
+        versionCodes.firstOrNull()?.let { versionCode ->
             apkPureDirectCandidates(request, CandidateOption.REQUESTED, versionCode, versionName)
                 ?.let { return it }
         }
         apkPureHistoryCandidates(request)?.let { return it }
+        for (versionCode in versionCodes.drop(1)) {
+            apkPureDirectCandidates(request, CandidateOption.REQUESTED, versionCode, versionName)
+                ?.let { return it }
+        }
         apkPureDirectCandidates(request, CandidateOption.REQUESTED, null, versionName)
             ?.let { return it }
         return listOfNotNull(apkPureRequestedCandidate(request))
@@ -391,6 +400,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
         val candidates = response.app_update_response
             .filter { it.package_name == request.packageName }
             .mapNotNull { item -> apkPureApiCandidate(item, request, CandidateOption.LATEST) }
+            .filter { request.acceptsCandidateFormat(it.fileKind) }
         return candidates
             .filter { archMatchRank(it.variantLabel, request.availableAbis) < ARCH_RANK_MISMATCH }
             .ifEmpty { candidates }
@@ -402,8 +412,11 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             )
     }
 
-    private suspend fun apkPureLatestCandidates(request: HelperRequest): List<DownloadCandidate> {
-        val apiLatestCandidates = runCatching { apkPureApiLatestCandidates(request) }
+    private suspend fun apkPureLatestCandidates(
+        request: HelperRequest,
+        apiLatest: List<DownloadCandidate>? = null
+    ): List<DownloadCandidate> {
+        val apiLatestCandidates = apiLatest ?: runSourceLookup { apkPureApiLatestCandidates(request) }
             .onFailure { Log.w(TAG, "APKPure latest API resolve failed", it) }
             .getOrDefault(emptyList())
 
