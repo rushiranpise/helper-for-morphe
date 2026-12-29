@@ -41,10 +41,11 @@ internal class SourcePrefetch(
             texts[url] = scope.async { fetcher.fetchText(url, null) }
         }
         if (isSourceEnabled(DownloadSource.APK_PURE) && request.hasRequestedVersionRequest) {
+            val header = apkPurePrefetchHeader(request)
             apkPureHistory = scope.async {
                 apkPureApi.getAppHistoryVersions(
                     packageName = request.packageName,
-                    header = apkPurePrefetchHeader()
+                    header = header
                 )
             }
         }
@@ -139,8 +140,8 @@ internal class SourcePrefetch(
         requestKey = null
     }
 
-    private fun apkPurePrefetchHeader(): String =
-        """{"device_info":{"os_ver":"34"}}"""
+    private fun apkPurePrefetchHeader(request: HelperRequest): String =
+        dev.rushi.apkdownloadhelper.gson.toJson(apkPureDeviceHeader(request.availableAbis))
 
     private fun key(request: HelperRequest): String = buildString {
         append(request.packageName)
@@ -150,6 +151,8 @@ internal class SourcePrefetch(
         append(request.requestedVersionCodes.sorted().joinToString(","))
         append('|')
         append(request.requestedFileKinds.sorted().joinToString(","))
+        append('|')
+        append(request.availableAbis.joinToString(","))
         append(request.formFactorKeySuffix)
     }
 }

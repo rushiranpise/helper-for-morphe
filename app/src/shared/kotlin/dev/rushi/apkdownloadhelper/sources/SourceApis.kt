@@ -96,6 +96,8 @@ internal data class ApkPureAppUpdate(
     val version_code: Long = 0L,
     val version_name: String = "",
     val label: String = "",
+    @SerializedName("native_code")
+    val nativeCode: List<String> = emptyList(),
     val asset: ApkPureAsset = ApkPureAsset()
 )
 
@@ -116,6 +118,8 @@ internal data class ApkPureHistoryVersion(
     val versionName: String = "",
     @SerializedName("version_code")
     val versionCode: String = "",
+    @SerializedName("native_code")
+    val nativeCode: List<String> = emptyList(),
     val asset: ApkPureAsset = ApkPureAsset()
 )
 
@@ -129,6 +133,13 @@ internal data class ApkPureVersionEntry(
 internal data class ApkPureDeviceHeader(
     val device_info: ApkPureDeviceInfo = ApkPureDeviceInfo()
 )
+
+internal fun apkPureDeviceHeader(abis: List<String>): ApkPureDeviceHeader =
+    ApkPureDeviceHeader(
+        device_info = ApkPureDeviceInfo(
+            abis = abis.ifEmpty { HelperPlatform.deviceAbis() }
+        )
+    )
 
 internal data class ApkPureDeviceInfo(
     val abis: List<String> = HelperPlatform.deviceAbis(),

@@ -32,6 +32,25 @@ class ApkPureDirectTest {
     }
 
     @Test
+    fun `direct url includes native code when provided`() {
+        assertEquals(
+            "https://d.apkpure.com/b/XAPK/com.example.app?version=4.12&nc=arm64-v8a",
+            apkPureDirectUrl("com.example.app", "XAPK", null, "4.12", "arm64-v8a")
+        )
+    }
+
+    @Test
+    fun `apkPureWithNativeCode rewrites v7a download_link to requested ABI`() {
+        assertEquals(
+            "https://d.apkpure.com/b/XAPK/com.example.app?versionCode=101&nc=arm64-v8a&sv=24",
+            apkPureWithNativeCode(
+                "https://d.apkpure.com/b/XAPK/com.example.app?versionCode=101&nc=armeabi-v7a&sv=24",
+                "arm64-v8a"
+            )
+        )
+    }
+
+    @Test
     fun `a pinned build is asked for by version code`() {
         assertEquals(
             "https://d.apkpure.com/b/XAPK/com.example.app?versionCode=385914557",

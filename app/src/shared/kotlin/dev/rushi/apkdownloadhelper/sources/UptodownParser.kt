@@ -661,10 +661,14 @@ internal class UptodownParser(private val ctx: SourceParserContext) : ApkSourceP
             ?.takeIf(String::isNotBlank)
             ?: return emptyList()
         val variants = uptodownVariantFiles(Jsoup.parse(content, detailUrl))
-
-        return variants.filter { request.acceptsFormat(it.fileKind) }
+        val formatFiltered = variants.filter { request.acceptsFormat(it.fileKind) }
             .takeIf(List<UptodownVariantFile>::isNotEmpty)
             ?: variants
+        val archFiltered = formatFiltered.filter {
+            archMatchRank(it.displayLabel(), request.availableAbis) < ARCH_RANK_MISMATCH
+        }.takeIf(List<UptodownVariantFile>::isNotEmpty) ?: formatFiltered
+
+        return archFiltered.sortedBy { archMatchRank(it.displayLabel(), request.availableAbis) }
     }
 
     private fun uptodownVariantFiles(doc: Document): List<UptodownVariantFile> {

@@ -39,9 +39,13 @@ private fun logHttpExchange(request: Request, response: Response, fallbackLabel:
     } else {
         ""
     }
+    val apkPureHeader = request.header("ual-access-projecta")
+        ?.takeIf(String::isNotBlank)
+        ?.let { " (APKPure header: $it)" }
+        .orEmpty()
     AppLog.record(
         LogLevel.Info,
-        "HTTP > [${sourceLabel(request.url, fallbackLabel)}] ${request.method} ${request.url}$cookieInfo"
+        "HTTP > [${sourceLabel(request.url, fallbackLabel)}] ${request.method} ${request.url}$cookieInfo$apkPureHeader"
     )
     val hops = buildList {
         var prior = response.priorResponse
@@ -60,10 +64,27 @@ private fun logHttpExchange(request: Request, response: Response, fallbackLabel:
         )
     }
     val elapsedMs = response.receivedResponseAtMillis - response.sentRequestAtMillis
+    val finalTarget = if (response.code in 300..399) {
+        response.header("Location")?.let { " -> $it" }.orEmpty()
+    } else {
+        ""
+    }
+    val isHtml = response.header("Content-Type")
+        ?.contains("text/html", ignoreCase = true) == true
+    val errorSnippet = if (response.code >= 400 && !isHtml) {
+        runCatching { response.peekBody(512).string().replace('\n', ' ').trim() }
+            .getOrNull()
+            ?.takeIf(String::isNotBlank)
+            ?.take(200)
+            ?.let { " body=$it" }
+            .orEmpty()
+    } else {
+        ""
+    }
     AppLog.record(
         LogLevel.Info,
         "HTTP < [${sourceLabel(response.request.url, fallbackLabel)}] ${response.code} " +
-            "${response.request.url} (${elapsedMs}ms)${responseDetails(response)}"
+            "${response.request.url}$finalTarget (${elapsedMs}ms)${responseDetails(response)}$errorSnippet"
     )
 }
 

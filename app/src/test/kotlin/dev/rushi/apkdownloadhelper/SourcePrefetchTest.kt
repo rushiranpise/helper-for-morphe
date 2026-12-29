@@ -1,6 +1,9 @@
 package dev.rushi.apkdownloadhelper
 
+import dev.rushi.apkdownloadhelper.sources.ApkPureApi
 import dev.rushi.apkdownloadhelper.sources.ApkPureHistoryResponse
+import dev.rushi.apkdownloadhelper.sources.ApkPureUpdateRequest
+import dev.rushi.apkdownloadhelper.sources.ApkPureUpdateResponse
 import dev.rushi.apkdownloadhelper.sources.SourcePrefetch
 import dev.rushi.apkdownloadhelper.sources.SourceTextFetcher
 import dev.rushi.apkdownloadhelper.sources.UptodownApp
@@ -16,6 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -148,6 +152,41 @@ class SourcePrefetchTest {
         prefetch.start(request, preflightApkCube = true)
 
         assertFalse(prefetch.takeApkCubeNoMatch(request))
+
+        prefetch.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun apkPurePrefetchIncludesAvailableAbisAndKeysOnAbis() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var capturedHeader: String? = null
+        val recordingApi = object : ApkPureApi {
+            override suspend fun getAppUpdate(header: String, request: ApkPureUpdateRequest) =
+                ApkPureUpdateResponse()
+
+            override suspend fun getAppHistoryVersions(
+                packageName: String,
+                header: String,
+                hl: String
+            ): ApkPureHistoryResponse {
+                capturedHeader = header
+                return ApkPureHistoryResponse()
+            }
+        }
+        val request = request()
+        val prefetch = SourcePrefetch(
+            fetcher = ImmediateSourceFetcher("<html></html>"),
+            apkPureApi = recordingApi,
+            uptodownApi = null,
+            scope = scope
+        )
+
+        prefetch.start(request)
+
+        assertTrue(capturedHeader?.contains("\"arm64-v8a\"") == true)
+        assertEquals(null, prefetch.takeApkPureHistory(request.copy(supportedAbis = listOf("armeabi-v7a"))))
+        assertNotNull(prefetch.takeApkPureHistory(request))
 
         prefetch.cancel()
         scope.cancel()

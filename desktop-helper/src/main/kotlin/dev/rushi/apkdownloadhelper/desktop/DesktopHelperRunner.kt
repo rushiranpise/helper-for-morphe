@@ -14,10 +14,12 @@ import dev.rushi.apkdownloadhelper.download.readXapkManifest
 import dev.rushi.apkdownloadhelper.download.sanitizeFileName
 import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
 import dev.rushi.apkdownloadhelper.download.versionNameEquals
+import dev.rushi.apkdownloadhelper.sources.ARCH_RANK_MISMATCH
 import dev.rushi.apkdownloadhelper.sources.SourceAppNotFoundException
 import dev.rushi.apkdownloadhelper.sources.SourceNotHostedException
 import dev.rushi.apkdownloadhelper.sources.SplitSearchPass
 import dev.rushi.apkdownloadhelper.sources.SplitSearchPlan
+import dev.rushi.apkdownloadhelper.sources.archMatchRank
 import dev.rushi.apkdownloadhelper.sources.runSourceLookup
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
@@ -152,9 +154,14 @@ internal object DesktopHelperRunner {
                             }
                             val exact = allowed
                                 .filter { (_, candidate) -> request.matchesRequestedVersionStrict(candidate) }
+                                .filter { (_, candidate) ->
+                                    archMatchRank(candidate.variantLabel ?: candidate.variantTag, request.availableAbis) !=
+                                        ARCH_RANK_MISMATCH
+                                }
                                 .minWithOrNull(
                                     compareBy(
                                         { request.fileKindPriority(it.value.fileKind) },
+                                        { archMatchRank(it.value.variantLabel ?: it.value.variantTag, request.availableAbis) },
                                         { it.index }
                                     )
                                 )
@@ -322,6 +329,10 @@ internal object DesktopHelperRunner {
             val requested = request.requestedVersionName
             val newer = candidates
                 .filter { it.directDownload && it.versionName != null }
+                .filter {
+                    archMatchRank(it.variantLabel ?: it.variantTag, request.availableAbis) !=
+                        ARCH_RANK_MISMATCH
+                }
                 .filter { request.requestsVariantBuild || !it.hasVariantBuildMarker }
                 .filter { candidate ->
                     requested == null || compareVersionNames(candidate.versionName, requested) > 0
@@ -329,7 +340,13 @@ internal object DesktopHelperRunner {
             return newer.maxWithOrNull(
                 Comparator<DownloadCandidate> { a, b ->
                     val byVersion = compareVersionNames(b.versionName, a.versionName)
-                    if (byVersion != 0) byVersion else a.sortIndex.compareTo(b.sortIndex)
+                    if (byVersion != 0) {
+                        byVersion
+                    } else {
+                        val byArch = archMatchRank(b.variantLabel ?: b.variantTag, request.availableAbis)
+                            .compareTo(archMatchRank(a.variantLabel ?: a.variantTag, request.availableAbis))
+                        if (byArch != 0) byArch else a.sortIndex.compareTo(b.sortIndex)
+                    }
                 }
             )
         }
