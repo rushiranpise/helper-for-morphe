@@ -5,6 +5,7 @@ import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_REGEX
 import dev.rushi.apkdownloadhelper.DOWNLOAD_FILE_KIND_SET
 import dev.rushi.apkdownloadhelper.SPLIT_ARCHIVE_FILE_KINDS
 import dev.rushi.apkdownloadhelper.download.*
+import dev.rushi.apkdownloadhelper.sources.namedAbis
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.DownloadedApkMetadata
@@ -134,27 +135,12 @@ internal fun File.isSplitApkContainer(): Boolean = runCatching {
     }
 }.getOrDefault(false)
 
-private val ARCHIVE_NAME_ABI_PATTERN = Regex(
-    """(?i)(?<![a-z0-9])(?:arm64_v8a|arm64-v8a|armeabi_v7a|armeabi-v7a|x86_64|x86)(?![a-z0-9])"""
-)
-
-/** Canonical ABI named by a split APK's file name, or null when it names none. */
-internal fun abiFromArchiveName(name: String): String? {
-    val match = ARCHIVE_NAME_ABI_PATTERN.find(name)?.value?.lowercase(Locale.US) ?: return null
-    return when (match) {
-        "arm64_v8a", "arm64-v8a" -> "arm64-v8a"
-        "armeabi_v7a", "armeabi-v7a" -> "armeabi-v7a"
-        "x86_64" -> "x86_64"
-        else -> "x86"
-    }
-}
-
 /**
  * ABIs an open archive holds, read from its contents rather than its file name.
  *
  * Looks at `lib/<abi>/` folders in the archive itself, at split APK names, and at
- * the native libraries inside nested APKs. A split APK whose name already names an
- * ABI is not opened again; the base APK and any split without an ABI hint are.
+ * the native libraries inside nested APKs. A split APK whose name names ABIs is not
+ * opened again; the base APK and any split without an ABI name are.
  */
 internal fun ZipFile.collectArchiveAbis(): Set<String> {
     val abis = LinkedHashSet<String>()
@@ -165,10 +151,9 @@ internal fun ZipFile.collectArchiveAbis(): Set<String> {
                 entry.name.split('/').getOrNull(1)?.takeIf(String::isNotBlank)?.let(abis::add)
             }
             lower.endsWith(".apk") -> {
-                val named = abiFromArchiveName(lower)
-                if (named != null) {
-                    abis.add(named)
-                } else {
+                val named = lower.namedAbis()
+                abis.addAll(named)
+                if (named.isEmpty()) {
                     runCatching {
                         getInputStream(entry).use { input ->
                             ZipInputStream(BufferedInputStream(input)).use { nested ->

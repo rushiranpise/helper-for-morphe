@@ -76,6 +76,12 @@ class ArchMatchRankTest {
     }
 
     @Test
+    fun `a loose target abi name still matches its canonical label`() {
+        assertEquals(0, archMatchRank("arm64-v8a", listOf("arm64")))
+        assertEquals(1, archMatchRank("armeabi-v7a", listOf("x86_64", "v7a")))
+    }
+
+    @Test
     fun `x86 and x86_64 do not stand in for each other`() {
         val x86Only = listOf("x86")
         assertEquals(ARCH_RANK_MISMATCH, archMatchRank("x86_64", x86Only))

@@ -75,7 +75,6 @@ import androidx.documentfile.provider.DocumentFile
 import dev.chrisbanes.haze.HazeState
 import dev.rushi.apkdownloadhelper.BuildConfig
 import dev.rushi.apkdownloadhelper.R
-import dev.rushi.apkdownloadhelper.download.abiFromArchiveName
 import dev.rushi.apkdownloadhelper.download.collectArchiveAbis
 import dev.rushi.apkdownloadhelper.download.isSplitApkContainer
 import dev.rushi.apkdownloadhelper.download.readDownloadedApkMetadata
@@ -98,6 +97,7 @@ import dev.rushi.apkdownloadhelper.storage.downloadsCopyDirs
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePathArgs
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePathSelection
 import dev.rushi.apkdownloadhelper.storage.trackedCustomDownloadUris
+import dev.rushi.apkdownloadhelper.sources.namedAbis
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AppListCard
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppCardLoading
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
@@ -180,27 +180,32 @@ private fun inspectBundleFast(context: Context, file: File): ResolvedArchiveDeta
         val abis = LinkedHashSet<String>()
         val names = zip.entries().asSequence().map { it.name }.toList()
 
+        // A bad metadata file must not hide the ABIs found in the archive.
         zip.getEntry("info.json")?.let { e ->
-            val json = JSONObject(zip.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8))
-            pkg = json.optString("pname").takeIf { it.isNotBlank() } ?: pkg
-            label = json.optString("app_name").takeIf { it.isNotBlank() } ?: label
-            verName = json.optString("release_version").takeIf { it.isNotBlank() }
-                ?: json.optString("version").takeIf { it.isNotBlank() }
-            val vc = json.optLong("version_code", -1L)
-            if (vc > 0L) verCode = vc
-            json.optString("min_api").toIntOrNull()?.takeIf { it > 0 }?.let { minSdk = it }
-            json.optJSONArray("arches")?.let { arr ->
-                for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(abis::add)
+            runCatching {
+                val json = JSONObject(zip.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8))
+                pkg = json.optString("pname").takeIf { it.isNotBlank() } ?: pkg
+                label = json.optString("app_name").takeIf { it.isNotBlank() } ?: label
+                verName = json.optString("release_version").takeIf { it.isNotBlank() }
+                    ?: json.optString("version").takeIf { it.isNotBlank() }
+                val vc = json.optLong("version_code", -1L)
+                if (vc > 0L) verCode = vc
+                json.optString("min_api").toIntOrNull()?.takeIf { it > 0 }?.let { minSdk = it }
+                json.optJSONArray("arches")?.let { arr ->
+                    for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(abis::add)
+                }
             }
         }
         zip.getEntry("manifest.json")?.let { e ->
-            val json = JSONObject(zip.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8))
-            pkg = json.optString("package_name").takeIf { it.isNotBlank() } ?: pkg
-            label = json.optString("name").takeIf { it.isNotBlank() } ?: label
-            verName = json.optString("version_name").takeIf { it.isNotBlank() } ?: verName
-            val vc = json.optLong("version_code", -1L)
-            if (vc > 0L) verCode = vc
-            json.optString("min_sdk_version").toIntOrNull()?.takeIf { it > 0 }?.let { minSdk = it }
+            runCatching {
+                val json = JSONObject(zip.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8))
+                pkg = json.optString("package_name").takeIf { it.isNotBlank() } ?: pkg
+                label = json.optString("name").takeIf { it.isNotBlank() } ?: label
+                verName = json.optString("version_name").takeIf { it.isNotBlank() } ?: verName
+                val vc = json.optLong("version_code", -1L)
+                if (vc > 0L) verCode = vc
+                json.optString("min_sdk_version").toIntOrNull()?.takeIf { it > 0 }?.let { minSdk = it }
+            }
         }
         // lib/ folders, split APK names, and native libraries inside nested APKs.
         abis.addAll(zip.collectArchiveAbis())
@@ -344,7 +349,7 @@ private fun inspectArchiveUri(
                     }
                     // Split APK filenames like split_config.arm64_v8a.apk
                     lower.endsWith(".apk") -> {
-                        abiFromArchiveName(entryName)?.let(abis::add)
+                        abis.addAll(entryName.namedAbis())
                         if (verName == null && (
                                 lower == "base.apk" ||
                                     lower == "$pkg.apk" ||

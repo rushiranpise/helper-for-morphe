@@ -200,6 +200,7 @@ internal fun archMatchRank(label: String?, availableAbis: List<String>): Int {
     val targets = availableAbis
         .map { it.trim().lowercase(Locale.US) }
         .filter(String::isNotBlank)
+        .map { target -> target.namedAbis().firstOrNull() ?: target }
     // No target ABIs means nothing is known about the device, so no label can contradict it.
     if (targets.isEmpty()) return ARCH_RANK_UNIVERSAL
     val normalized = label
@@ -227,15 +228,15 @@ private fun String.isDensityLabel(): Boolean =
     this in DENSITY_LABEL_WORDS || DENSITY_LABEL_PATTERN.matches(this)
 
 /**
- * Every ABI a free-text label mentions. Sources spell these loosely (`arm64`, `v7a`,
- * `+` or `,` joined lists), so the longest spellings are tried first: `x86_64` must
- * never be read as `x86`, nor `armeabi-v7a` as `armeabi`.
+ * Every ABI a free-text label or file name mentions. Sources spell these loosely
+ * (`arm64`, `v7a`, `+` or `,` joined lists), so the longest spellings are tried first:
+ * `x86_64` must never be read as `x86`, nor `armeabi-v7a` as `armeabi`.
  */
 private val ABI_MENTION_PATTERN = Regex(
     """(?i)(?<![a-z0-9])(?:x86_64|x86-64|armeabi-v7a|armeabi_v7a|arm64-v8a|arm64_v8a|riscv64|mips64|armv7a?|armeabi|mips|x86|arm64|v8a|v7a)(?![a-z0-9])"""
 )
 
-private fun String.namedAbis(): Set<String> =
+internal fun String.namedAbis(): Set<String> =
     ABI_MENTION_PATTERN.findAll(this).map { match ->
         when (match.value) {
             "x86_64", "x86-64" -> "x86_64"

@@ -1,6 +1,7 @@
 package dev.rushi.apkdownloadhelper
 
 import dev.rushi.apkdownloadhelper.download.*
+import dev.rushi.apkdownloadhelper.sources.namedAbis
 
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -189,12 +190,31 @@ class SplitArchiveScanTest {
 
     @Test
     fun `archive names only count abi tokens, not package text`() {
-        assertEquals("arm64-v8a", abiFromArchiveName("split_config.arm64_v8a.apk"))
-        assertEquals("armeabi-v7a", abiFromArchiveName("config.armeabi-v7a.apk"))
-        assertEquals("x86_64", abiFromArchiveName("split_config.x86_64.apk"))
-        assertEquals("x86", abiFromArchiveName("split_config.x86.apk"))
-        assertNull(abiFromArchiveName("com.example.x86tester.apk"))
-        assertNull(abiFromArchiveName("base.apk"))
+        assertEquals(setOf("arm64-v8a"), "split_config.arm64_v8a.apk".namedAbis())
+        assertEquals(setOf("armeabi-v7a"), "config.armeabi-v7a.apk".namedAbis())
+        assertEquals(setOf("x86_64"), "split_config.x86_64.apk".namedAbis())
+        assertEquals(setOf("x86"), "split_config.x86.apk".namedAbis())
+        assertEquals(
+            setOf("arm64-v8a", "armeabi-v7a"),
+            "standalone-arm64_v8a_armeabi_v7a.apk".namedAbis()
+        )
+        assertTrue("com.example.x86tester.apk".namedAbis().isEmpty())
+        assertTrue("base.apk".namedAbis().isEmpty())
+    }
+
+    @Test
+    fun `a nested apk with several abis in its name reports all of them`() {
+        val file = zipWithEntries(listOf("split_config.arm64_v8a_armeabi_v7a.apk"))
+        try {
+            ZipFile(file).use { zip ->
+                assertEquals(
+                    listOf("arm64-v8a", "armeabi-v7a"),
+                    zip.collectArchiveAbis().toList()
+                )
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
