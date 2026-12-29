@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.shared.download
 
+import androidx.compose.ui.res.pluralStringResource
+
 import android.content.ClipData
 import android.content.Context
 import android.widget.Toast
@@ -94,9 +96,9 @@ internal fun ScanAskCard(
             modifier = Modifier.padding(AppDefaults.ContentPadding),
             verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
         ) {
-            SectionTitle(text = "Scan with VirusTotal?", icon = Icons.Outlined.Shield)
+            SectionTitle(text = stringResource(R.string.scan_ask_title), icon = Icons.Outlined.Shield)
             Text(
-                text = "Check ${candidate.name} with VirusTotal before returning it to Morphe.",
+                text = stringResource(R.string.scan_ask_body, candidate.name),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -212,23 +214,38 @@ internal fun ScanActionBar(
     }
 }
 
-internal fun scanResultDetail(scanResult: VirusTotalScanner.ScanResult): String = when (scanResult) {
+internal fun scanResultDetail(
+    context: Context,
+    scanResult: VirusTotalScanner.ScanResult
+): String = when (scanResult) {
     is VirusTotalScanner.ScanResult.Clean ->
         if (scanResult.scannedFiles != null) {
-            "All ${scanResult.scannedFiles} APKs in the bundle are clean — " +
-                "0 of ${scanResult.totalEngines} engines flagged them"
+            context.getString(
+                R.string.scan_clean_bundle_detail,
+                scanResult.scannedFiles,
+                scanResult.totalEngines
+            )
         } else {
-            "0 of ${scanResult.totalEngines} antivirus engines flagged this file"
+            context.getString(R.string.scan_clean_detail, scanResult.totalEngines)
         }
     is VirusTotalScanner.ScanResult.Malicious ->
         if (scanResult.scannedFiles != null) {
-            "${scanResult.flaggedFiles ?: 1} of ${scanResult.scannedFiles} APKs in the " +
-                "bundle flagged — ${scanResult.detections} of ${scanResult.totalEngines} engines"
+            context.getString(
+                R.string.scan_flagged_bundle_detail,
+                scanResult.flaggedFiles ?: 1,
+                scanResult.scannedFiles,
+                scanResult.detections,
+                scanResult.totalEngines
+            )
         } else {
-            "${scanResult.detections} of ${scanResult.totalEngines} antivirus engines flagged this file"
+            context.getString(
+                R.string.scan_flagged_detail,
+                scanResult.detections,
+                scanResult.totalEngines
+            )
         }
     is VirusTotalScanner.ScanResult.Error ->
-        "Scan error: ${scanResult.message}"
+        context.getString(R.string.scan_error_detail, scanResult.message)
 }
 
 @Composable
@@ -298,17 +315,19 @@ internal fun ScanResultCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = when {
-                        isMalicious -> "Threats detected"
-                        isError -> "Scan error"
-                        else -> "No threats found"
-                    },
+                    text = stringResource(
+                        when {
+                            isMalicious -> R.string.scan_threats_detected
+                            isError -> R.string.scan_status_error
+                            else -> R.string.scan_no_threats_found
+                        }
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSurface
                 )
                 Text(
-                    text = "VirusTotal security report",
+                    text = stringResource(R.string.scan_security_report),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant
                 )
@@ -339,14 +358,16 @@ internal fun ScanResultCard(
             ) {
                 if (!isError) {
                     StatusBadge(
-                        text = if (scanResult.cached) "Cached report" else "Fresh scan",
+                        text = stringResource(
+                            if (scanResult.cached) R.string.scan_cached_report else R.string.scan_fresh_scan
+                        ),
                         tone = if (scanResult.cached) SemanticTone.Primary else SemanticTone.Neutral
                     )
                 }
                 if (shaVerified) {
                     val verifiedLabel = stringResource(R.string.sha_256_verified)
                     StatusBadge(
-                        text = "SHA-256 verified",
+                        text = verifiedLabel,
                         icon = Icons.Outlined.Verified,
                         tone = SemanticTone.Primary,
                         modifier = Modifier.semantics { contentDescription = verifiedLabel }
@@ -364,14 +385,14 @@ internal fun ScanResultCard(
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     ReportStatTile(
-                        label = "Not flagged",
+                        label = stringResource(R.string.scan_not_flagged),
                         value = "$notFlagged / $totalEngines",
                         valueColor = if (isMalicious) colors.onSurface else tone.accent,
                         shape = connectedShape(topStart = true, topEnd = false, bottomStart = false, bottomEnd = false),
                         modifier = Modifier.weight(1f)
                     )
                     ReportStatTile(
-                        label = "Flagged",
+                        label = stringResource(R.string.scan_flagged),
                         value = flagged.toString(),
                         valueColor = if (flagged > 0) colors.error else colors.onSurface,
                         shape = connectedShape(topStart = false, topEnd = true, bottomStart = false, bottomEnd = false),
@@ -382,18 +403,21 @@ internal fun ScanResultCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    val dash = stringResource(R.string.dash_placeholder)
                     ReportStatTile(
-                        label = "File size",
-                        value = scanResult.sizeBytes?.formatBytes() ?: "—",
+                        label = stringResource(R.string.scan_file_size),
+                        value = scanResult.sizeBytes?.formatBytes() ?: dash,
                         valueColor = colors.onSurface,
                         shape = connectedShape(topStart = false, topEnd = false, bottomStart = true, bottomEnd = false),
                         modifier = Modifier.weight(1f)
                     )
                     ReportStatTile(
-                        label = if (scanResult.scannedFiles != null) "Bundle APKs" else "Reputation",
+                        label = stringResource(
+                            if (scanResult.scannedFiles != null) R.string.scan_bundle_apks else R.string.scan_reputation
+                        ),
                         value = scanResult.scannedFiles?.toString()
                             ?: scanResult.reputation?.toString()
-                            ?: "—",
+                            ?: dash,
                         valueColor = colors.onSurface,
                         shape = connectedShape(topStart = false, topEnd = false, bottomStart = false, bottomEnd = true),
                         modifier = Modifier.weight(1f)
@@ -420,12 +444,12 @@ internal fun ScanResultCard(
             Text(
                 text = when {
                     isMalicious -> detail + "\n" + stringResource(R.string.this_file_was_flagged_by_antivirus) +
-                        "Only proceed if you trust the source."
+                        stringResource(R.string.scan_malicious_hint)
                     isError -> stringResource(R.string.the_scan_did_not_complete_network) +
                         if (onRescan != null) {
-                            "Retry the scan, proceed anyway, or cancel to keep the file out of Morphe."
+                            stringResource(R.string.scan_error_hint)
                         } else {
-                            "You can still proceed, or cancel to keep the file out of Morphe."
+                            stringResource(R.string.scan_unflagged_hint)
                         }
                     else -> detail
                 },
@@ -451,7 +475,7 @@ internal fun ScanResultCard(
             ) {
                 ThemedIcon(icon = Icons.Outlined.Refresh, size = 18.dp, tint = tone.accent)
                 Spacer(Modifier.width(8.dp))
-                Text(text = "Retry scan", style = MaterialTheme.typography.labelLarge)
+                Text(text = stringResource(R.string.scan_action_retry), style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -467,7 +491,7 @@ internal fun ScanResultCard(
             ) {
                 scanResult.suggestedThreatLabel?.let { label ->
                     Text(
-                        text = "Detected as: $label",
+                        text = stringResource(R.string.scan_detected_as, label),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.error
@@ -496,8 +520,9 @@ internal fun ScanResultCard(
                         }
                     }
                     if (scanResult.engines.size > 8) {
+                        val extra = scanResult.engines.size - 8
                         Text(
-                            text = "+${scanResult.engines.size - 8} more engines",
+                            text = pluralStringResource(R.plurals.scan_more_engines, extra, extra),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant
                         )
@@ -554,12 +579,14 @@ internal fun ScanResultCard(
                         )
                         if (!apk.failed) {
                             StatusBadge(
-                                text = if (apk.cached) "cached" else "fresh",
+                                text = stringResource(
+                                    if (apk.cached) R.string.scan_apk_cached else R.string.scan_apk_fresh
+                                ),
                                 tone = if (apk.cached) SemanticTone.Primary else SemanticTone.Neutral
                             )
                         }
                         Text(
-                            text = if (apk.failed) "failed" else "${apk.detections}/${apk.totalEngines}",
+                            text = if (apk.failed) stringResource(R.string.scan_apk_failed) else "${apk.detections}/${apk.totalEngines}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = apkVerdictColor
@@ -567,7 +594,7 @@ internal fun ScanResultCard(
                         if (apk.sha256 != null) {
                             ThemedIcon(
                                 icon = Icons.Outlined.OpenInNew,
-                                contentDescription = "Open ${apk.name} in VirusTotal",
+                                contentDescription = stringResource(R.string.scan_open_apk_in_vt, apk.name),
                                 size = 16.dp,
                                 tint = colors.primary,
                                 modifier = Modifier
@@ -586,7 +613,7 @@ internal fun ScanResultCard(
                         ) {
                             apk.engines.take(3).forEach { hit ->
                                 Text(
-                                    text = "${hit.engine} → ${hit.result}",
+                                    text = stringResource(R.string.scan_engine_hit, hit.engine, hit.result),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.error,
                                     maxLines = 1,
@@ -594,8 +621,9 @@ internal fun ScanResultCard(
                                 )
                             }
                             if (apk.engines.size > 3) {
+                                val extra = apk.engines.size - 3
                                 Text(
-                                    text = "+${apk.engines.size - 3} more engines",
+                                    text = pluralStringResource(R.plurals.scan_more_engines, extra, extra),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
@@ -655,32 +683,50 @@ internal fun ScanMetaRows(scanResult: VirusTotalScanner.ScanResult) {
     val sha256 = scanResult.sha256
 
     val rows = buildList {
-        scanResult.meaningfulName?.takeIf { it.isNotBlank() }?.let { add("Known name" to it) }
-        scanResult.typeDescription?.let { add("File type" to it) }
-        scanResult.timesSubmitted?.let { add("Times submitted" to it.toString()) }
-        scanResult.firstSubmissionDate?.let { add("First seen" to formatScanDate(it)) }
-        scanResult.lastAnalysisDate?.let { add("Last analyzed" to formatScanDate(it)) }
+        scanResult.meaningfulName?.takeIf { it.isNotBlank() }?.let {
+            add(stringResource(R.string.scan_detail_known_name) to it)
+        }
+        scanResult.typeDescription?.let {
+            add(stringResource(R.string.scan_detail_file_type) to it)
+        }
+        scanResult.timesSubmitted?.let {
+            add(stringResource(R.string.scan_detail_times_submitted) to it.toString())
+        }
+        scanResult.firstSubmissionDate?.let {
+            add(stringResource(R.string.scan_detail_first_seen) to formatScanDate(it))
+        }
+        scanResult.lastAnalysisDate?.let {
+            add(stringResource(R.string.scan_detail_last_analyzed) to formatScanDate(it))
+        }
         if (scanResult is VirusTotalScanner.ScanResult.Malicious) {
             if (scanResult.suspicious > 0) {
-                add("Suspicious flags" to scanResult.suspicious.toString())
+                add(stringResource(R.string.scan_detail_suspicious_flags) to scanResult.suspicious.toString())
             }
             if (scanResult.scannedFiles != null && scanResult.fileName.isNotBlank()) {
-                add("Flagged APK" to scanResult.fileName)
+                add(stringResource(R.string.scan_detail_flagged_apk) to scanResult.fileName)
             }
         }
         if (scanResult.sandboxMalwareNames.isNotEmpty()) {
-            add("Sandbox verdicts" to scanResult.sandboxMalwareNames.joinToString(", "))
+            add(stringResource(R.string.scan_detail_sandbox_verdicts) to scanResult.sandboxMalwareNames.joinToString(", "))
         }
-        scanResult.bundleName?.let { add("Bundle" to it) }
+        scanResult.bundleName?.let {
+            add(stringResource(R.string.scan_detail_bundle) to it)
+        }
         if (scanResult.votesHarmless > 0 || scanResult.votesMalicious > 0) {
-            add("Community votes" to "${scanResult.votesHarmless} harmless · ${scanResult.votesMalicious} malicious")
+            add(
+                stringResource(R.string.scan_detail_community_votes) to stringResource(
+                    R.string.scan_community_votes_value,
+                    scanResult.votesHarmless,
+                    scanResult.votesMalicious
+                )
+            )
         }
     }
 
     val hashes = buildList {
-        sha256?.let { add("SHA-256" to it) }
-        scanResult.sha1?.let { add("SHA-1" to it) }
-        scanResult.md5?.let { add("MD5" to it) }
+        sha256?.let { add(stringResource(R.string.scan_detail_sha256) to it) }
+        scanResult.sha1?.let { add(stringResource(R.string.scan_detail_sha1) to it) }
+        scanResult.md5?.let { add(stringResource(R.string.scan_detail_md5) to it) }
     }
 
     if (rows.isEmpty() && hashes.isEmpty()) return
@@ -699,7 +745,7 @@ internal fun ScanMetaRows(scanResult: VirusTotalScanner.ScanResult) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "File & report details",
+                text = stringResource(R.string.scan_file_report_details),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface
@@ -754,6 +800,7 @@ internal fun ScanMetaRows(scanResult: VirusTotalScanner.ScanResult) {
 
         hashes.forEach { (label, fullHash) ->
             val isCopied = copiedKey == label
+            val copiedMessage = stringResource(R.string.copy_label_copied, label)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -762,7 +809,7 @@ internal fun ScanMetaRows(scanResult: VirusTotalScanner.ScanResult) {
                     .clickable {
                         clipboard?.setPrimaryClip(ClipData.newPlainText(label, fullHash))
                         copiedKey = label
-                        Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
                     }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -786,7 +833,7 @@ internal fun ScanMetaRows(scanResult: VirusTotalScanner.ScanResult) {
                 )
                 ThemedIcon(
                     icon = if (isCopied) Icons.Outlined.CheckCircle else Icons.Outlined.ContentCopy,
-                    contentDescription = "Copy $label",
+                    contentDescription = stringResource(R.string.copy_label, label),
                     size = 15.dp,
                     tint = if (isCopied) colors.primary else colors.onSurfaceVariant
                 )

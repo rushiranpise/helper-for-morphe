@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.screen.home.MainPage
 import dev.rushi.apkdownloadhelper.ui.theme.AppColors
 import dev.rushi.apkdownloadhelper.ui.theme.AppSprings
@@ -109,9 +111,9 @@ internal fun AppNavigationBar(
                         visiblePages.forEachIndexed { index, page ->
                             val isSettings = page == MainPage.SETTINGS
                             val icon = if (isSettings) settingsIcon else page.icon
-                            val label = page.label
+                            val label = stringResource(page.labelRes)
                             val a11y = if (isSettings && settingsDescription != null) {
-                                "$label, $settingsDescription"
+                                stringResource(R.string.nav_item_with_settings, label, settingsDescription)
                             } else {
                                 label
                             }

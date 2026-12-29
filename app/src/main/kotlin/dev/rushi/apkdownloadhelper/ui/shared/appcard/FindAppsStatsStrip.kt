@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.shared.appcard
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -53,10 +56,10 @@ internal fun FindAppsStatsStrip(index: MorpheArchiveIndex?) {
     )
 
     val stats = listOf(
-        Triple("SOURCES", index?.repoCount, Icons.Outlined.Dns),
-        Triple("APPS", index?.appCount, Icons.Outlined.Apps),
-        Triple("PATCHES", index?.patchCount, Icons.Outlined.Extension),
-        Triple("UNIVERSAL", index?.universalPatchCount, Icons.Outlined.Public)
+        Triple(stringResource(R.string.find_apps_stats_sources), index?.repoCount, Icons.Outlined.Dns),
+        Triple(stringResource(R.string.find_apps_stats_apps), index?.appCount, Icons.Outlined.Apps),
+        Triple(stringResource(R.string.find_apps_stats_patches), index?.patchCount, Icons.Outlined.Extension),
+        Triple(stringResource(R.string.find_apps_stats_universal), index?.universalPatchCount, Icons.Outlined.Public)
     )
 
     val outerRadius = 20.dp

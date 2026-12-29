@@ -187,7 +187,7 @@ internal fun SourceBottomBar(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = action.label,
+                    text = stringResource(action.labelRes),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

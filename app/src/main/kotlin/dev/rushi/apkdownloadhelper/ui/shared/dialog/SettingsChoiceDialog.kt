@@ -45,8 +45,10 @@ import dev.rushi.apkdownloadhelper.ui.shared.settings.SettingsItem
 import dev.rushi.apkdownloadhelper.ui.shared.source.SourceAvatar
 import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.theme.hazeSourceIfEnabled
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import dev.rushi.apkdownloadhelper.R
 
 internal data class SettingsChoice(
     val icon: ImageVector?,
@@ -55,11 +57,9 @@ internal data class SettingsChoice(
     val source: DownloadSource? = null
 )
 
-/** Subtitle every source option card shows. Change it here and all source pickers follow. */
-internal const val SOURCE_CHOICE_DESCRIPTION = "Prefer this source when it has the file"
-
+@Composable
 internal fun DownloadSource.toSettingsChoice(
-    description: String = SOURCE_CHOICE_DESCRIPTION
+    description: String = stringResource(R.string.settings_source_choice_desc)
 ) = SettingsChoice(icon = null, title = label, description = description, source = this)
 
 /**

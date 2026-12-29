@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -134,7 +137,7 @@ internal fun SourcesSettingsScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SettingsSection(title = "Providers & priority", icon = Icons.Outlined.Dns) {
+        SettingsSection(title = stringResource(R.string.settings_cat_sources_title), icon = Icons.Outlined.Dns) {
             SettingsGroup {
                 val draggedHeight = if (startIndex in localOrder.indices) {
                     (rowHeights[localOrder[startIndex]] ?: 180).toFloat()
@@ -192,12 +195,14 @@ internal fun SourcesSettingsScreen(
                                     shape = if (isDragging) RoundedCornerShape(16.dp) else RoundedCornerShape(0.dp)
                                 )
                         ) {
+                            val disabledLabel = stringResource(R.string.disabled)
+                            val enabledLabel = stringResource(R.string.enabled)
                             SettingsItem(
                                 leadingContent = { SourceAvatar(source = source, size = AppDefaults.IconSize) },
                                 title = source.label,
                                 subtitle = when {
-                                    !enabled -> "Disabled"
-                                    index == 0 && draggingSource == null -> "Tried first"
+                                    !enabled -> disabledLabel
+                                    index == 0 && draggingSource == null -> stringResource(R.string.settings_sources_tried_first)
                                     else -> null
                                 },
                                 onClick = {
@@ -222,7 +227,7 @@ internal fun SourcesSettingsScreen(
                                                 )
                                             },
                                             modifier = Modifier.semantics {
-                                                stateDescription = if (enabled) "Enabled" else "Disabled"
+                                                stateDescription = if (enabled) enabledLabel else disabledLabel
                                             },
                                             thumbContent = {
                                                 Icon(
@@ -234,7 +239,7 @@ internal fun SourcesSettingsScreen(
                                         )
                                         Icon(
                                             imageVector = Icons.Outlined.DragHandle,
-                                            contentDescription = "Hold and drag to reorder ${source.label}",
+                                            contentDescription = stringResource(R.string.settings_sources_drag_desc, source.label),
                                             tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier
                                                 .size(28.dp)
@@ -295,13 +300,13 @@ internal fun SourcesSettingsScreen(
                 }
                 SettingsItem(
                     icon = Icons.Outlined.Refresh,
-                    title = "Reset source order",
-                    subtitle = "Restore default priority.",
+                    title = stringResource(R.string.settings_sources_reset_title),
+                    subtitle = stringResource(R.string.settings_sources_reset_desc),
                     onClick = {
                         localOrder = DEFAULT_SOURCE_ORDER
                         onSettingsChange(latestSettings.copy(sourceOrder = DEFAULT_SOURCE_ORDER))
                     },
-                    trailingContent = { SettingsValueText("Reset") }
+                    trailingContent = { SettingsValueText(stringResource(R.string.settings_sources_reset_action)) }
                 )
             }
         }

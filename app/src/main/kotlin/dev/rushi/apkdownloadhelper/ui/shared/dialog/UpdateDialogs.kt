@@ -19,8 +19,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import dev.rushi.apkdownloadhelper.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -90,11 +92,11 @@ internal fun ShizukuPackageDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Shizuku app package", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.settings_update_shizuku_pkg_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)) {
                 Text(
-                    text = "Leave blank for the default package. Only change this for a Shizuku fork with a different package name.",
+                    text = stringResource(R.string.settings_update_shizuku_pkg_dialog_desc),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -121,12 +123,13 @@ internal fun ShizukuPackageDialog(
         },
         stackButtons = true,
         confirmButton = {
+            val invalidMsg = stringResource(R.string.settings_update_shizuku_pkg_invalid, ShizukuHelper.DEFAULT_PACKAGE)
             DialogButton(
-                text = "Save",
+                text = stringResource(R.string.save),
                 onClick = {
                     val trimmed = value.trim()
                     if (trimmed.isNotEmpty() && !PACKAGE_PATTERN.matches(trimmed)) {
-                        error = "Enter a valid package name, for example ${ShizukuHelper.DEFAULT_PACKAGE}."
+                        error = invalidMsg
                     } else {
                         onSave(trimmed)
                     }
@@ -141,13 +144,13 @@ internal fun ShizukuPackageDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 DialogButton(
-                    text = "Use default",
+                    text = stringResource(R.string.settings_update_shizuku_pkg_use_default),
                     onClick = { onSave("") },
                     filled = false,
                     modifier = Modifier.fillMaxWidth()
                 )
                 DialogButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     onClick = onDismiss,
                     filled = false,
                     modifier = Modifier.fillMaxWidth()
@@ -435,10 +438,10 @@ internal fun UpdatePromptDialog(
                 )
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val headerText = when {
-                    isReadyToInstall -> "Ready to install"
-                    else -> "New update"
-                }
+                val headerText = stringResource(
+                    if (isReadyToInstall) R.string.settings_update_dialog_ready_to_install
+                    else R.string.settings_update_dialog_new_update
+                )
                 Crossfade(
                     targetState = headerText,
                     animationSpec = tween(durationMillis = 220),
@@ -463,9 +466,9 @@ internal fun UpdatePromptDialog(
                 val newVersionSubtitle = if (isDownloading && totalBytes > 0L) {
                     "${downloadedBytes.formatBytes()} / ${totalBytes.formatBytes()}"
                 } else if (isDownloading) {
-                    "$percent%"
+                    stringResource(R.string.percent_value, percent)
                 } else {
-                    "New"
+                    stringResource(R.string.settings_update_dialog_new_badge)
                 }
 
                 Row(
@@ -495,13 +498,13 @@ internal fun UpdatePromptDialog(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "v$currentVersion",
+                                    text = stringResource(R.string.version_tag, currentVersion),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Currently installed",
+                                    text = stringResource(R.string.settings_update_dialog_currently_installed),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1
@@ -525,7 +528,7 @@ internal fun UpdatePromptDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = "to",
+                                    contentDescription = stringResource(R.string.settings_update_dialog_to_desc),
                                     modifier = Modifier
                                         .size(26.dp)
                                         .offset(x = chevronNudge.value.dp)
@@ -585,7 +588,7 @@ internal fun UpdatePromptDialog(
                                         )
                                     }
                                     Text(
-                                        text = "v${info.version}",
+                                        text = stringResource(R.string.version_tag, info.version),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
@@ -593,7 +596,7 @@ internal fun UpdatePromptDialog(
                                 }
                                 Text(
                                     text = if (isDownloading) {
-                                        "$newVersionSubtitle • $percent%"
+                                        stringResource(R.string.settings_update_dialog_progress, newVersionSubtitle, percent)
                                     } else {
                                         newVersionSubtitle
                                     },
@@ -636,7 +639,10 @@ internal fun UpdatePromptDialog(
                 if (isDownloading) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (percent < 100) "Downloading" else "Preparing install",
+                            text = stringResource(
+                                if (percent < 100) R.string.settings_update_dialog_downloading
+                                else R.string.settings_update_dialog_preparing_install
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -653,7 +659,10 @@ internal fun UpdatePromptDialog(
                     }
                 } else {
                     Text(
-                        text = if (isReadyToInstall) "Install" else "Update",
+                        text = stringResource(
+                            if (isReadyToInstall) R.string.settings_update_dialog_install
+                            else R.string.settings_details_update_action
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -671,7 +680,7 @@ internal fun UpdatePromptDialog(
                 if (changelogWeight > 0.01f) {
                     Box(modifier = Modifier.weight(changelogWeight)) {
                         DialogButton(
-                            text = "Changelog",
+                            text = stringResource(R.string.changelog),
                             onClick = onChangelog,
                             filled = false,
                             modifier = Modifier.fillMaxWidth()
@@ -681,7 +690,7 @@ internal fun UpdatePromptDialog(
 
                 Box(modifier = Modifier.weight(cancelWeight)) {
                     DialogButton(
-                        text = "Cancel",
+                        text = stringResource(R.string.cancel),
                         onClick = animatedCancel,
                         filled = false,
                         modifier = Modifier.fillMaxWidth()
@@ -693,7 +702,7 @@ internal fun UpdatePromptDialog(
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     TextButton(onClick = onSkip) {
                         Text(
-                            text = "Skip this version",
+                            text = stringResource(R.string.settings_update_dialog_skip_version),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -765,14 +774,14 @@ internal fun ChangelogBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "What's new",
+                    text = stringResource(R.string.settings_update_dialog_whats_new),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 androidx.compose.material3.IconButton(onClick = animatedDismiss) {
                     androidx.compose.material3.Icon(
                         imageVector = androidx.compose.material.icons.Icons.Outlined.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,12 +72,12 @@ internal fun CustomizationTabContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SettingsSection(title = "Find apps layout", icon = Icons.Outlined.ViewList) {
+        SettingsSection(title = stringResource(R.string.settings_custom_find_apps_section), icon = Icons.Outlined.ViewList) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Explore,
-                    title = "Hide find apps tab",
-                    subtitle = "Remove the Find apps tab from the bottom navigation. Requested-patch button and background tracking are paused.",
+                    title = stringResource(R.string.settings_custom_hide_find_apps),
+                    subtitle = stringResource(R.string.settings_custom_hide_find_apps_desc),
                     checked = settings.hideFindAppsTab,
                     onToggle = {
                         onSettingsChange(settings.copy(hideFindAppsTab = !settings.hideFindAppsTab))
@@ -90,8 +93,8 @@ internal fun CustomizationTabContent(
                     Column {
                         SettingsSwitchItem(
                             icon = Icons.Outlined.HowToVote,
-                            title = "Hide requested patches page",
-                            subtitle = "Hide the requested-patches button inside the Find apps tab.",
+                            title = stringResource(R.string.settings_custom_hide_requests),
+                            subtitle = stringResource(R.string.settings_custom_hide_requests_desc),
                             checked = settings.hideRequestsButton,
                             onToggle = {
                                 onSettingsChange(settings.copy(hideRequestsButton = !settings.hideRequestsButton))
@@ -99,8 +102,8 @@ internal fun CustomizationTabContent(
                         )
                         SettingsSwitchItem(
                             icon = Icons.Outlined.Dns,
-                            title = "Hide stats",
-                            subtitle = "Hide the Sources, Apps, Patches, and Universal counters at the top.",
+                            title = stringResource(R.string.settings_custom_hide_stats),
+                            subtitle = stringResource(R.string.settings_custom_hide_stats_desc),
                             checked = settings.hideFindAppsStats,
                             onToggle = {
                                 onSettingsChange(settings.copy(hideFindAppsStats = !settings.hideFindAppsStats))
@@ -108,8 +111,8 @@ internal fun CustomizationTabContent(
                         )
                         SettingsSwitchItem(
                             icon = Icons.Outlined.Warning,
-                            title = "Hide disclaimer",
-                            subtitle = "Hide the community patch index disclaimer banner.",
+                            title = stringResource(R.string.settings_custom_hide_disclaimer),
+                            subtitle = stringResource(R.string.settings_custom_hide_disclaimer_desc),
                             checked = settings.hideCommunityNotice,
                             onToggle = {
                                 onSettingsChange(settings.copy(hideCommunityNotice = !settings.hideCommunityNotice))
@@ -120,12 +123,12 @@ internal fun CustomizationTabContent(
             }
         }
 
-        SettingsSection(title = "Others", icon = Icons.Outlined.Settings) {
+        SettingsSection(title = stringResource(R.string.settings_custom_others_section), icon = Icons.Outlined.Settings) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Notifications,
-                    title = "Hide tracking page",
-                    subtitle = "Hide the tracking shortcut in the Helper header and stop background update checks. Tracked apps are kept.",
+                    title = stringResource(R.string.settings_custom_hide_tracking),
+                    subtitle = stringResource(R.string.settings_custom_hide_tracking_desc),
                     checked = settings.hideTracking,
                     onToggle = {
                         onSettingsChange(settings.copy(hideTracking = !settings.hideTracking))
@@ -134,8 +137,8 @@ internal fun CustomizationTabContent(
 
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Refresh,
-                    title = "Watch tracked apps for build changes",
-                    subtitle = "Offer to re-patch a tracked app in Morphe when its installed version or signing key changes. This also fires after you patch the app yourself.",
+                    title = stringResource(R.string.settings_custom_repatch),
+                    subtitle = stringResource(R.string.settings_custom_repatch_desc),
                     checked = settings.repatchOnBuildChange,
                     onToggle = {
                         onSettingsChange(settings.copy(repatchOnBuildChange = !settings.repatchOnBuildChange))
@@ -143,7 +146,9 @@ internal fun CustomizationTabContent(
                 )
 
                 // Toggle + Live YouTube Preview inside the SAME card container
-                SearchableSetting(listOf("Use gradient card colors", "Tint app cards, loading skeletons, and app headers with each app's brand color.")) {
+                val gradientTitle = stringResource(R.string.settings_custom_gradient_cards)
+                val gradientDesc = stringResource(R.string.settings_custom_gradient_cards_desc)
+                SearchableSetting(listOf(gradientTitle, gradientDesc)) {
                     SettingsItemCard(
                         onClick = {
                             onSettingsChange(settings.copy(useGradientCardColors = !settings.useGradientCardColors))
@@ -170,13 +175,13 @@ internal fun CustomizationTabContent(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Use gradient card colors",
+                                    text = gradientTitle,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Medium,
                                     color = scheme.onSurface
                                 )
                                 Text(
-                                    text = "Tint app cards, loading skeletons, and app headers with each app's brand color.",
+                                    text = gradientDesc,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = scheme.onSurfaceVariant
                                 )

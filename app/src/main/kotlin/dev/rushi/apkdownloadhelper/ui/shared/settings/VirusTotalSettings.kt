@@ -69,13 +69,14 @@ internal fun ApiKeyEditor(
     }
 }
 
+@Composable
 private fun formatReset(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
     return when {
-        s < 60L -> "${s}s"
-        s < 3_600L -> "${s / 60L} min"
-        s < 86_400L -> "${s / 3_600L} h ${(s % 3_600L) / 60L} min"
-        else -> "${s / 86_400L} d ${(s % 86_400L) / 3_600L} h"
+        s < 60L -> stringResource(R.string.settings_vt_quota_reset_seconds, s)
+        s < 3_600L -> stringResource(R.string.settings_vt_quota_reset_minutes, s / 60L)
+        s < 86_400L -> stringResource(R.string.settings_vt_quota_reset_hours, s / 3_600L, (s % 3_600L) / 60L)
+        else -> stringResource(R.string.settings_vt_quota_reset_days, s / 86_400L, (s % 86_400L) / 3_600L)
     }
 }
 
@@ -132,10 +133,10 @@ internal fun VirusTotalQuotaCard(apiKey: String) {
         }
     }
     val limit = VirusTotalScanner.MINUTE_LOOKUP_LIMIT
-    val minuteReset = "Resets in " + formatReset(60_000L - nowMs % 60_000L)
-    val hourReset = "Resets in " + formatReset(3_600_000L - nowMs % 3_600_000L)
-    val dayReset = "Resets in " + formatReset(86_400_000L - nowMs % 86_400_000L)
-    val monthReset = "Resets in " + formatReset(millisToNextUtcMonth(nowMs))
+    val minuteReset = stringResource(R.string.settings_vt_quota_reset_in, formatReset(60_000L - nowMs % 60_000L))
+    val hourReset = stringResource(R.string.settings_vt_quota_reset_in, formatReset(3_600_000L - nowMs % 3_600_000L))
+    val dayReset = stringResource(R.string.settings_vt_quota_reset_in, formatReset(86_400_000L - nowMs % 86_400_000L))
+    val monthReset = stringResource(R.string.settings_vt_quota_reset_in, formatReset(millisToNextUtcMonth(nowMs)))
     SettingsItemCard(onClick = null) {
         Column(
             modifier = Modifier
@@ -158,34 +159,38 @@ internal fun VirusTotalQuotaCard(apiKey: String) {
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.virustotal_quota), fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Lookups used before each limit resets", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_vt_quota_subtitle), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
                 if (loading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
                     Icon(
                         Icons.Outlined.Refresh,
-                        contentDescription = "Refresh",
+                        contentDescription = stringResource(R.string.refresh),
                         tint = colors.primary,
                         modifier = Modifier.size(20.dp).clip(AppDefaults.PillShape).clickable { refreshKey++ }.padding(2.dp)
                     )
                 }
             }
             val current = quota
+            val perMinuteLabel = stringResource(R.string.settings_vt_quota_per_minute)
+            val perHourLabel = stringResource(R.string.settings_vt_quota_per_hour)
+            val perDayLabel = stringResource(R.string.settings_vt_quota_per_day)
+            val perMonthLabel = stringResource(R.string.settings_vt_quota_per_month)
             if (current != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuotaTile("Per minute", minuteUsed, limit, minuteReset, Modifier.weight(1f), flash = maxOf(minuteUsed, rollingUsed) >= limit - 1)
-                    QuotaTile("Per hour", current.hourlyUsed, current.hourlyAllowed, hourReset, Modifier.weight(1f))
+                    QuotaTile(perMinuteLabel, minuteUsed, limit, minuteReset, Modifier.weight(1f), flash = maxOf(minuteUsed, rollingUsed) >= limit - 1)
+                    QuotaTile(perHourLabel, current.hourlyUsed, current.hourlyAllowed, hourReset, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuotaTile("Per day", current.dailyUsed, current.dailyAllowed, dayReset, Modifier.weight(1f))
-                    QuotaTile("Per month", current.monthlyUsed, current.monthlyAllowed, monthReset, Modifier.weight(1f))
+                    QuotaTile(perDayLabel, current.dailyUsed, current.dailyAllowed, dayReset, Modifier.weight(1f))
+                    QuotaTile(perMonthLabel, current.monthlyUsed, current.monthlyAllowed, monthReset, Modifier.weight(1f))
                 }
             } else {
-                QuotaTile("Per minute", minuteUsed, limit, minuteReset, Modifier.fillMaxWidth(), flash = maxOf(minuteUsed, rollingUsed) >= limit - 1)
+                QuotaTile(perMinuteLabel, minuteUsed, limit, minuteReset, Modifier.fillMaxWidth(), flash = maxOf(minuteUsed, rollingUsed) >= limit - 1)
                 if (failed) {
                     Text(
-                        text = failureReason?.let { "Couldn't load quota: $it" }
+                        text = failureReason?.let { stringResource(R.string.settings_vt_quota_load_failed_reason, it) }
                             ?: stringResource(R.string.couldn_t_load_quota_check_your),
                         color = colors.error,
                         style = MaterialTheme.typography.bodySmall
@@ -230,7 +235,7 @@ private fun QuotaTile(
                 color = if (ratio >= 0.7f) barColor else colors.onSurface
             )
             Text(
-                text = "/ $allowed",
+                text = stringResource(R.string.settings_vt_quota_allowed, allowed),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 3.dp)
@@ -260,7 +265,7 @@ internal fun VirusTotalApiKeyDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "VirusTotal API key",
+                text = stringResource(R.string.settings_vt_dialog_title),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -279,13 +284,13 @@ internal fun VirusTotalApiKeyDialog(
                     ),
                     label = {
                         Text(
-                            text = "API key",
+                            text = stringResource(R.string.api_key),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Start
                         )
                     },
                     placeholder = {
                         Text(
-                            text = "Paste your 64-character API key",
+                            text = stringResource(R.string.settings_vt_paste_key),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Start
                         )
                     },
@@ -293,7 +298,7 @@ internal fun VirusTotalApiKeyDialog(
                         if (draftKey.isNotEmpty()) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "Clear",
+                                contentDescription = stringResource(R.string.clear),
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clip(CircleShape)
@@ -341,7 +346,7 @@ internal fun VirusTotalApiKeyDialog(
         },
         confirmButton = {
             dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
-                text = "Save",
+                text = stringResource(R.string.save),
                 onClick = { onSave(draftKey.trim()) },
                 buttonColor = dev.rushi.apkdownloadhelper.ui.shared.dialog.AppDialogDefaults.confirmButtonContainer(),
                 modifier = Modifier.fillMaxWidth()
@@ -349,7 +354,7 @@ internal fun VirusTotalApiKeyDialog(
         },
         dismissButton = {
             dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton(
-                text = "Cancel",
+                text = stringResource(R.string.cancel),
                 onClick = onDismiss,
                 filled = false,
                 modifier = Modifier.fillMaxWidth()
@@ -393,15 +398,15 @@ private fun VirusTotalQuotaCardOld(apiKey: String) {
                 Icon(Icons.Outlined.Shield, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Column(modifier = Modifier.weight(1f)) { Text(stringResource(R.string.virustotal_quota), fontWeight = FontWeight.Bold, color = colors.onSurface) }
                 if (loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = colors.primary, modifier = Modifier.size(20.dp).clip(AppDefaults.PillShape).clickable { refreshKey++ }.padding(2.dp))
+                else Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh), tint = colors.primary, modifier = Modifier.size(20.dp).clip(AppDefaults.PillShape).clickable { refreshKey++ }.padding(2.dp))
             }
-            QuotaBar("Per minute", minuteUsed, VirusTotalScanner.MINUTE_LOOKUP_LIMIT, flash = maxOf(minuteUsed, rollingUsed) >= VirusTotalScanner.MINUTE_LOOKUP_LIMIT - 1, caption = "rolling 60s: $rollingUsed / ${VirusTotalScanner.MINUTE_LOOKUP_LIMIT} · resets in ${secsToRollover}s")
+            QuotaBar(stringResource(R.string.settings_vt_quota_per_minute), minuteUsed, VirusTotalScanner.MINUTE_LOOKUP_LIMIT, flash = maxOf(minuteUsed, rollingUsed) >= VirusTotalScanner.MINUTE_LOOKUP_LIMIT - 1, caption = stringResource(R.string.settings_vt_quota_rolling, rollingUsed, VirusTotalScanner.MINUTE_LOOKUP_LIMIT, secsToRollover))
             val current = quota
             when {
                 current != null -> {
-                    QuotaBar("Per hour", current.hourlyUsed, current.hourlyAllowed)
-                    QuotaBar("Per day", current.dailyUsed, current.dailyAllowed)
-                    QuotaBar("Per month", current.monthlyUsed, current.monthlyAllowed)
+                    QuotaBar(stringResource(R.string.settings_vt_quota_per_hour), current.hourlyUsed, current.hourlyAllowed)
+                    QuotaBar(stringResource(R.string.settings_vt_quota_per_day), current.dailyUsed, current.dailyAllowed)
+                    QuotaBar(stringResource(R.string.settings_vt_quota_per_month), current.monthlyUsed, current.monthlyAllowed)
                 }
                 failed -> Text(stringResource(R.string.couldn_t_load_quota_check_your), color = colors.error, style = MaterialTheme.typography.bodySmall)
             }

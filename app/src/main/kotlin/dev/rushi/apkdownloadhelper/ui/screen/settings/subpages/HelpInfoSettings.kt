@@ -1,5 +1,9 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,18 +71,19 @@ internal fun HelpInfoTabContent(
     val shizukuStatus = remember(refreshToken, settings.shizukuPackage) {
         ShizukuHelper.status(context)
     }
+    val resources = LocalResources.current
     val updateAvailable = latest?.isNewerThan(BuildConfig.VERSION_NAME) == true
 
     fun checkNow() {
         if (installing) {
-            checkMessage = "Finish the current install first."
+            checkMessage = resources.getString(R.string.settings_help_finish_install_first)
             return
         }
         if (checking) return
         val token = checkToken + 1
         checkToken = token
         checking = true
-        checkMessage = "Checking for updates…"
+        checkMessage = resources.getString(R.string.checking_for_updates)
         scope.launch {
             val result = UpdateManager.checkForUpdates(
                 context = context,
@@ -96,16 +101,16 @@ internal fun HelpInfoTabContent(
         val info = latest ?: return
         if (installing) return
         if (checking) {
-            installMessage = "Wait for the update check to finish."
+            installMessage = resources.getString(R.string.settings_help_wait_check)
             return
         }
         if (info.assetUrl.isBlank()) {
-            installMessage = "This release has no APK asset."
+            installMessage = resources.getString(R.string.settings_help_no_apk_asset)
             return
         }
         installing = true
         scope.launch {
-            installMessage = "Downloading v${info.version}…"
+            installMessage = resources.getString(R.string.settings_help_downloading_version, info.version)
             try {
                 val file = UpdateManager.download(context, info)
                 val verification = UpdateManager.verifyDownloadedApk(context, file, info)
@@ -116,28 +121,31 @@ internal fun HelpInfoTabContent(
                     useShizuku &&
                     ShizukuHelper.status(context) == ShizukuHelper.READY
                 ) {
-                    installMessage = "Installing with Shizuku…"
+                    installMessage = resources.getString(R.string.settings_help_installing_shizuku)
                     val (ok, detail) = UpdateManager.installWithShizuku(context, file)
                     if (ok) {
-                        installMessage = "Update installed. Reopen the helper."
+                        installMessage = resources.getString(R.string.settings_help_update_installed)
                     } else {
                         val opened = UpdateManager.openInstaller(context, file)
                         installMessage = if (opened) {
-                            "Shizuku failed: $detail. Opening the Android installer…"
+                            resources.getString(R.string.settings_help_shizuku_failed_installer, detail)
                         } else {
-                            "Shizuku failed: $detail. Allow installs from this app, then tap Install again."
+                            resources.getString(R.string.settings_help_shizuku_failed_permission, detail)
                         }
                     }
                 } else {
                     val opened = UpdateManager.openInstaller(context, file)
                     installMessage = if (opened) {
-                        "Android installer opened. Follow the prompt."
+                        resources.getString(R.string.settings_help_installer_opened)
                     } else {
-                        "Allow installs from this app, then tap Install again."
+                        resources.getString(R.string.helper_install_permission_prompt)
                     }
                 }
             } catch (error: Throwable) {
-                installMessage = "Update failed: ${error.message ?: "unknown error"}"
+                installMessage = resources.getString(
+                    R.string.settings_help_update_failed,
+                    error.message ?: resources.getString(R.string.settings_help_unknown_error)
+                )
             } finally {
                 installing = false
             }
@@ -153,14 +161,14 @@ internal fun HelpInfoTabContent(
         installMessage = null
         if (latest != null) return@LaunchedEffect
         if (!settings.checkUpdates) {
-            checkMessage = "Update checks are disabled."
+            checkMessage = resources.getString(R.string.settings_help_checks_disabled)
             return@LaunchedEffect
         }
         checkNow()
     }
 
     if (showChangelog) {
-        FullScreenPopup(title = "Changelog", onDismiss = { showChangelog = false }) {
+        FullScreenPopup(title = stringResource(R.string.changelog), onDismiss = { showChangelog = false }) {
             AppChangeLog(
                 fallbackInfo = latest,
                 onUpdateChecked = { checked -> if (checked != null) latest = checked }
@@ -169,20 +177,20 @@ internal fun HelpInfoTabContent(
     }
 
     if (showCredits) {
-        FullScreenPopup(title = "Credits", onDismiss = { showCredits = false }) {
+        FullScreenPopup(title = stringResource(R.string.settings_help_credits), onDismiss = { showCredits = false }) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Morphe Helper is built from prior work of Morphe Manager.",
+                    text = stringResource(R.string.settings_help_credits_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
                 HelperButton(
-                    text = "Morphe Manager",
+                    text = stringResource(R.string.settings_help_morphe_manager),
                     onClick = { openExternal(context, URL_MORPHE_MANAGER) },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -190,37 +198,37 @@ internal fun HelpInfoTabContent(
         }
     }
 
-    SettingsSection(title = "Project", icon = Icons.Outlined.Info) {
+    SettingsSection(title = stringResource(R.string.settings_help_project_section), icon = Icons.Outlined.Info) {
         SettingsGroup {
             SettingsItem(
                 icon = Icons.Outlined.History,
-                title = "Changelog",
-                subtitle = "What's new in each release",
+                title = stringResource(R.string.changelog),
+                subtitle = stringResource(R.string.settings_help_changelog_desc),
                 onClick = { showChangelog = true }
             )
             SettingsItem(
                 icon = Icons.Outlined.Groups,
-                title = "Credits",
-                subtitle = "The project behind this app",
+                title = stringResource(R.string.settings_help_credits),
+                subtitle = stringResource(R.string.settings_help_credits_desc),
                 onClick = { showCredits = true }
             )
         }
     }
 
-    SettingsSection(title = "Release", icon = Icons.Outlined.Refresh) {
+    SettingsSection(title = stringResource(R.string.settings_help_release_section), icon = Icons.Outlined.Refresh) {
         SettingsGroup {
             SettingsItem(
                 icon = Icons.Outlined.PhoneAndroid,
-                title = "Current version",
+                title = stringResource(R.string.settings_help_current_version),
                 onClick = { },
-                trailingContent = { SettingsValueText("v${BuildConfig.VERSION_NAME}") }
+                trailingContent = { SettingsValueText(stringResource(R.string.version_tag, BuildConfig.VERSION_NAME)) }
             )
             SettingsItem(
                 icon = Icons.Outlined.Refresh,
-                title = if (checking) "Checking for updates…" else "Check for updates",
-                subtitle = checkMessage ?: "Look for a newer release on GitHub.",
+                title = stringResource(if (checking) R.string.checking_for_updates else R.string.check_for_updates),
+                subtitle = checkMessage ?: stringResource(R.string.settings_help_check_github_desc),
                 onClick = { checkNow() },
-                trailingContent = { SettingsValueText(if (checking) "" else "Check") }
+                trailingContent = { SettingsValueText(if (checking) "" else stringResource(R.string.settings_help_check_action)) }
             )
         }
     }
@@ -228,20 +236,27 @@ internal fun HelpInfoTabContent(
     if (updateAvailable && latest != null) {
         val info = latest!!
         SearchableSetting(
-            listOf("Download and install", "Install via Shizuku", "Install update", "Update available")
+            listOf(
+                stringResource(R.string.settings_help_download_install),
+                stringResource(R.string.settings_help_install_via_shizuku),
+                stringResource(R.string.settings_help_install_update),
+                stringResource(R.string.settings_help_update_available_keyword)
+            )
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
             ) {
                 HelperButton(
-                    text = if (installing) "Working…" else "Download and install",
+                    text = stringResource(
+                        if (installing) R.string.settings_help_working else R.string.settings_help_download_install
+                    ),
                     onClick = { install(false) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (shizukuStatus == ShizukuHelper.READY) {
                     HelperOutlinedButton(
-                        text = "Install via Shizuku",
+                        text = stringResource(R.string.settings_help_install_via_shizuku),
                         onClick = { install(true) },
                         icon = Icons.Outlined.Shield,
                         modifier = Modifier.fillMaxWidth()
@@ -249,7 +264,7 @@ internal fun HelpInfoTabContent(
                 }
                 if (info.assetUrl.isBlank()) {
                     Text(
-                        text = "This release has no APK attached.",
+                        text = stringResource(R.string.settings_help_no_apk),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )

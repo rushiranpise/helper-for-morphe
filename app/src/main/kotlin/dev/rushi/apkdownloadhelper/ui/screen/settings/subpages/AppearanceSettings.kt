@@ -54,18 +54,18 @@ internal fun AppearanceTabContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
 
-        SettingsSection(title = "Theme", icon = Icons.Outlined.Palette) {
+        SettingsSection(title = stringResource(R.string.settings_appearance_theme_section), icon = Icons.Outlined.Palette) {
             SearchableSetting(
                 listOf(
-                    "Theme",
-                    "Theme mode",
-                    "Color style",
-                    "System",
-                    "Light",
-                    "Dark",
-                    "Morphe",
-                    "Material You",
-                    "Monochrome"
+                    stringResource(R.string.settings_appearance_theme_section),
+                    stringResource(R.string.settings_theme_mode),
+                    stringResource(R.string.colour_style),
+                    stringResource(R.string.settings_theme_system_title),
+                    stringResource(R.string.settings_theme_light_title),
+                    stringResource(R.string.settings_theme_dark_title),
+                    stringResource(R.string.helper_morphe_wordmark),
+                    stringResource(R.string.settings_theme_style_material_you_title),
+                    stringResource(R.string.settings_theme_style_monochrome_title)
                 )
             ) {
                 ThemeSelectorCard(
@@ -79,14 +79,14 @@ internal fun AppearanceTabContent(
 
             SettingsGroup {
                 if (settings.themeStyle == ThemeStyle.MORPHE) {
-                    SearchableSetting(listOf("Accent color")) {
+                    SearchableSetting(listOf(stringResource(R.string.accent_colour))) {
                         SettingsItemCard(onClick = null) {
                             Column(
                                 modifier = Modifier.padding(AppDefaults.ContentPadding),
                                 verticalArrangement = Arrangement.spacedBy(AppDefaults.ContentPaddingSmall)
                             ) {
                                 Text(
-                                    text = "Accent color",
+                                    text = stringResource(R.string.accent_colour),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -108,7 +108,7 @@ internal fun AppearanceTabContent(
                     SettingsSwitchItem(
                         icon = Icons.Outlined.Contrast,
                         title = stringResource(R.string.pure_black),
-                        subtitle = "Uses true black backgrounds",
+                        subtitle = stringResource(R.string.settings_appearance_pure_black_desc),
                         checked = settings.pureBlackTheme,
                         onToggle = { onSettingsChange(settings.copy(pureBlackTheme = !settings.pureBlackTheme)) }
                     )
@@ -117,12 +117,12 @@ internal fun AppearanceTabContent(
         }
 
         // BACKGROUND SECTION
-        SettingsSection(title = "Background", icon = Icons.Outlined.Wallpaper) {
+        SettingsSection(title = stringResource(R.string.settings_appearance_background_section), icon = Icons.Outlined.Wallpaper) {
             SettingsGroup {
                 SettingsSwitchItem(
                     icon = Icons.Outlined.Wallpaper,
-                    title = "Animated circle backdrop",
-                    subtitle = "Drift softly behind the helper. Holds still when animations are off or battery saver is on.",
+                    title = stringResource(R.string.settings_appearance_animated_bg),
+                    subtitle = stringResource(R.string.settings_appearance_animated_bg_desc),
                     checked = settings.animatedBackground,
                     onToggle = {
                         onSettingsChange(settings.copy(animatedBackground = !settings.animatedBackground))
@@ -131,8 +131,8 @@ internal fun AppearanceTabContent(
 
                 SettingsSwitchItem(
                     icon = Icons.Outlined.BlurOn,
-                    title = "Blur effects",
-                    subtitle = "Frosted headers and cards. Turn off to reduce GPU load on slower devices.",
+                    title = stringResource(R.string.settings_appearance_blur),
+                    subtitle = stringResource(R.string.settings_appearance_blur_desc),
                     checked = settings.blurEffects,
                     onToggle = {
                         onSettingsChange(settings.copy(blurEffects = !settings.blurEffects))

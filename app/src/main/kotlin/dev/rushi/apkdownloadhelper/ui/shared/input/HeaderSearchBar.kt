@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -140,7 +142,7 @@ internal fun FloatingSearchHeader(
 
                     GlassHeaderButton(
                         icon = Icons.Outlined.SearchOff,
-                        contentDescription = "Close search",
+                        contentDescription = stringResource(R.string.close_search),
                         active = true,
                         onClick = {
                             onQueryChange("")

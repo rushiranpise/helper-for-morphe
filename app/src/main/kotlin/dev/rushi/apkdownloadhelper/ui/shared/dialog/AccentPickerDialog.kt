@@ -64,13 +64,13 @@ internal fun AccentPickerDialog(
         onDismiss = onDismiss,
         actions = {
             DialogButton(
-                text = "Cancel",
+                text = stringResource(R.string.cancel),
                 onClick = onDismiss,
                 filled = false,
                 modifier = Modifier.weight(1f)
             )
             DialogButton(
-                text = "Save",
+                text = stringResource(R.string.save),
                 onClick = { hexInput.toAccentColorOrNull()?.let(onColorSelected) },
                 enabled = hexValid,
                 buttonColor = saveButtonColor,
@@ -126,7 +126,7 @@ internal fun AccentPickerDialog(
             singleLine = true,
             isError = hexInput.isNotBlank() && !hexValid,
             label = { Text(stringResource(R.string.hex_colour)) },
-            placeholder = { Text("#RRGGBB") }
+            placeholder = { Text(stringResource(R.string.hex_colour_placeholder)) }
         )
     }
 }

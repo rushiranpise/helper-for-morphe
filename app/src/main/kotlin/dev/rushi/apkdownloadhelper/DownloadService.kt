@@ -642,7 +642,7 @@ internal class DownloadService : Service() {
                             postPhaseNotification(
                                 job.candidate,
                                 100,
-                                "Check ${job.candidate.name} before returning it to Morphe"
+                                getString(R.string.download_notif_scan_ask_text, job.candidate.name)
                             )
                             // Don't call handleSuccess yet — wait for SCAN_PROCEED or SCAN_CANCEL.
                         }
@@ -711,7 +711,10 @@ internal class DownloadService : Service() {
         markTransferFinished()
         emitPostDownloadStatus(
             candidate,
-            if (lastShaVerified) "SHA-256 verified \u2713 \u00b7 validating file…" else "Validating downloaded file…"
+            getString(
+                if (lastShaVerified) R.string.download_status_sha_validating
+                else R.string.download_status_validating
+            )
         )
         validateDownloadedArtifact(
             this,
@@ -746,7 +749,7 @@ internal class DownloadService : Service() {
         val candidate = job.candidate
         val settings = job.settings
 
-        emitPostDownloadStatus(candidate, "Saving download…")
+        emitPostDownloadStatus(candidate, getString(R.string.download_status_saving))
         var handoff = prepareDownloadHandoff(file, settings)
         val canGrant = runCatching {
             grantUriPermission(
@@ -764,7 +767,7 @@ internal class DownloadService : Service() {
         }
         val uri = handoff.uri
 
-        emitPostDownloadStatus(candidate, "Handing off to Morphe…")
+        emitPostDownloadStatus(candidate, getString(R.string.download_status_handing_off))
         val result = PendingDownloadResult(
             uri = uri.toString(),
             fileName = file.name,
@@ -807,13 +810,17 @@ internal class DownloadService : Service() {
         skipScanRequested = false
 
         DownloadJobManager.emit(
-            DownloadJobManager.Event.Scanning(candidate, "Scanning…", shaVerified = lastShaVerified)
+            DownloadJobManager.Event.Scanning(
+                candidate,
+                getString(R.string.download_status_scanning),
+                shaVerified = lastShaVerified
+            )
         )
 
         // Capture the latest human status so the percent callback can pair a
         // real 0-100% bar with the right label (e.g. "APK 3 of 4 (split_1.apk):
         // Waiting for analysis… · 82%").
-        var scanStatus = "Scanning…"
+        var scanStatus = getString(R.string.download_status_scanning)
 
         // Rate-based remaining-time estimator. Scans are paced by the VT quota
         // (≈16s/APK), so percent doesn't advance linearly — a windowed rate is
@@ -906,9 +913,13 @@ internal class DownloadService : Service() {
         lastScanVerdict = when (scanResult) {
             is VirusTotalScanner.ScanResult.Clean -> ScanVerdict(
                 label = if (scanResult.scannedFiles != null) {
-                    "Clean · 0/${scanResult.totalEngines} engines · ${scanResult.scannedFiles} APKs"
+                    getString(
+                        R.string.scan_verdict_clean_bundle,
+                        scanResult.totalEngines,
+                        scanResult.scannedFiles
+                    )
                 } else {
-                    "Clean · 0/${scanResult.totalEngines} engines"
+                    getString(R.string.scan_verdict_clean, scanResult.totalEngines)
                 },
                 malicious = false,
                 sha256 = scanResult.sha256,
@@ -917,9 +928,18 @@ internal class DownloadService : Service() {
             )
             is VirusTotalScanner.ScanResult.Malicious -> ScanVerdict(
                 label = if (scanResult.scannedFiles != null) {
-                    "Malicious · ${scanResult.detections}/${scanResult.totalEngines} engines · ${scanResult.fileName}"
+                    getString(
+                        R.string.scan_verdict_malicious_bundle,
+                        scanResult.detections,
+                        scanResult.totalEngines,
+                        scanResult.fileName
+                    )
                 } else {
-                    "Malicious · ${scanResult.detections}/${scanResult.totalEngines} engines"
+                    getString(
+                        R.string.scan_verdict_malicious,
+                        scanResult.detections,
+                        scanResult.totalEngines
+                    )
                 },
                 malicious = true,
                 sha256 = scanResult.sha256,
@@ -927,14 +947,14 @@ internal class DownloadService : Service() {
                 result = scanResult
             )
             is VirusTotalScanner.ScanResult.Error -> ScanVerdict(
-                label = "Scan failed · ${scanResult.message.take(48)}",
+                label = getString(R.string.scan_verdict_failed, scanResult.message.take(48)),
                 malicious = false,
                 failed = true,
                 result = scanResult
             )
         }
         notifPhase = NotifPhase.SCAN_COMPLETE
-        val verdictSummary = lastScanVerdict?.label ?: "Scan complete"
+        val verdictSummary = lastScanVerdict?.label ?: getString(R.string.scan_verdict_complete)
         DownloadJobManager.setPendingScan(DownloadJobManager.PendingScan.Decided(file))
         postPhaseNotification(candidate, 100, verdictSummary)
     }
@@ -958,7 +978,7 @@ internal class DownloadService : Service() {
 
     /** A history verdict for a scan the user chose to skip (handed off unverified). */
     private fun skippedVerdict(): ScanVerdict =
-        ScanVerdict(label = "Scan skipped — handed off unverified", scannedFiles = 0)
+        ScanVerdict(label = getString(R.string.scan_verdict_skipped), scannedFiles = 0)
 
     private fun emitPostDownloadStatus(candidate: DownloadCandidate, status: String) {
         notifPhase = NotifPhase.POST_DOWNLOAD
@@ -1139,8 +1159,7 @@ internal class DownloadService : Service() {
         outputFile.delete()
         Log.e(TAG, "SHA-256 check FAILED for ${outputFile.name}: expected $expected, got $actual")
         throw IllegalStateException(
-            "Downloaded file failed its SHA-256 check (expected $expected, got $actual). " +
-                    "The file may have been modified in transit. Try the source's Manual mode."
+            getString(R.string.download_err_sha256_failed, expected, actual)
         )
     }
 
@@ -1174,7 +1193,7 @@ internal class DownloadService : Service() {
             stagedFile to file.fileName.ifBlank { "split_$index.apk" }.sanitizeFileName()
         }
 
-        emitPostDownloadStatus(candidate, "Packaging split bundle (.apks)…")
+        emitPostDownloadStatus(candidate, getString(R.string.download_status_packaging_apks))
         forgetHistoryOf(outputFile)
         packageSplitArchive(outputFile, staged)
         return outputFile
@@ -1202,7 +1221,7 @@ internal class DownloadService : Service() {
             buildProgressNotification(
                 candidate,
                 latestPercent,
-                "Connection issue  retrying in ${delayMs / 1000}s (attempt $attempt)"
+                getString(R.string.download_status_retrying, delayMs / 1000, attempt)
             )
         )
     }
@@ -1327,14 +1346,14 @@ internal class DownloadService : Service() {
     private fun createNotificationChannels() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_PROGRESS, "Download progress", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows the progress of APK downloads"
+            NotificationChannel(CHANNEL_PROGRESS, getString(R.string.download_channel_progress_name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = getString(R.string.download_channel_progress_desc)
                 setShowBadge(false)
             }
         )
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_DONE, "Download results", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Alerts when a download finishes or fails"
+            NotificationChannel(CHANNEL_DONE, getString(R.string.download_channel_done_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = getString(R.string.download_channel_done_desc)
             }
         )
     }
@@ -1359,7 +1378,7 @@ internal class DownloadService : Service() {
                 formatSize(notifCopied)
             }
             if (paused) {
-                "Paused at $sizes"
+                getString(R.string.download_notif_paused_at, sizes)
             } else {
                 buildList {
                     add(sizes)
@@ -1367,7 +1386,7 @@ internal class DownloadService : Service() {
                     if (speed.isNotEmpty()) add(speed)
                     if (currentSpeedBytesPerSec > 0.0 && notifTotal > notifCopied) {
                         val etaMs = ((notifTotal - notifCopied) / currentSpeedBytesPerSec * 1000.0).toLong()
-                        add("ETA ${formatEta(etaMs)}")
+                        add(getString(R.string.download_notif_eta, formatEta(etaMs)))
                     }
                 }.joinToString(" · ")
             }
@@ -1418,17 +1437,18 @@ internal class DownloadService : Service() {
         )
 
         val title = when (phase) {
-            NotifPhase.DOWNLOADING -> if (paused) candidate.name else "Downloading ${candidate.name}"
-            NotifPhase.SCAN_ASK -> "Scan ${candidate.name} with VirusTotal?"
-            NotifPhase.SCANNING -> "Scanning ${candidate.name}"
-            NotifPhase.SCAN_COMPLETE -> "Scan complete: ${candidate.name}"
-            NotifPhase.POST_DOWNLOAD -> "Download complete: ${candidate.name}"
+            NotifPhase.DOWNLOADING -> if (paused) candidate.name else getString(R.string.download_notif_downloading_title, candidate.name)
+            NotifPhase.SCAN_ASK -> getString(R.string.download_notif_scan_ask_title, candidate.name)
+            NotifPhase.SCANNING -> getString(R.string.download_notif_scanning_title, candidate.name)
+            NotifPhase.SCAN_COMPLETE -> getString(R.string.download_notif_scan_complete_title, candidate.name)
+            NotifPhase.POST_DOWNLOAD -> getString(R.string.download_notif_complete_title, candidate.name)
         }
-        val resolvedText = sizeLine.takeIf { contentText == null || contentText == "Paused" }
+        val pausedLabel = getString(R.string.download_paused)
+        val resolvedText = sizeLine.takeIf { contentText == null || contentText == pausedLabel }
             ?: contentText
             ?: when {
-                paused -> "Paused · $percent%"
-                showProgressBar -> "$percent%"
+                paused -> getString(R.string.download_notif_paused_percent, percent)
+                showProgressBar -> getString(R.string.percent_value, percent)
                 else -> candidate.versionDisplay
             }
         val isOngoing = phase == NotifPhase.DOWNLOADING || phase == NotifPhase.SCANNING
@@ -1470,25 +1490,29 @@ internal class DownloadService : Service() {
             .apply {
                 when (phase) {
                     NotifPhase.DOWNLOADING -> {
-                        addAction(0, if (paused) "Resume" else "Pause", pauseIntent)
-                        addAction(0, "Cancel", cancelIntent)
+                        addAction(
+                            0,
+                            getString(if (paused) R.string.download_notif_action_resume else R.string.download_notif_action_pause),
+                            pauseIntent
+                        )
+                        addAction(0, getString(R.string.download_notif_action_cancel), cancelIntent)
                     }
                     NotifPhase.SCAN_ASK -> {
                         // Skip left, Scan right — matching the in-app ScanActionBar
-                        addAction(0, "Skip", scanCancelIntent)
-                        addAction(0, "Scan", scanProceedIntent)
+                        addAction(0, getString(R.string.download_notif_action_skip), scanCancelIntent)
+                        addAction(0, getString(R.string.download_notif_action_scan), scanProceedIntent)
                     }
                     NotifPhase.SCANNING -> {
-                        addAction(0, "Skip scan", scanSkipIntent)
-                        addAction(0, "Cancel", cancelIntent)
+                        addAction(0, getString(R.string.download_notif_action_skip_scan), scanSkipIntent)
+                        addAction(0, getString(R.string.download_notif_action_cancel), cancelIntent)
                     }
                     NotifPhase.SCAN_COMPLETE -> {
                         // Cancel left, Proceed right — matching the in-app ScanActionBar
-                        addAction(0, "Cancel", scanCancelIntent)
-                        addAction(0, "Proceed", scanProceedIntent)
+                        addAction(0, getString(R.string.download_notif_action_cancel), scanCancelIntent)
+                        addAction(0, getString(R.string.download_notif_action_proceed), scanProceedIntent)
                     }
                     NotifPhase.POST_DOWNLOAD -> {
-                        addAction(0, "Cancel", cancelIntent)
+                        addAction(0, getString(R.string.download_notif_action_cancel), cancelIntent)
                     }
                 }
             }
@@ -1498,10 +1522,14 @@ internal class DownloadService : Service() {
     private fun notifyCompletion(job: DownloadJobManager.DownloadJob, result: PendingDownloadResult) {
         val notification = NotificationCompat.Builder(this, CHANNEL_DONE)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Download complete: ${job.candidate.name}")
+            .setContentTitle(getString(R.string.download_notif_complete_title, job.candidate.name))
             .setContentText(
-                "${job.candidate.versionDisplay} from ${job.candidate.source.label} · " +
-                        "tap to return it to ${result.callerPackage}"
+                getString(
+                    R.string.download_notif_complete_text,
+                    job.candidate.versionDisplay,
+                    job.candidate.source.label,
+                    result.callerPackage
+                )
             )
             .setContentIntent(returnToMorpheIntent(job))
             .setAutoCancel(true)
@@ -1518,11 +1546,11 @@ internal class DownloadService : Service() {
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_DONE)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("Download failed: ${job.candidate.name}")
+            .setContentTitle(getString(R.string.download_notif_failed_title, job.candidate.name))
             .setContentText(message.lineSequence().firstOrNull().orEmpty().take(180))
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(returnToMorpheIntent(job))
-            .addAction(0, "Retry", retryIntent)
+            .addAction(0, getString(R.string.download_notif_action_retry), retryIntent)
             .setAutoCancel(true)
             .build()
         notifySafe(NOTIFICATION_ID_DONE, notification)
@@ -1617,17 +1645,17 @@ internal fun Context.copyToDownloads(file: File): Uri {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("Could not create a Downloads entry.")
+            ?: error(getString(R.string.download_err_could_not_create_entry))
 
         try {
             contentResolver.openOutputStream(uri)?.use { output ->
                 file.inputStream().use { input -> input.copyTo(output) }
-            } ?: error("Could not write to Downloads.")
+            } ?: error(getString(R.string.download_err_could_not_write_downloads))
 
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             if (contentResolver.update(uri, values, null, null) != 1) {
-                error("Could not finalize the Downloads entry.")
+                error(getString(R.string.download_err_could_not_finalize_entry))
             }
             uri
         } catch (error: Throwable) {
@@ -1679,8 +1707,9 @@ private fun String.uniqueMediaStoreDisplayName(
 
 internal class VersionCodeMismatchException(
     val file: File,
-    val foundVersionCode: Long?
-) : Exception("Version code: requested a different build, found $foundVersionCode")
+    val foundVersionCode: Long?,
+    message: String
+) : Exception(message)
 
 /** Strip whitespace and any common separators/prefix from a published hex digest. */
 private fun String.normalizeHex(): String? =
@@ -1719,13 +1748,13 @@ internal fun validateDownloadedArtifact(
     ) ?: run {
         check(!shouldValidateMetadata) {
             file.delete()
-            "Downloaded file could not be read as an APK.".withManualModeHint()
+            context.getString(R.string.download_err_could_not_read_apk).withManualModeHint()
         }
         return
     }
     val hardMismatches = buildList {
         if (metadata.packageName != request.packageName) {
-            add("Package: requested ${request.packageName}, found ${metadata.packageName}")
+            add(context.getString(R.string.download_err_mismatch_package, request.packageName, metadata.packageName))
         }
 
         // A secondary build (e.g. APKMirror's "-SECONDARY") shares its version
@@ -1733,7 +1762,7 @@ internal fun validateDownloadedArtifact(
         // cannot patch. The source URL/file name betrays it even when the
         // parsed version and the downloaded manifest look normal.
         if (candidate.hasVariantBuildMarker && !request.requestsVariantBuild) {
-            add("Variant: the source offered a secondary build Morphe cannot patch")
+            add(context.getString(R.string.download_err_mismatch_variant))
         }
 
         if (candidate.option == CandidateOption.REQUESTED) {
@@ -1743,8 +1772,11 @@ internal fun validateDownloadedArtifact(
                 requestedNames.none { metadata.versionName.versionNameEquals(it) }
             ) {
                 add(
-                    "Version: requested ${requestedNames.joinToString()}, " +
-                            "found ${metadata.versionName ?: "unknown"}"
+                    context.getString(
+                        R.string.download_err_mismatch_version,
+                        requestedNames.joinToString(),
+                        metadata.versionName ?: context.getString(R.string.stored_version_unknown).lowercase(Locale.US)
+                    )
                 )
             }
         }
@@ -1753,7 +1785,7 @@ internal fun validateDownloadedArtifact(
     // Wrong package or version name: the file is unusable  delete and fail.
     check(hardMismatches.isEmpty()) {
         file.delete()
-        "Downloaded file does not match Morphe request.\n${hardMismatches.joinToString("\n")}"
+        context.getString(R.string.download_err_mismatch_header, hardMismatches.joinToString("\n"))
             .withManualModeHint()
     }
 
@@ -1763,11 +1795,13 @@ internal fun validateDownloadedArtifact(
     request.formFactor?.takeIf { request.isNonMobileRequest }?.let { wanted ->
         val supported = readSupportedFormFactors(file)
         if (supported != null && wanted !in supported) {
-            val found = supported.joinToString(" / ") { it.label }.ifBlank { "unknown" }
-            val message = "Downloaded build is for $found, but Morphe asked for a ${wanted.label} build."
+            val found = supported.joinToString(" / ") { it.label }.ifBlank {
+                context.getString(R.string.stored_version_unknown).lowercase(Locale.US)
+            }
+            val message = context.getString(R.string.download_err_form_factor_mismatch, found, wanted.label)
             if (checkVersionCode) {
                 file.delete()
-                error("$message Try another source.")
+                error(context.getString(R.string.download_err_failed_for_source, message))
             }
             AppLog.record(LogLevel.Warning, message)
         }
@@ -1782,8 +1816,11 @@ internal fun validateDownloadedArtifact(
         if (requiredSdk > Build.VERSION.SDK_INT) {
             file.delete()
             error(
-                "Downloaded build requires Android SDK $requiredSdk, but this device is SDK " +
-                        "${Build.VERSION.SDK_INT}. Try another source for a compatible build."
+                context.getString(
+                    R.string.download_err_sdk_incompatible,
+                    requiredSdk,
+                    Build.VERSION.SDK_INT
+                )
             )
         }
     }
@@ -1799,7 +1836,11 @@ internal fun validateDownloadedArtifact(
             requestedCodes.isNotEmpty() &&
             metadata.versionCode !in requestedCodes
         ) {
-            throw VersionCodeMismatchException(file, metadata.versionCode)
+            throw VersionCodeMismatchException(
+                file,
+                metadata.versionCode,
+                context.getString(R.string.download_err_version_code_mismatch, metadata.versionCode ?: 0L)
+            )
         }
     }
 
@@ -1819,8 +1860,7 @@ internal fun validateDownloadedArtifact(
         ) {
             file.delete()
             throw IllegalStateException(
-                "Downloaded \"latest\" version $foundName is not newer than " +
-                        "requested $requestedName. Deleted the file."
+                context.getString(R.string.download_err_latest_not_newer, foundName, requestedName)
             )
         }
     }

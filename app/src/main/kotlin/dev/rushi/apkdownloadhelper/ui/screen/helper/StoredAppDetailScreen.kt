@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.helper
 
+import androidx.compose.ui.platform.LocalResources
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -312,14 +314,14 @@ internal fun StoredAppDetailScreen(
             onDismissRequest = { showDeleteConfirm = false },
             title = {
                 Text(
-                    text = "Delete file?",
+                    text = stringResource(R.string.stored_delete_file_title),
                     fontWeight = FontWeight.Bold
                 )
             },
-            text = { Text("Delete ${item.fileName} and its saved details?") },
+            text = { Text(stringResource(R.string.stored_delete_file_message, item.fileName)) },
             confirmButton = {
                 DialogButton(
-                    text = "Delete",
+                    text = stringResource(R.string.delete),
                     onClick = {
                         showDeleteConfirm = false
                         onDeleteFile(item)
@@ -330,7 +332,7 @@ internal fun StoredAppDetailScreen(
             },
             dismissButton = {
                 DialogButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     onClick = { showDeleteConfirm = false },
                     filled = false,
                     modifier = Modifier.fillMaxWidth()
@@ -365,30 +367,63 @@ internal fun StoredAppDetailScreen(
             ) {
                 // Morphe InfoPanel card (CornerLargeIncreased = 20.dp, 1.dp border)
                 item(key = "info_panel") {
+                    val resources = LocalResources.current
+                    val packageNameLabel = stringResource(R.string.stored_package_name)
+                    val versionUnknown = stringResource(R.string.stored_version_unknown)
+                    val versionLabel = stringResource(R.string.version)
+                    val formatLabel = stringResource(R.string.format)
+                    val sizeLabel = stringResource(
+                        if (item.fileKind == "apk") R.string.stored_apk_size else R.string.stored_bundle_size
+                    )
+                    val sourceLabel = stringResource(R.string.stored_source)
+                    val storageLabel = stringResource(R.string.stored_storage_location)
+                    val downloadedOnLabel = stringResource(R.string.stored_downloaded_on)
+                    val fileNameLabel = stringResource(R.string.stored_file_name)
+                    val cpuArchLabel = stringResource(R.string.stored_cpu_architecture)
+                    val minAndroidLabel = stringResource(R.string.stored_minimum_android)
+                    val minAndroidValue = item.minSdkVersion?.let {
+                        stringResource(R.string.stored_minimum_android_api, it)
+                    }
+                    val obbLabel = stringResource(R.string.stored_game_data_obb)
+                    val deviceStatusLabel = stringResource(R.string.stored_device_status)
+                    val deviceStatusValue = stringResource(
+                        if (item.installed) R.string.stored_device_installed else R.string.stored_device_not_installed
+                    )
+                    val vtScanLabel = stringResource(R.string.stored_virustotal_scan)
+                    val vtScanValue = item.scanVerdict?.let { scanVerdict ->
+                        stringResource(
+                            when {
+                                scanVerdict.malicious -> R.string.scan_threats_detected
+                                scanVerdict.failed -> R.string.scan_status_error
+                                else -> R.string.scan_no_threats_found
+                            }
+                        )
+                    }
+                    val viewScanReportLabel = stringResource(R.string.stored_view_scan_report)
                     val infoRows = buildList {
                         add(
                             StoredInfoRowSpec(
                                 icon = Icons.Outlined.Android,
-                                label = "Package name",
+                                label = packageNameLabel,
                                 value = item.app.packageName,
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     clipboard?.setPrimaryClip(ClipData.newPlainText("package", item.app.packageName))
                                     pkgCopied = true
-                                    Toast.makeText(context, "Package copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.package_copied), Toast.LENGTH_SHORT).show()
                                 },
                                 trailingIcon = if (pkgCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy
                             )
                         )
                         val versionText = buildString {
-                            append(item.versionName ?: "Unknown")
+                            append(item.versionName ?: versionUnknown)
                             item.versionCode?.let { append(" ($it)") }
                         }
-                        add(StoredInfoRowSpec(Icons.Outlined.History, "Version", versionText))
+                        add(StoredInfoRowSpec(Icons.Outlined.History, versionLabel, versionText))
                         add(
                             StoredInfoRowSpec(
                                 Icons.Outlined.Description,
-                                "Format",
+                                formatLabel,
                                 item.fileKind.uppercase(Locale.US)
                             )
                         )
@@ -396,45 +431,45 @@ internal fun StoredAppDetailScreen(
                             add(
                                 StoredInfoRowSpec(
                                     Icons.Outlined.Storage,
-                                    if (item.fileKind == "apk") "APK size" else "Bundle size",
+                                    sizeLabel,
                                     item.sizeBytes.formatBytes()
                                 )
                             )
                         }
-                        add(StoredInfoRowSpec(Icons.Outlined.CloudDownload, "Source", item.sourceName))
-                        add(StoredInfoRowSpec(Icons.Outlined.SdStorage, "Storage location", item.locationLabel))
+                        add(StoredInfoRowSpec(Icons.Outlined.CloudDownload, sourceLabel, item.sourceName))
+                        add(StoredInfoRowSpec(Icons.Outlined.SdStorage, storageLabel, item.locationLabel))
                         add(
                             StoredInfoRowSpec(
                                 Icons.Outlined.CalendarToday,
-                                "Downloaded on",
+                                downloadedOnLabel,
                                 formatHistoryTimestamp(item.timestamp)
                             )
                         )
-                        add(StoredInfoRowSpec(Icons.Outlined.FolderOpen, "File name", item.fileName))
+                        add(StoredInfoRowSpec(Icons.Outlined.FolderOpen, fileNameLabel, item.fileName))
                         if (item.abis.isNotEmpty()) {
                             add(
                                 StoredInfoRowSpec(
                                     Icons.Outlined.Memory,
-                                    "CPU architecture",
+                                    cpuArchLabel,
                                     item.abis.joinToString(" · ")
                                 )
                             )
                         }
-                        item.minSdkVersion?.let { sdk ->
-                            add(StoredInfoRowSpec(Icons.Outlined.Android, "Minimum Android", "API $sdk"))
+                        if (minAndroidValue != null) {
+                            add(StoredInfoRowSpec(Icons.Outlined.Android, minAndroidLabel, minAndroidValue))
                         }
                         item.obbSummary?.let { obb ->
-                            add(StoredInfoRowSpec(Icons.Outlined.SdStorage, "Game data (OBB)", obb))
+                            add(StoredInfoRowSpec(Icons.Outlined.SdStorage, obbLabel, obb))
                         }
                         add(
                             StoredInfoRowSpec(
                                 Icons.Outlined.CheckCircle,
-                                "Device status",
-                                if (item.installed) "Installed on device" else "Not installed"
+                                deviceStatusLabel,
+                                deviceStatusValue
                             )
                         )
                         val scanVerdict = item.scanVerdict
-                        if (scanVerdict != null) {
+                        if (scanVerdict != null && vtScanValue != null) {
                             add(
                                 StoredInfoRowSpec(
                                     icon = when {
@@ -442,17 +477,13 @@ internal fun StoredAppDetailScreen(
                                         scanVerdict.failed -> Icons.Outlined.WarningAmber
                                         else -> Icons.Outlined.VerifiedUser
                                     },
-                                    label = "VirusTotal scan",
-                                    value = when {
-                                        scanVerdict.malicious -> "Threats detected"
-                                        scanVerdict.failed -> "Scan error"
-                                        else -> "No threats found"
-                                    },
+                                    label = vtScanLabel,
+                                    value = vtScanValue,
                                     actions = if (scanVerdict.result != null) {
                                         listOf(
                                             StoredRowAction(
                                                 Icons.AutoMirrored.Outlined.List,
-                                                "View scan report"
+                                                viewScanReportLabel
                                             ) { showScanDialog = true }
                                         )
                                     } else emptyList()
@@ -507,7 +538,7 @@ internal fun StoredAppDetailScreen(
                                     if (item.isPrivate) onExportFile(item) else onOpenFolder(item)
                                 },
                                 icon = if (item.isPrivate) Icons.Outlined.FileUpload else Icons.Outlined.FolderOpen,
-                                label = if (item.isPrivate) "Export" else "Open folder",
+                                label = stringResource(if (item.isPrivate) R.string.stored_export else R.string.stored_open_folder),
                                 slot = PillSlot.First,
                                 containerColor = neutralFill,
                                 contentColor = scheme.onBackground,
@@ -523,7 +554,7 @@ internal fun StoredAppDetailScreen(
                                         }
                                     },
                                     icon = Icons.Outlined.OpenInNew,
-                                    description = "Open app",
+                                    description = stringResource(R.string.stored_open_app),
                                     slot = PillSlot.Middle,
                                     containerColor = neutralFill,
                                     contentColor = scheme.onBackground,
@@ -533,7 +564,7 @@ internal fun StoredAppDetailScreen(
                             ConnectedPill(
                                 onClick = { onShareFile(item) },
                                 icon = Icons.Outlined.Share,
-                                description = "Share",
+                                description = stringResource(R.string.share),
                                 slot = PillSlot.Last,
                                 containerColor = neutralFill,
                                 contentColor = scheme.onBackground,
@@ -556,7 +587,7 @@ internal fun StoredAppDetailScreen(
                                         }
                                     },
                                     icon = Icons.Outlined.RemoveCircleOutline,
-                                    label = "Uninstall",
+                                    label = stringResource(R.string.stored_uninstall),
                                     slot = PillSlot.First,
                                     containerColor = destructiveVeil,
                                     contentColor = destructiveRed,
@@ -566,7 +597,7 @@ internal fun StoredAppDetailScreen(
                             ConnectedPill(
                                 onClick = { showDeleteConfirm = true },
                                 icon = Icons.Outlined.DeleteOutline,
-                                label = "Delete",
+                                label = stringResource(R.string.delete),
                                 slot = if (item.installed) PillSlot.Last else PillSlot.Only,
                                 containerColor = destructiveVeil,
                                 contentColor = destructiveRed,
@@ -918,10 +949,11 @@ private fun StoredScanReportScreen(
             )
         ) {
             item(key = "scan_card") {
+                val context = LocalContext.current
                 CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
                     ScanResultCard(
                         scanResult = result,
-                        detail = scanResultDetail(result),
+                        detail = scanResultDetail(context, result),
                         isMalicious = result is VirusTotalScanner.ScanResult.Malicious,
                         onProceed = {},
                         onCancel = {},
@@ -971,7 +1003,7 @@ private fun StoredScanReportScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "VirusTotal scan",
+                        text = stringResource(R.string.stored_virustotal_scan),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = scheme.onSurface,
@@ -1139,14 +1171,16 @@ private fun StoredDetailInfoRow(spec: StoredInfoRowSpec, accent: Color) {
                     Modifier.clickable(role = Role.Button, onClick = spec.onClick)
                 } else {
                     // Long press copies the value, as Morphe's InfoRow does
+                    val copyLabel = stringResource(R.string.copy)
+                    val copiedText = stringResource(R.string.copied)
                     Modifier.combinedClickable(
-                        onLongClickLabel = "Copy",
+                        onLongClickLabel = copyLabel,
                         onLongClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             val clipboard =
                                 context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             clipboard?.setPrimaryClip(ClipData.newPlainText(spec.label, spec.value))
-                            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
                         },
                         onClick = {}
                     )

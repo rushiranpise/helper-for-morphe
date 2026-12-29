@@ -17,7 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AsyncAvatar
 import dev.rushi.apkdownloadhelper.ui.shared.card.InfoCard
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.FullScreenPopup
@@ -54,7 +57,7 @@ internal fun ContributorsDialog(onDismiss: () -> Unit) {
     }
     val others = people.orEmpty().filterNot { it.login.equals(MAINTAINER_LOGIN, true) }
 
-    FullScreenPopup(title = "Contributors", onDismiss = onDismiss) {
+    FullScreenPopup(title = stringResource(R.string.contributors), onDismiss = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -62,13 +65,13 @@ internal fun ContributorsDialog(onDismiss: () -> Unit) {
             SettingsGroup { ContributorRow(maintainer, 80.dp) { openExternal(context, it) } }
 
             when {
-                loading -> InfoCard("Loading contributors…")
+                loading -> InfoCard(stringResource(R.string.contributors_loading))
                 people == null -> {
-                    InfoCard("Couldn't load the contributor list.")
+                    InfoCard(stringResource(R.string.contributors_load_failed))
                     SettingsGroup {
                         SettingsItem(
                             icon = Icons.Outlined.Refresh,
-                            title = "Retry",
+                            title = stringResource(R.string.retry),
                             onClick = { reloadKey++ },
                             trailingContent = null
                         )
@@ -82,7 +85,7 @@ internal fun ContributorsDialog(onDismiss: () -> Unit) {
             SettingsGroup {
                 SettingsItem(
                     icon = Icons.Outlined.OpenInNew,
-                    title = "View on GitHub",
+                    title = stringResource(R.string.contributors_view_on_github),
                     onClick = { openExternal(context, "https://github.com/$REPO_SLUG/graphs/contributors") }
                 )
             }
@@ -99,7 +102,7 @@ private fun ContributorRow(
     SettingsItem(
         onClick = { onOpen(person.profileUrl) },
         title = person.login,
-        subtitle = "github.com/${person.login}",
+        subtitle = stringResource(R.string.contributors_github_handle, person.login),
         leadingContent = {
             AsyncAvatar(
                 url = person.avatarUrl,
@@ -109,8 +112,9 @@ private fun ContributorRow(
             )
         },
         trailingContent = {
-            person.contributions?.let { SettingsValueText(if (it == 1) "1 commit" else "$it commits") }
-                ?: ThemedIcon(icon = Icons.Outlined.OpenInNew)
+            person.contributions?.let {
+                SettingsValueText(pluralStringResource(R.plurals.common_commit_count, it, it))
+            } ?: ThemedIcon(icon = Icons.Outlined.OpenInNew)
         }
     )
 }

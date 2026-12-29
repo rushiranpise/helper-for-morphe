@@ -18,8 +18,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.button.HeaderIconButton
 import dev.rushi.apkdownloadhelper.ui.shared.button.ScrollToTopButton
 import dev.rushi.apkdownloadhelper.ui.shared.scroll.verticalScrollFade
@@ -141,7 +143,7 @@ fun HeaderBar(
         if (onBack != null) {
             HeaderIconButton(
                 icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = stringResource(R.string.back),
                 onClick = onBack
             )
         }

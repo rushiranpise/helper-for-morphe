@@ -30,9 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import dev.rushi.apkdownloadhelper.R
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +72,7 @@ internal fun PendingTrackedPackagesCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Waiting for index",
+                    text = stringResource(R.string.find_apps_waiting_for_index),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -82,7 +84,7 @@ internal fun PendingTrackedPackagesCard(
                 )
             }
             Text(
-                text = "We'll notify you when these packages appear in the Morphe index.",
+                text = stringResource(R.string.find_apps_waiting_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
@@ -113,7 +115,7 @@ internal fun PendingTrackedPackagesCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "Stop waiting for $packageName",
+                            contentDescription = stringResource(R.string.find_apps_track_stop_waiting_desc, packageName),
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -166,7 +168,7 @@ internal fun TrackPackageField(
                 ) {
                     if (value.isEmpty()) {
                         Text(
-                            text = "Package name (com.example.app)",
+                            text = stringResource(R.string.find_apps_track_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
                             maxLines = 1,
@@ -205,7 +207,7 @@ internal fun TrackPackageField(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Track",
+                        text = stringResource(R.string.find_apps_track_button),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (canTrack) scheme.onPrimary else scheme.onSurfaceVariant.copy(alpha = 0.6f)
@@ -213,7 +215,7 @@ internal fun TrackPackageField(
                 }
             }
             Text(
-                text = notice ?: "Not in the index yet? It will be tracked when it appears.",
+                text = notice ?: stringResource(R.string.find_apps_track_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = when {
                     notice == null -> scheme.onSurfaceVariant.copy(alpha = 0.75f)

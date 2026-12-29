@@ -1,5 +1,9 @@
 package dev.rushi.apkdownloadhelper.ui.shared.appcard
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -188,7 +192,7 @@ internal fun AppListCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (updates > 0) {
                             TrackingChangeBadge(
-                                text = "$updates update" + if (updates == 1) "" else "s",
+                                text = pluralStringResource(R.plurals.find_apps_update_count, updates, updates),
                                 container = if (effectiveGradient) {
                                     Color.White.copy(alpha = 0.22f)
                                 } else {
@@ -199,7 +203,7 @@ internal fun AppListCard(
                         }
                         if (newPatches > 0) {
                             TrackingChangeBadge(
-                                text = "$newPatches new patch" + if (newPatches == 1) "" else "es",
+                                text = pluralStringResource(R.plurals.find_apps_new_patch_count, newPatches, newPatches),
                                 container = if (effectiveGradient) {
                                     Color.White.copy(alpha = 0.18f)
                                 } else {
@@ -244,8 +248,7 @@ internal fun AppListCard(
                             }
                         }
                         Text(
-                            text = "${app.sourceCount} " +
-                                    if (app.sourceCount == 1) "source" else "sources",
+                            text = pluralStringResource(R.plurals.common_source_count, app.sourceCount, app.sourceCount),
                             style = MaterialTheme.typography.labelSmall,
                             color = subtitleColor.copy(alpha = 0.9f),
                             maxLines = 1
@@ -273,7 +276,7 @@ internal fun AppListCard(
                         if (selected) {
                             Icon(
                                 imageVector = Icons.Outlined.Check,
-                                contentDescription = "Selected",
+                                contentDescription = stringResource(R.string.selected),
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -306,7 +309,9 @@ internal fun AppListCard(
                                 } else {
                                     Icons.Outlined.Notifications
                                 },
-                                contentDescription = if (tracked) "Stop tracking" else "Track updates",
+                                contentDescription = stringResource(
+                                    if (tracked) R.string.find_apps_stop_tracking_desc else R.string.find_apps_track_updates_desc
+                                ),
                                 tint = if (tracked) {
                                     if (!effectiveGradient) scheme.onPrimaryContainer else Color.White
                                 } else if (!effectiveGradient) {
@@ -334,7 +339,9 @@ internal fun AppListCard(
                     ) {
                         Icon(
                             imageVector = if (favourite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (favourite) "Unlike" else "Like",
+                            contentDescription = stringResource(
+                                if (favourite) R.string.find_apps_unlike_desc else R.string.find_apps_like_desc
+                            ),
                             tint = if (favourite) {
                                 Color(0xFFD32F2F)
                             } else if (!effectiveGradient) {

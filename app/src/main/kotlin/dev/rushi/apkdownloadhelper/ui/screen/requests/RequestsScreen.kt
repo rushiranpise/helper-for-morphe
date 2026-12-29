@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.requests
 
+import androidx.compose.ui.res.stringResource
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.View
@@ -320,7 +322,7 @@ internal fun RequestsScreen(
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Reload the request board",
+                            contentDescription = stringResource(R.string.requests_reload_desc),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -337,12 +339,12 @@ internal fun RequestsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Could not load the request board.",
+                    text = stringResource(R.string.requests_error_title),
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Check the connection and try again.",
+                    text = stringResource(R.string.requests_error_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -354,7 +356,7 @@ internal fun RequestsScreen(
                         webView.reload()
                     }
                 ) {
-                    Text("Retry")
+                    Text(stringResource(R.string.retry))
                 }
             }
         }

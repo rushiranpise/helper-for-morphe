@@ -249,7 +249,7 @@ internal fun DownloadTransferBody(
         DownloadProgressBar(percent = percent, paused = paused)
 
         if (!isScan && percent < 100) {
-            val pauseResumeText = if (paused) "Resume" else "Pause"
+            val pauseResumeText = stringResource(if (paused) R.string.download_resume else R.string.download_pause)
             val pauseResumeIcon = if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause
             val pauseResumeClick = if (paused) onResume else onPause
             if (onSwitchSources != null) {
@@ -272,7 +272,7 @@ internal fun DownloadTransferBody(
                         modifier = Modifier.weight(1f)
                     )
                     DownloadPillButton(
-                        text = "Switch Sources",
+                        text = stringResource(R.string.download_switch_sources),
                         icon = Icons.Outlined.SwapHoriz,
                         onClick = onSwitchSources,
                         primary = false,
@@ -296,7 +296,7 @@ internal fun DownloadTransferBody(
                 )
             }
             DownloadPillButton(
-                text = "Stop",
+                text = stringResource(R.string.cancel_download_stop),
                 icon = Icons.Outlined.Close,
                 onClick = { showStopConfirm = true },
                 primary = false,
@@ -311,7 +311,7 @@ internal fun DownloadTransferBody(
 
         if (isScan) {
             DownloadPillButton(
-                text = "Skip scan & hand off",
+                text = stringResource(R.string.scan_action_skip_handoff),
                 icon = Icons.Outlined.Shield,
                 primary = true,
                 onClick = onSkipScan,
@@ -336,17 +336,18 @@ internal fun DownloadStatGrid(
     showConnections: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val dash = stringResource(R.string.dash_placeholder)
     val sizeText = when {
         totalBytes > 0L -> "${downloadedBytes.formatBytes()} / ${totalBytes.formatBytes()}"
         downloadedBytes > 0L -> downloadedBytes.formatBytes()
-        else -> "—"
+        else -> dash
     }
     val speedText = formatTransferSpeed(speedBytesPerSec)
-        .takeIf { it.isNotEmpty() } ?: "—"
+        .takeIf { it.isNotEmpty() } ?: dash
     val etaText = etaMs
         ?.takeIf { it > 0L }
         ?.let { formatTransferEta(it) }
-        ?: "—"
+        ?: dash
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -357,13 +358,13 @@ internal fun DownloadStatGrid(
             horizontalArrangement = Arrangement.spacedBy(ConnectGap)
         ) {
             DownloadStatCard(
-                label = "Downloaded",
+                label = stringResource(R.string.download_downloaded_label),
                 value = sizeText,
                 shape = connectedShape(topStart = true, topEnd = false, bottomStart = false, bottomEnd = false),
                 modifier = Modifier.weight(1f)
             )
             DownloadStatCard(
-                label = "Speed",
+                label = stringResource(R.string.download_speed_label),
                 value = speedText,
                 shape = connectedShape(topStart = false, topEnd = true, bottomStart = false, bottomEnd = false),
                 modifier = Modifier.weight(1f)
@@ -375,7 +376,7 @@ internal fun DownloadStatGrid(
         ) {
             // When Connections is hidden, Time left fills the row and rounds both bottom corners.
             DownloadStatCard(
-                label = "Time left",
+                label = stringResource(R.string.download_eta_label),
                 value = etaText,
                 shape = connectedShape(
                     topStart = false,
@@ -387,7 +388,7 @@ internal fun DownloadStatGrid(
             )
             if (showConnections) {
                 DownloadStatCard(
-                    label = "Connections",
+                    label = stringResource(R.string.download_connections_label),
                     value = connections.toString(),
                     shape = connectedShape(topStart = false, topEnd = false, bottomStart = false, bottomEnd = true),
                     modifier = Modifier.weight(1f)
@@ -427,7 +428,7 @@ internal fun DownloadStatusRow(
                 tint = if (paused) scheme.onSurfaceVariant else scheme.onPrimaryContainer
             )
             Text(
-                text = if (paused) "Paused" else "Downloading",
+                text = stringResource(if (paused) R.string.download_paused else R.string.download_status_downloading),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = if (paused) scheme.onSurfaceVariant else scheme.onPrimaryContainer,
@@ -486,7 +487,7 @@ internal fun DownloadPercentPill(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "$shown%",
+            text = stringResource(R.string.percent_value, shown),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = if (paused) scheme.onSurfaceVariant else scheme.onPrimaryContainer,

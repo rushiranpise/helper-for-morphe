@@ -36,9 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.openPlayStoreListing
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
@@ -72,7 +74,7 @@ internal fun LazyListScope.versionHistoryItems(
         is VersionHistoryState.Done -> {
             if (state.candidates.isEmpty()) {
                 item(key = "history_empty") {
-                    ModeNoticeCard("No version list was available for this source.")
+                    ModeNoticeCard(stringResource(R.string.source_history_empty))
                 }
             } else {
                 items(
@@ -130,10 +132,10 @@ internal fun VersionHistoryRow(
             Text(
                 text = when {
                     candidate.captchaUrl != null && !candidate.directDownload ->
-                        "Browsable in the in-app browser"
-                    showOpenLink -> "No direct download · open version page"
+                        stringResource(R.string.version_browsable_in_app)
+                    showOpenLink -> stringResource(R.string.version_no_direct_download)
                     candidate.fileKind.equals("web", ignoreCase = true) ->
-                        "Direct download · format resolved on download"
+                        stringResource(R.string.version_direct_download)
                     else -> candidate.fileKind.uppercase(Locale.US)
                 },
                 color = scheme.onSurfaceVariant,
@@ -148,7 +150,7 @@ internal fun VersionHistoryRow(
                     candidate.source != DownloadSource.AURORA &&
                     candidate.source != DownloadSource.PLAY -> {
                 HistoryActionPill(
-                    text = "Captcha",
+                    text = stringResource(R.string.virustotal_captcha_label),
                     icon = Icons.Outlined.VerifiedUser,
                     primary = true,
                     onClick = { onSolveCaptcha(candidate) }
@@ -156,7 +158,7 @@ internal fun VersionHistoryRow(
             }
             showOpenLink -> {
                 HistoryActionPill(
-                    text = "Open",
+                    text = stringResource(R.string.version_open),
                     icon = Icons.Outlined.OpenInBrowser,
                     primary = false,
                     onClick = {
@@ -196,7 +198,7 @@ internal fun VersionHistoryRow(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Loading…",
+                            text = stringResource(R.string.loading),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
@@ -209,7 +211,7 @@ internal fun VersionHistoryRow(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Download",
+                            text = stringResource(R.string.download),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1

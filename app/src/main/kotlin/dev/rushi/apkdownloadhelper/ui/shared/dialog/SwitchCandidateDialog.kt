@@ -18,10 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.rushi.apkdownloadhelper.HelperOutlinedButton
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.card.SurfaceCard
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.SwitchCandidatePrompt
@@ -35,11 +37,11 @@ internal fun SwitchCandidateDialog(
     onDismiss: () -> Unit
 ) {
     AppDialog(
-        title = "Choose a variant from ${prompt.source.label}",
+        title = stringResource(R.string.switch_candidate_title, prompt.source.label),
         onDismiss = onDismiss,
         actions = {
             HelperOutlinedButton(
-                text = "Cancel",
+                text = stringResource(R.string.cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f)
             )

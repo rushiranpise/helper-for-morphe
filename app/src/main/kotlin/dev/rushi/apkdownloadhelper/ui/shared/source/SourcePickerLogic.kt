@@ -1,8 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.shared.source
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
@@ -19,7 +20,7 @@ import dev.rushi.apkdownloadhelper.ui.model.SourceCandidateGroup
 import dev.rushi.apkdownloadhelper.ui.model.VersionHistoryState
 
 internal data class PrimaryAction(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val icon: ImageVector,
     val enabled: Boolean = true,
     val loading: Boolean = false,
@@ -52,7 +53,7 @@ internal fun buildPrimaryAction(
     SourceSubTab.Manual -> {
         val first = group.manual.firstOrNull()
         PrimaryAction(
-            label = if (first == null) "No manual link" else "Open source site",
+            labelRes = if (first == null) R.string.source_manual_none else R.string.source_manual_open_site,
             icon = Icons.Outlined.OpenInBrowser,
             enabled = first != null,
             run = { first?.let(openLink) }
@@ -64,22 +65,22 @@ internal fun buildPrimaryAction(
         val isLatest = tab == SourceSubTab.Latest
         val state = if (isLatest) group.latest else group.recommended
         val option = if (isLatest) CandidateOption.LATEST else CandidateOption.REQUESTED
-        val resolveLabel = if (isLatest) "Find latest version" else "Find requested version"
+        val resolveLabelRes = if (isLatest) R.string.source_latest_find else R.string.source_requested_find
         when (state) {
             ResolveState.Loading -> PrimaryAction(
-                label = if (isLatest) "Checking latest..." else "Checking requested version...",
+                labelRes = if (isLatest) R.string.source_latest_checking else R.string.source_requested_checking,
                 icon = Icons.Outlined.Search,
                 enabled = false,
                 loading = true,
                 run = {}
             )
             is ResolveState.Done -> PrimaryAction(
-                label = if (isLatest) "Reload latest" else "Reload requested",
+                labelRes = if (isLatest) R.string.source_latest_reload else R.string.source_requested_reload,
                 icon = Icons.Outlined.Refresh,
                 run = { onResolve(group.source, option) }
             )
             else -> PrimaryAction(
-                label = resolveLabel,
+                labelRes = resolveLabelRes,
                 icon = Icons.Outlined.Search,
                 run = { onResolve(group.source, option) }
             )
@@ -88,19 +89,19 @@ internal fun buildPrimaryAction(
 
     SourceSubTab.History -> when (group.history) {
         VersionHistoryState.Idle -> PrimaryAction(
-            label = "Find all versions",
+            labelRes = R.string.source_history_find,
             icon = Icons.Outlined.History,
             run = { onVersionHistory(group.source) }
         )
         VersionHistoryState.Loading -> PrimaryAction(
-            label = "Loading all versions...",
+            labelRes = R.string.source_history_checking,
             icon = Icons.Outlined.History,
             enabled = false,
             loading = true,
             run = {}
         )
         else -> PrimaryAction(
-            label = "Reload history",
+            labelRes = R.string.source_history_reload,
             icon = Icons.Outlined.Refresh,
             run = { onVersionHistory(group.source) }
         )
@@ -108,13 +109,13 @@ internal fun buildPrimaryAction(
 }
 
 internal enum class SourceSubTab(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val icon: ImageVector
 ) {
-    Manual("Manual", Icons.Outlined.Tune),
-    Recommended("Recommended", Icons.Outlined.CheckCircle),
-    Latest("Latest", Icons.Outlined.Star),
-    History("History", Icons.Outlined.History)
+    Manual(R.string.source_tab_manual, Icons.Outlined.Tune),
+    Recommended(R.string.source_tab_recommended, Icons.Outlined.CheckCircle),
+    Latest(R.string.source_tab_latest, Icons.Outlined.Star),
+    History(R.string.source_tab_history, Icons.Outlined.History)
 }
 
 /** Sources that can resolve the exact requested version from their own data. */

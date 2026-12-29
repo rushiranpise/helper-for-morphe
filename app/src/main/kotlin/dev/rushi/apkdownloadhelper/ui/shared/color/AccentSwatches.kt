@@ -106,7 +106,7 @@ internal fun AccentSwatchGrid(
             fill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             selected = selected == null,
             label = stringResource(R.string.default_label),
-            description = "Keep the style's own accent",
+            description = stringResource(R.string.accent_keep_style),
             onClick = onClear,
             icon = Icons.Outlined.Close
         )
@@ -116,7 +116,7 @@ internal fun AccentSwatchGrid(
                 fill = preset,
                 selected = preset.toArgb() == selectedArgb,
                 label = preset.toHexString(),
-                description = "Accent ${preset.toHexString()}",
+                description = stringResource(R.string.accent_hex_format, preset.toHexString()),
                 onClick = { onSelect(preset) }
             )
         }
@@ -126,7 +126,7 @@ internal fun AccentSwatchGrid(
             fill = selected?.takeIf { customSelected } ?: MaterialTheme.colorScheme.surfaceVariant,
             selected = customSelected,
             label = stringResource(R.string.custom),
-            description = "Custom colour",
+            description = stringResource(R.string.accent_colour),
             onClick = onCustomClick,
             icon = Icons.Outlined.Colorize
         )
@@ -161,6 +161,7 @@ private fun AccentSwatch(
     val borderColor by animateColorAsState(
         if (selected) legibleOn(fillColor) else scheme.outline.copy(alpha = 0.5f)
     )
+    val selectedA11y = stringResource(R.string.accent_selected_desc, description)
 
     Box(
         modifier = Modifier
@@ -171,7 +172,7 @@ private fun AccentSwatch(
             .clickable(interactionSource = interactionSource, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 role = Role.RadioButton
-                contentDescription = if (selected) "$description, selected" else description
+                contentDescription = if (selected) selectedA11y else description
                 stateDescription = label
             },
         contentAlignment = Alignment.Center

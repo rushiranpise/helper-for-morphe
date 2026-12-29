@@ -32,12 +32,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.rushi.apkdownloadhelper.R
 
 /**
  * Displays version pills in a single horizontally scrollable row by default.
@@ -201,7 +203,7 @@ private fun VersionExpandToggleButton(
     ) {
         Icon(
             imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-            contentDescription = if (expanded) "Collapse versions" else "Show all versions",
+            contentDescription = stringResource(if (expanded) R.string.version_strip_collapse else R.string.version_strip_expand),
             tint = scheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )

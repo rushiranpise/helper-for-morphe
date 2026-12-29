@@ -1,5 +1,6 @@
 package dev.rushi.apkdownloadhelper.ui.shared.source
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Palette
@@ -8,6 +9,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.ui.shared.selection.SelectorOption
 import dev.rushi.apkdownloadhelper.ui.shared.selection.SelectorRow
 
@@ -16,15 +19,15 @@ import dev.rushi.apkdownloadhelper.ui.shared.selection.SelectorRow
  * how files come and go, and the troubleshooting/scanning corner.
  */
 internal enum class SettingsTab(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val icon: ImageVector
 ) {
-    APPEARANCE("Appearance", Icons.Outlined.Palette),
-    SYSTEM("System", Icons.Outlined.PhoneAndroid),
-    ADVANCED("Advanced", Icons.Outlined.Tune),
+    APPEARANCE(R.string.settings_cat_appearance_title, Icons.Outlined.Palette),
+    SYSTEM(R.string.settings_theme_system_title, Icons.Outlined.PhoneAndroid),
+    ADVANCED(R.string.settings_tab_advanced, Icons.Outlined.Tune),
     // Request logs get a tab of their own: in Advanced they sat under the
     // scanning settings and made that tab scroll for pages.
-    LOGS("Logs", Icons.Outlined.BugReport)
+    LOGS(R.string.settings_tab_logs, Icons.Outlined.BugReport)
 }
 
 @Composable
@@ -33,7 +36,7 @@ internal fun SettingsTabRow(
     onSelect: (SettingsTab) -> Unit
 ) {
     SelectorRow(
-        options = SettingsTab.entries.map { SelectorOption(label = it.label, icon = it.icon) },
+        options = SettingsTab.entries.map { SelectorOption(label = stringResource(it.labelRes), icon = it.icon) },
         selectedIndex = SettingsTab.entries.indexOf(selected),
         onSelect = { onSelect(SettingsTab.entries[it]) },
         // Four tabs across, so keep the labels on the smaller step.

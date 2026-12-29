@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.findapps
 
+import androidx.compose.ui.res.pluralStringResource
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -273,7 +275,7 @@ internal fun AppDetailScreen(
             // Sources section
             if (sourceGroups.isEmpty()) {
                 item(key = "no_sources") {
-                    EmptyState(message = "No patch sources listed for this app.")
+                    EmptyState(message = stringResource(R.string.app_detail_no_sources))
                 }
             } else {
                 items(
@@ -416,16 +418,14 @@ internal fun AppDetailScreen(
                             lerp(scheme.surfaceVariant, sourceAccent, 0.25f).copy(alpha = 0.65f)
                         }
                         StatusBadge(
-                            text = "${app.sourceCount} " +
-                                    if (app.sourceCount == 1) "source" else "sources",
+                            text = pluralStringResource(R.plurals.common_source_count, app.sourceCount, app.sourceCount),
                             icon = Icons.Outlined.Dns,
                             containerColor = badgeFill,
                             contentColor = scheme.onSurface
                         )
                         if (app.versions.isNotEmpty()) {
                             StatusBadge(
-                                text = "${app.versions.size} " +
-                                        if (app.versions.size == 1) "version" else "versions",
+                                text = pluralStringResource(R.plurals.app_detail_version_count, app.versions.size, app.versions.size),
                                 icon = Icons.Outlined.History,
                                 containerColor = badgeFill,
                                 contentColor = scheme.onSurface

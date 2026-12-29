@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import dev.rushi.apkdownloadhelper.R
 
 @Composable
 internal fun FastModeToggleDialog(
@@ -16,14 +18,10 @@ internal fun FastModeToggleDialog(
         icon = Icons.Outlined.Bolt,
         iconContainerColor = if (enable) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.65f),
         iconTint = if (enable) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-        title = if (enable) "Switch to Fast Mode?" else "Turn off Fast Mode?",
-        message = if (enable) {
-            "Current background actions will stop and Fast Mode will immediately search enabled sources for this app."
-        } else {
-            "Current Fast Mode search or download will stop and switch back to manual source selection."
-        },
-        dismissText = "Cancel",
-        confirmText = if (enable) "Start Fast Mode" else "Turn off Fast Mode",
+        title = stringResource(if (enable) R.string.fast_mode_toggle_enable_title else R.string.fast_mode_toggle_disable_title),
+        message = stringResource(if (enable) R.string.fast_mode_toggle_enable_message else R.string.fast_mode_toggle_disable_message),
+        dismissText = stringResource(R.string.cancel),
+        confirmText = stringResource(if (enable) R.string.fast_mode_toggle_enable_confirm else R.string.fast_mode_toggle_disable_confirm),
         onDismiss = onDismiss,
         onConfirm = onConfirm
     )

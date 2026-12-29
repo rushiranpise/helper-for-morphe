@@ -50,7 +50,10 @@ private fun String.isFullChangelogFooter(): Boolean {
         stripped.startsWith("[Full Changelog]", ignoreCase = true)
 }
 
-internal fun parseReleaseNotes(value: String): List<NoteGroup> {
+internal fun parseReleaseNotes(
+    value: String,
+    defaultGroupTitle: String = "Changes"
+): List<NoteGroup> {
     val groups = mutableListOf<MutableList<String>>()
     val titles = mutableListOf<String?>()
     var current = -1
@@ -83,7 +86,7 @@ internal fun parseReleaseNotes(value: String): List<NoteGroup> {
                     ?.takeIf { it.isNotEmpty() }
                 startGroup(
                     if (heading == null || heading.equals("What's Changed", ignoreCase = true)) {
-                        "Changes"
+                        defaultGroupTitle
                     } else {
                         heading
                     }
@@ -94,7 +97,7 @@ internal fun parseReleaseNotes(value: String): List<NoteGroup> {
                 val bullet = BulletPattern.matchEntire(line)?.groupValues?.get(1)
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() } ?: return@forEach
-                if (current < 0) startGroup("Changes")
+                if (current < 0) startGroup(defaultGroupTitle)
                 groups[current] += bullet
             }
             else -> {
@@ -115,7 +118,7 @@ internal fun parseReleaseNotes(value: String): List<NoteGroup> {
         if (cleaned.isEmpty()) {
             null
         } else {
-            NoteGroup(title = titles[index] ?: "Changes", entries = cleaned)
+            NoteGroup(title = titles[index] ?: defaultGroupTitle, entries = cleaned)
         }
     }
 }

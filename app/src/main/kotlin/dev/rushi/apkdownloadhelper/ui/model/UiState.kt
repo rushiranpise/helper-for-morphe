@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.model
 
+import android.content.Context
+import androidx.annotation.StringRes
+import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
 
 internal sealed interface UiState {
@@ -48,26 +51,52 @@ internal sealed interface FastModeFindResult {
 
 internal data class FastModeNoMatchSummary(val message: String, val logLine: String)
 
+internal enum class FastModeNoMatchOutcome(
+    @param:StringRes val messageRes: Int,
+    val logLine: String
+) {
+    ALL_FAILED(
+        R.string.ui_no_source_checked,
+        "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
+    ),
+    NONE_CHECKED(
+        R.string.ui_no_source_checked,
+        "Fast Mode: no source could be checked for the exact version. Use the sources below."
+    ),
+    PARTIAL_FAILED(
+        R.string.ui_no_source_exact_partial,
+        "Fast Mode: no checked source had the exact version; some lookups failed. Use the sources below."
+    ),
+    NONE_FOUND(
+        R.string.ui_no_source_exact,
+        "Fast Mode: no source had the exact version. Use the sources below."
+    )
+}
+
+internal fun selectFastModeNoMatchOutcome(
+    anyLookupCompleted: Boolean,
+    anyLookupFailed: Boolean
+): FastModeNoMatchOutcome = when {
+    !anyLookupCompleted && anyLookupFailed -> FastModeNoMatchOutcome.ALL_FAILED
+    !anyLookupCompleted -> FastModeNoMatchOutcome.NONE_CHECKED
+    anyLookupFailed -> FastModeNoMatchOutcome.PARTIAL_FAILED
+    else -> FastModeNoMatchOutcome.NONE_FOUND
+}
+
 /**
  * What Fast Mode says when no source gave the requested build. A failed lookup says nothing
  * about the build, so when some sources failed the message must not claim none has it.
  */
 internal fun fastModeNoMatchSummary(
+    context: Context,
     anyLookupCompleted: Boolean,
     anyLookupFailed: Boolean,
     versionLabel: String
-): FastModeNoMatchSummary = when {
-    !anyLookupCompleted -> FastModeNoMatchSummary(
-        "No source could be checked for $versionLabel.",
-        "Fast Mode: every source lookup failed, so the exact version is unknown. Use the sources below."
-    )
-    anyLookupFailed -> FastModeNoMatchSummary(
-        "No checked source had the exact version $versionLabel, and some sources could not be checked.",
-        "Fast Mode: no checked source had the exact version; some lookups failed. Use the sources below."
-    )
-    else -> FastModeNoMatchSummary(
-        "No source had the exact version $versionLabel.",
-        "Fast Mode: no source had the exact version. Use the sources below."
+): FastModeNoMatchSummary {
+    val outcome = selectFastModeNoMatchOutcome(anyLookupCompleted, anyLookupFailed)
+    return FastModeNoMatchSummary(
+        context.getString(outcome.messageRes, versionLabel),
+        outcome.logLine
     )
 }
 
@@ -79,7 +108,7 @@ internal data class SwitchCandidatePrompt(
 
 internal data class FastModeProgress(
     val sourceLabel: String? = null,
-    val detail: String = "Starting…",
+    val detail: String = "",
     val percent: Int? = null,
     val speedBytesPerSec: Double = 0.0,
     val etaMs: Long? = null,

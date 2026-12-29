@@ -38,10 +38,7 @@ internal fun AppDisclaimerBanner() {
                 tint = SemanticTone.Warning.accent
             )
             Text(
-                text = stringResource(R.string.patch_index_maintained_by_the_community) +
-                        "Community bundles are maintained by their respective authors and are not " +
-                        "individually verified. Morphe and the developer of this app are not " +
-                        "responsible for third-party patches.",
+                text = stringResource(R.string.patch_index_disclaimer),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )

@@ -1,5 +1,8 @@
 package dev.rushi.apkdownloadhelper.ui.screen.findapps
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -194,10 +197,11 @@ internal fun AppBrowserScreen(
         }
     }
 
+    val resources = LocalResources.current
     fun trackPackage() {
         val entered = trackPackageQuery.trim()
         if (entered.isBlank()) {
-            trackPackageNotice = "Enter a package name."
+            trackPackageNotice = resources.getString(R.string.find_apps_track_enter_package)
             trackPackageNoticeIsError = true
             return
         }
@@ -207,7 +211,7 @@ internal fun AppBrowserScreen(
         }
         if (app == null) {
             if (packageKey in tracked) {
-                trackPackageNotice = "$packageKey is already waiting for the index."
+                trackPackageNotice = resources.getString(R.string.find_apps_track_already_waiting, packageKey)
                 trackPackageNoticeIsError = false
                 tab = AppListTab.Tracked
                 return
@@ -220,14 +224,14 @@ internal fun AppBrowserScreen(
             tab = AppListTab.Tracked
             trackPackageQuery = ""
             if (trackedOnly) query = ""
-            trackPackageNotice = "Waiting for $packageKey to appear in the Morphe index."
+            trackPackageNotice = resources.getString(R.string.find_apps_track_waiting, packageKey)
             trackPackageNoticeIsError = false
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
             return
         }
         if (trackingPackageKey(app.packageName) in tracked) {
-            trackPackageNotice = "${app.name} is already tracked."
+            trackPackageNotice = resources.getString(R.string.find_apps_track_already_tracked, app.name)
             trackPackageNoticeIsError = false
             tab = AppListTab.Tracked
             return
@@ -240,7 +244,7 @@ internal fun AppBrowserScreen(
         tab = AppListTab.Tracked
         trackPackageQuery = ""
         if (trackedOnly) query = ""
-        trackPackageNotice = "Tracking ${app.name}."
+        trackPackageNotice = resources.getString(R.string.find_apps_track_now, app.name)
         trackPackageNoticeIsError = false
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
@@ -250,7 +254,7 @@ internal fun AppBrowserScreen(
         tracked = TrackingStore.untrack(context, packageName)
         trackingSnapshots = TrackingStore.loadSnapshots(context, tracked)
         TrackingCheckScheduler.sync(context)
-        trackPackageNotice = "Stopped waiting for $packageName."
+        trackPackageNotice = resources.getString(R.string.find_apps_track_stop_waiting, packageName)
         trackPackageNoticeIsError = false
     }
 
@@ -329,7 +333,7 @@ internal fun AppBrowserScreen(
                     apps = fallbackTracked
                     error = null
                 } else {
-                    error = e.message ?: "Failed to load the app index"
+                    error = e.message ?: resources.getString(R.string.find_apps_index_load_failed)
                 }
             }
         }
@@ -523,7 +527,7 @@ internal fun AppBrowserScreen(
                             // Filter Dropdown Button
                             Box(modifier = Modifier.weight(1f)) {
                                 CompactFilterChip(
-                                    label = "Filter: ${tab.label}",
+                                    label = stringResource(R.string.find_apps_filter_chip, stringResource(tab.labelRes)),
                                     icon = tab.icon,
                                     selected = tab != AppListTab.All,
                                     modifier = Modifier
@@ -545,7 +549,7 @@ internal fun AppBrowserScreen(
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    text = itemTab.label,
+                                                    text = stringResource(itemTab.labelRes),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -574,7 +578,7 @@ internal fun AppBrowserScreen(
                         // Sort Dropdown Button
                         Box(modifier = if (trackedOnly) Modifier.fillMaxWidth() else Modifier.weight(1f)) {
                             CompactFilterChip(
-                                label = "Sort: ${sort.label}",
+                                label = stringResource(R.string.find_apps_sort_chip, stringResource(sort.labelRes)),
                                 icon = sort.icon,
                                 iconRotation = sort.rotation,
                                 selected = sort != AppSort.AZ,
@@ -597,7 +601,7 @@ internal fun AppBrowserScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = itemSort.label,
+                                                text = stringResource(itemSort.labelRes),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -633,7 +637,7 @@ internal fun AppBrowserScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)) {
                             InfoCard(error!!)
                             HelperButton(
-                                text = "Retry",
+                                text = stringResource(R.string.retry),
                                 onClick = { loadKey++ },
                                 icon = Icons.Outlined.Refresh,
                                 modifier = Modifier.fillMaxWidth()
@@ -669,23 +673,25 @@ internal fun AppBrowserScreen(
                         InfoCard(
                             when {
                                 trackedOnly && tracked.isEmpty() ->
-                                    "No tracked apps yet. Enter a package name above or tap the bell on any app."
+                                    stringResource(R.string.find_apps_empty_tracked_input)
                                 tab == AppListTab.Tracked && tracked.isEmpty() ->
-                                    "No tracked apps yet. Tap the bell on any app to follow its updates and patches."
+                                    stringResource(R.string.find_apps_empty_tracked)
                                 tab == AppListTab.Tracked &&
                                     pendingTracked.isNotEmpty() && query.isBlank() ->
-                                    "Waiting for ${pendingTracked.size} tracked " +
-                                        (if (pendingTracked.size == 1) "package" else "packages") +
-                                        " to appear in the Morphe index."
+                                    pluralStringResource(
+                                        R.plurals.find_apps_waiting_tracked_packages,
+                                        pendingTracked.size,
+                                        pendingTracked.size
+                                    )
                                 tab == AppListTab.Tracked ->
-                                    "No tracked apps match \"$query\"."
+                                    stringResource(R.string.find_apps_empty_tracked_search, query)
                                 tab == AppListTab.Favourites ->
-                                    "No liked apps yet. Tap the heart on any app to pin it here."
+                                    stringResource(R.string.find_apps_empty_favourites)
                                 tab == AppListTab.Installed ->
-                                    "No patched apps in the index are installed."
+                                    stringResource(R.string.find_apps_empty_installed)
                                 tab == AppListTab.NotInstalled ->
-                                    "Every app in the index is installed on this device."
-                                else -> "No apps match \"$query\"."
+                                    stringResource(R.string.find_apps_empty_all_installed)
+                                else -> stringResource(R.string.find_apps_empty_search, query)
                             }
                         )
                     }
@@ -856,7 +862,7 @@ internal fun AppBrowserScreen(
 
                         GlassHeaderButton(
                             icon = Icons.Outlined.SearchOff,
-                            contentDescription = "Close search",
+                            contentDescription = stringResource(R.string.close_search),
                             active = true,
                             onClick = {
                                 query = ""
@@ -880,7 +886,7 @@ internal fun AppBrowserScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = if (trackedOnly) "Tracking" else stringResource(R.string.find_new_apps),
+                                text = stringResource(if (trackedOnly) R.string.find_apps_tracking_title else R.string.find_new_apps),
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                                         includeFontPadding = false
@@ -895,12 +901,12 @@ internal fun AppBrowserScreen(
                             Text(
                                 text = when {
                                     trackedOnly && tracked.isEmpty() ->
-                                        "Track updates and new patches"
+                                        stringResource(R.string.find_apps_subtitle_tracking)
                                     trackedOnly ->
-                                        "${tracked.size} tracked \u00b7 Background check every 6h"
-                                    fresh != null -> "Updated ${fresh.label}"
-                                    apps == null -> "Loading…"
-                                    else -> "Community patch index"
+                                        stringResource(R.string.find_apps_subtitle_tracked, tracked.size)
+                                    fresh != null -> stringResource(R.string.find_apps_subtitle_updated, fresh.label)
+                                    apps == null -> stringResource(R.string.loading)
+                                    else -> stringResource(R.string.find_apps_subtitle_community)
                                 },
                                 color = if (fresh?.stale == true && !trackedOnly) {
                                     MaterialTheme.colorScheme.error
@@ -932,7 +938,7 @@ internal fun AppBrowserScreen(
                         if (!trackedOnly && onOpenRequests != null && !hideRequests) {
                             GlassHeaderButton(
                                 icon = Icons.Outlined.HowToVote,
-                                contentDescription = "Requests",
+                                contentDescription = stringResource(R.string.find_apps_requests_desc),
                                 onClick = onOpenRequests
                             )
                         }

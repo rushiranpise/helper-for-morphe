@@ -1,5 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.screen.settings.subpages
 
+import androidx.annotation.StringRes
+
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -64,10 +66,10 @@ import java.util.Locale
 // DOWNLOAD HISTORY (settings subpage)
 // UI + open/share/clear logic live here.
 // ==========================================
-private enum class HistoryFilter(val label: String) {
-    All("All"),
-    Scanned("Scanned"),
-    Flagged("Flagged")
+private enum class HistoryFilter(@param:StringRes val labelRes: Int) {
+    All(R.string.settings_history_filter_all),
+    Scanned(R.string.settings_history_filter_scanned),
+    Flagged(R.string.settings_history_filter_flagged)
 }
 
 @Composable
@@ -101,7 +103,7 @@ internal fun HistoryTabContent() {
                 modifier = Modifier.weight(1f)
             )
             HelperOutlinedButton(
-                text = "Clear",
+                text = stringResource(R.string.clear),
                 onClick = { DownloadHistoryStore.clear(context.applicationContext) },
                 modifier = Modifier.width(AppDefaults.CompactButtonWidth)
             )
@@ -120,21 +122,23 @@ internal fun HistoryTabContent() {
                 AppFilterChip(
                     selected = f == filter,
                     onClick = { filter = f },
-                    label = "${f.label} · $count",
+                    label = stringResource(R.string.settings_history_filter_chip, stringResource(f.labelRes), count),
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
         if (entries.isEmpty()) {
-            InfoCard("No hand-offs recorded yet. Downloads and picked files you return to Morphe show up here.")
+            InfoCard(stringResource(R.string.settings_history_empty))
         } else if (filtered.isEmpty()) {
             InfoCard(
-                when (filter) {
-                    HistoryFilter.All -> "No hand-offs recorded yet."
-                    HistoryFilter.Scanned -> "None of these downloads were scanned by VirusTotal."
-                    HistoryFilter.Flagged -> "No flagged downloads — everything came back clean."
-                }
+                stringResource(
+                    when (filter) {
+                        HistoryFilter.All -> R.string.settings_history_empty_all
+                        HistoryFilter.Scanned -> R.string.settings_history_empty_scanned
+                        HistoryFilter.Flagged -> R.string.settings_history_empty_flagged
+                    }
+                )
             )
         } else {
             filtered.forEach { entry ->
@@ -160,7 +164,7 @@ private fun shareHistoryEntry(context: Context, entry: DownloadHistoryEntry) {
     }
     runCatching {
         context.startActivity(
-            Intent.createChooser(share, "Share ${entry.fileName}")
+            Intent.createChooser(share, context.getString(R.string.helper_share_file, entry.fileName))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }.onFailure {
@@ -243,8 +247,7 @@ private fun HistoryEntryCard(
             )
             entry.obbContents?.let { obb ->
                 Text(
-                    text = "Includes game data (${obb.summary}). Install it to " +
-                            "Android/obb/${entry.packageName} if the app will not start.",
+                    text = stringResource(R.string.settings_history_obb_notice, obb.summary, entry.packageName),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 3,
@@ -293,7 +296,9 @@ private fun HistoryEntryCard(
                     )
                     verdict.result?.let { result ->
                         StatusBadge(
-                            text = if (result.cached) "Cached report" else "Fresh scan",
+                            text = stringResource(
+                                if (result.cached) R.string.scan_cached_report else R.string.scan_fresh_scan
+                            ),
                             tone = if (result.cached) SemanticTone.Primary else SemanticTone.Neutral
                         )
                         ForwardChevronIcon(size = 16.dp)
@@ -306,13 +311,13 @@ private fun HistoryEntryCard(
                     horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
                 ) {
                     HelperButton(
-                        text = "Share",
+                        text = stringResource(R.string.share),
                         onClick = onShare,
                         icon = Icons.Outlined.Share,
                         modifier = Modifier.weight(1f)
                     )
                     HelperOutlinedButton(
-                        text = "Open",
+                        text = stringResource(R.string.version_open),
                         onClick = onOpen,
                         icon = Icons.Outlined.FolderOpen,
                         modifier = Modifier.weight(1f)
@@ -330,12 +335,13 @@ private fun HistoryEntryCard(
 
     val savedResult = entry.scanVerdict?.result
     if (showScanResult && savedResult != null) {
+        val context = LocalContext.current
         AppDialog(
             title = stringResource(R.string.scan_result),
             onDismiss = { showScanResult = false },
             actions = {
                 DialogButton(
-                    text = "Close",
+                    text = stringResource(R.string.close),
                     onClick = { showScanResult = false },
                     buttonColor = AppDialogDefaults.confirmButtonContainer(),
                     modifier = Modifier.fillMaxWidth()
@@ -349,7 +355,7 @@ private fun HistoryEntryCard(
             ) {
                 ScanResultCard(
                     scanResult = savedResult,
-                    detail = scanResultDetail(savedResult),
+                    detail = scanResultDetail(context, savedResult),
                     isMalicious = savedResult is VirusTotalScanner.ScanResult.Malicious,
                     onProceed = {},
                     onCancel = {},

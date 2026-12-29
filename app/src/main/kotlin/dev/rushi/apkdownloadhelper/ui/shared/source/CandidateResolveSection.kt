@@ -1,7 +1,9 @@
 package dev.rushi.apkdownloadhelper.ui.shared.source
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.res.stringResource
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.ResolveState
@@ -12,7 +14,7 @@ internal fun LazyListScope.candidateResolveItems(
     keyPrefix: String,
     request: HelperRequest,
     state: ResolveState,
-    emptyText: String,
+    @StringRes emptyTextRes: Int,
     onDownload: (DownloadCandidate) -> Unit,
     onPickDownloadedFile: (DownloadCandidate) -> Unit,
     onUseInstalledApp: (DownloadCandidate) -> Unit,
@@ -26,7 +28,7 @@ internal fun LazyListScope.candidateResolveItems(
         is ResolveState.Done -> {
             if (state.candidates.isEmpty()) {
                 item(key = "${keyPrefix}_empty") {
-                    ModeNoticeCard(emptyText)
+                    ModeNoticeCard(stringResource(emptyTextRes))
                 }
             } else {
                 itemsIndexed(
