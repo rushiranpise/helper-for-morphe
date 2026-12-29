@@ -321,7 +321,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
     private suspend fun apkPureHistoryCandidates(request: HelperRequest): List<DownloadCandidate>? {
         if (!request.hasRequestedVersionRequest) return null
         val response = ctx.prefetch?.takeApkPureHistory(request)
-            ?: runCatching {
+            ?: runSourceLookup {
                 apkPureApi.getAppHistoryVersions(
                     packageName = request.packageName,
                     header = gson.toJson(apkPureDeviceHeader(request.availableAbis))
@@ -420,12 +420,12 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             .onFailure { Log.w(TAG, "APKPure latest API resolve failed", it) }
             .getOrDefault(emptyList())
 
-        val appPageUrl = runCatching { apkPureAppPageUrl(request) }
+        val appPageUrl = runSourceLookup { apkPureAppPageUrl(request) }
             .onFailure { Log.w(TAG, "APKPure app page resolve failed", it) }
             .getOrNull()
         val webLatestCandidate = if (apiLatestCandidates.isEmpty()) {
             appPageUrl?.let { url ->
-                runCatching {
+                runSourceLookup {
                     apkPureCandidateFromDownloadPage(
                         request = request,
                         appPageUrl = url,

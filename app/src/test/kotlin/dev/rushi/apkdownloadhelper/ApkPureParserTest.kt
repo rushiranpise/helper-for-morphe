@@ -537,4 +537,71 @@ class ApkPureParserTest {
         assertEquals("arm64-v8a", candidates.single().variantLabel)
         assertEquals("https://data.winudf.com/XAPK/arm64-history", candidates.single().url)
     }
+
+    @Test
+    fun findCandidates_requested_rethrowsCancellationFromHistoryApi() = runBlocking {
+        val asked = mutableListOf<String>()
+        val api = object : ApkPureApi {
+            override suspend fun getAppUpdate(
+                header: String,
+                request: ApkPureUpdateRequest
+            ): ApkPureUpdateResponse = ApkPureUpdateResponse()
+
+            override suspend fun getAppHistoryVersions(
+                packageName: String,
+                header: String,
+                hl: String
+            ): ApkPureHistoryResponse = throw CancellationException("cancelled")
+        }
+        val context = SourceParserContext(
+            fetcher = FakeSourceTextFetcher(emptyMap()),
+            apkPureApi = api,
+            aptoideApi = FakeAptoideApi(),
+            resolveRedirect = { url ->
+                asked += url
+                null
+            }
+        )
+
+        var thrown: Throwable? = null
+        try {
+            ApkPureParser(context).findCandidates(
+                request = testRequest(
+                    packageName = packageName,
+                    versionName = "4.11",
+                    versionCode = 200L,
+                    requestedFileType = "XAPK",
+                    allowSplitArchive = true
+                ).copy(versionCodes = setOf(100L), supportedAbis = listOf("arm64-v8a")),
+                option = CandidateOption.REQUESTED
+            )
+        } catch (error: Throwable) {
+            thrown = error
+        }
+
+        assertTrue("Expected CancellationException, got $thrown", thrown is CancellationException)
+        assertEquals(listOf("https://d.apkpure.com/b/XAPK/$packageName?versionCode=200"), asked)
+    }
+
+    @Test
+    fun findCandidates_latest_rethrowsCancellationFromWebFallback() = runBlocking {
+        val context = SourceParserContext(
+            fetcher = SourceTextFetcher { _, _ -> throw CancellationException("cancelled") },
+            apkPureApi = FakeApkPureApi(),
+            aptoideApi = FakeAptoideApi(),
+            resolveRedirect = { null }
+        )
+
+        var thrown: Throwable? = null
+        try {
+            ApkPureParser(context).findCandidates(
+                request = testRequest(packageName = packageName).copy(supportedAbis = emptyList()),
+                option = CandidateOption.LATEST
+            )
+        } catch (error: Throwable) {
+            thrown = error
+        }
+
+        assertTrue("Expected CancellationException, got $thrown", thrown is CancellationException)
+    }
 }
