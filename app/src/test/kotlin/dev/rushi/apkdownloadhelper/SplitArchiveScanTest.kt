@@ -2,8 +2,10 @@ package dev.rushi.apkdownloadhelper
 
 import dev.rushi.apkdownloadhelper.download.*
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,6 +127,74 @@ class SplitArchiveScanTest {
         } finally {
             file.delete()
         }
+    }
+
+    private fun apkBytesWithLibs(vararg abis: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            abis.forEach { abi ->
+                zip.putNextEntry(ZipEntry("lib/$abi/libdemo.so"))
+                zip.write("lib".toByteArray())
+                zip.closeEntry()
+            }
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(byteArrayOf(0))
+            zip.closeEntry()
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `a split container named apk reports abis from its nested base apk`() {
+        val file = File.createTempFile("nested-abi-scan", ".apk")
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("base.apk"))
+                zip.write(apkBytesWithLibs("armeabi-v7a"))
+                zip.closeEntry()
+            }
+            assertTrue(file.isSplitApkContainer())
+            ZipFile(file).use { zip ->
+                assertEquals(listOf("armeabi-v7a"), zip.collectArchiveAbis().toList())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `a split container reports split file names and survives a bad nested apk`() {
+        val file = zipWithEntries(listOf("base.apk", "split_config.arm64_v8a.apk"))
+        try {
+            ZipFile(file).use { zip ->
+                assertEquals(listOf("arm64-v8a"), zip.collectArchiveAbis().toList())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `a standalone apk reports the abis of its own native libraries`() {
+        val file = File.createTempFile("standalone-abi-scan", ".apk")
+        try {
+            file.writeBytes(apkBytesWithLibs("x86_64", "x86"))
+            ZipFile(file).use { zip ->
+                assertEquals(listOf("x86_64", "x86"), zip.collectArchiveAbis().toList())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `archive names only count abi tokens, not package text`() {
+        assertEquals("arm64-v8a", abiFromArchiveName("split_config.arm64_v8a.apk"))
+        assertEquals("armeabi-v7a", abiFromArchiveName("config.armeabi-v7a.apk"))
+        assertEquals("x86_64", abiFromArchiveName("split_config.x86_64.apk"))
+        assertEquals("x86", abiFromArchiveName("split_config.x86.apk"))
+        assertNull(abiFromArchiveName("com.example.x86tester.apk"))
+        assertNull(abiFromArchiveName("base.apk"))
     }
 
     @Test

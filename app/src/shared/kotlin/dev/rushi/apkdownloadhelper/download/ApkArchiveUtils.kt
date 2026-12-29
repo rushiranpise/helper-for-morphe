@@ -134,6 +134,63 @@ internal fun File.isSplitApkContainer(): Boolean = runCatching {
     }
 }.getOrDefault(false)
 
+private val ARCHIVE_NAME_ABI_PATTERN = Regex(
+    """(?i)(?<![a-z0-9])(?:arm64_v8a|arm64-v8a|armeabi_v7a|armeabi-v7a|x86_64|x86)(?![a-z0-9])"""
+)
+
+/** Canonical ABI named by a split APK's file name, or null when it names none. */
+internal fun abiFromArchiveName(name: String): String? {
+    val match = ARCHIVE_NAME_ABI_PATTERN.find(name)?.value?.lowercase(Locale.US) ?: return null
+    return when (match) {
+        "arm64_v8a", "arm64-v8a" -> "arm64-v8a"
+        "armeabi_v7a", "armeabi-v7a" -> "armeabi-v7a"
+        "x86_64" -> "x86_64"
+        else -> "x86"
+    }
+}
+
+/**
+ * ABIs an open archive holds, read from its contents rather than its file name.
+ *
+ * Looks at `lib/<abi>/` folders in the archive itself, at split APK names, and at
+ * the native libraries inside nested APKs. A split APK whose name already names an
+ * ABI is not opened again; the base APK and any split without an ABI hint are.
+ */
+internal fun ZipFile.collectArchiveAbis(): Set<String> {
+    val abis = LinkedHashSet<String>()
+    entries().asSequence().filterNot { it.isDirectory }.forEach { entry ->
+        val lower = entry.name.lowercase(Locale.US)
+        when {
+            lower.startsWith("lib/") -> {
+                entry.name.split('/').getOrNull(1)?.takeIf(String::isNotBlank)?.let(abis::add)
+            }
+            lower.endsWith(".apk") -> {
+                val named = abiFromArchiveName(lower)
+                if (named != null) {
+                    abis.add(named)
+                } else {
+                    runCatching {
+                        getInputStream(entry).use { input ->
+                            ZipInputStream(BufferedInputStream(input)).use { nested ->
+                                var child = nested.nextEntry
+                                while (child != null) {
+                                    if (child.name.startsWith("lib/")) {
+                                        child.name.split('/').getOrNull(1)
+                                            ?.takeIf(String::isNotBlank)?.let(abis::add)
+                                    }
+                                    nested.closeEntry()
+                                    child = nested.nextEntry
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return abis
+}
+
 /**
  * True when this file is a standalone APK, whatever its extension says.
  *

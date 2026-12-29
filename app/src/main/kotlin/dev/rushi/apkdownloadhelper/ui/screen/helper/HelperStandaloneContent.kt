@@ -75,6 +75,9 @@ import androidx.documentfile.provider.DocumentFile
 import dev.chrisbanes.haze.HazeState
 import dev.rushi.apkdownloadhelper.BuildConfig
 import dev.rushi.apkdownloadhelper.R
+import dev.rushi.apkdownloadhelper.download.abiFromArchiveName
+import dev.rushi.apkdownloadhelper.download.collectArchiveAbis
+import dev.rushi.apkdownloadhelper.download.isSplitApkContainer
 import dev.rushi.apkdownloadhelper.download.readDownloadedApkMetadata
 import dev.rushi.apkdownloadhelper.formatHistoryTimestamp
 import dev.rushi.apkdownloadhelper.isHistoryUriUsable
@@ -166,14 +169,6 @@ internal data class ResolvedArchiveDetails(
 internal fun inspectArchiveFile(context: Context, file: File): ResolvedArchiveDetails =
     inspectArchiveUri(context, Uri.fromFile(file), file.name, file)
 
-private fun abiFromName(lower: String): String? = when {
-    "arm64_v8a" in lower || "arm64-v8a" in lower -> "arm64-v8a"
-    "armeabi_v7a" in lower || "armeabi-v7a" in lower -> "armeabi-v7a"
-    "x86_64" in lower -> "x86_64"
-    "x86" in lower -> "x86"
-    else -> null
-}
-
 /** Random-access read of APKM / APKS / XAPK: no full-bundle streaming. */
 private fun inspectBundleFast(context: Context, file: File): ResolvedArchiveDetails? = runCatching {
     java.util.zip.ZipFile(file).use { zip ->
@@ -207,14 +202,8 @@ private fun inspectBundleFast(context: Context, file: File): ResolvedArchiveDeta
             if (vc > 0L) verCode = vc
             json.optString("min_sdk_version").toIntOrNull()?.takeIf { it > 0 }?.let { minSdk = it }
         }
-        for (name in names) {
-            val lower = name.lowercase(Locale.US)
-            if (lower.startsWith("lib/")) {
-                name.split('/').getOrNull(1)?.takeIf { it.isNotBlank() }?.let(abis::add)
-            } else if (lower.endsWith(".apk")) {
-                abiFromName(lower)?.let(abis::add)
-            }
-        }
+        // lib/ folders, split APK names, and native libraries inside nested APKs.
+        abis.addAll(zip.collectArchiveAbis())
         // APKS (bundletool) has no metadata file, so read the base split.
         if (verName == null || pkg == null) {
             val base = names.firstOrNull {
@@ -251,24 +240,24 @@ private fun inspectArchiveUri(
 ): ResolvedArchiveDetails {
     val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
 
-    if (ext != "apk" && localFile != null && localFile.isFile) {
-        inspectBundleFast(context, localFile)?.let { return it }
+    // A local file is read by its contents, not its name: a split container can be
+    // served as .apk, and a standalone APK can carry a bundle extension.
+    if (localFile != null && localFile.isFile) {
+        if (localFile.isSplitApkContainer()) {
+            inspectBundleFast(context, localFile)?.let { return it }
+        } else {
+            val meta = runCatching { context.readDownloadedApkMetadata(localFile) }.getOrNull()
+            return ResolvedArchiveDetails(
+                packageName = meta?.packageName,
+                versionName = meta?.versionName,
+                versionCode = meta?.versionCode,
+                minSdkVersion = meta?.minSdkVersion,
+                abis = extractAbisFromApkFile(localFile)
+            )
+        }
     }
 
-    // 1. Direct local APK file
-    if (ext == "apk" && localFile != null && localFile.isFile) {
-        val meta = runCatching { context.readDownloadedApkMetadata(localFile) }.getOrNull()
-        val abis = extractAbisFromApkFile(localFile)
-        return ResolvedArchiveDetails(
-            packageName = meta?.packageName,
-            versionName = meta?.versionName,
-            versionCode = meta?.versionCode,
-            minSdkVersion = meta?.minSdkVersion,
-            abis = abis
-        )
-    }
-
-    // 2. Single APK behind a content URI: copy it out so the normal APK reader
+    // 1. Single APK behind a content URI: copy it out so the normal APK reader
     // can parse its package and version, then delete the temporary copy.
     if (ext == "apk" && localFile == null) {
         return runCatching {
@@ -277,21 +266,25 @@ private fun inspectArchiveUri(
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     tmp.outputStream().use { output -> input.copyTo(output) }
                 } ?: error("Could not open the APK")
-                val meta = context.readDownloadedApkMetadata(tmp)
-                ResolvedArchiveDetails(
-                    packageName = meta?.packageName,
-                    versionName = meta?.versionName,
-                    versionCode = meta?.versionCode,
-                    minSdkVersion = meta?.minSdkVersion,
-                    abis = extractAbisFromApkFile(tmp)
-                )
+                if (tmp.isSplitApkContainer()) {
+                    inspectBundleFast(context, tmp) ?: ResolvedArchiveDetails()
+                } else {
+                    val meta = context.readDownloadedApkMetadata(tmp)
+                    ResolvedArchiveDetails(
+                        packageName = meta?.packageName,
+                        versionName = meta?.versionName,
+                        versionCode = meta?.versionCode,
+                        minSdkVersion = meta?.minSdkVersion,
+                        abis = extractAbisFromApkFile(tmp)
+                    )
+                }
             } finally {
                 tmp.delete()
             }
         }.getOrDefault(ResolvedArchiveDetails())
     }
 
-    // 3. Split archive (.apkm, .apks, .xapk) via stream
+    // 2. Split archive (.apkm, .apks, .xapk) via stream
     return runCatching {
         val input = if (localFile != null && localFile.isFile) {
             localFile.inputStream()
@@ -351,12 +344,7 @@ private fun inspectArchiveUri(
                     }
                     // Split APK filenames like split_config.arm64_v8a.apk
                     lower.endsWith(".apk") -> {
-                        when {
-                            "arm64_v8a" in lower || "arm64-v8a" in lower -> abis.add("arm64-v8a")
-                            "armeabi_v7a" in lower || "armeabi-v7a" in lower -> abis.add("armeabi-v7a")
-                            "x86_64" in lower -> abis.add("x86_64")
-                            "x86" in lower -> abis.add("x86")
-                        }
+                        abiFromArchiveName(entryName)?.let(abis::add)
                         if (verName == null && (
                                 lower == "base.apk" ||
                                     lower == "$pkg.apk" ||
