@@ -322,7 +322,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
                 .getOrNull()
             ?: return null
 
-        return response.versionList
+        val candidates = response.versionList
             .filter { item ->
                 request.matchesRequestedVersion(
                     item.versionName,
@@ -330,7 +330,15 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
                 )
             }
             .mapNotNull { item -> apkPureHistoryCandidate(item, request) }
-            .sortedBy { request.apkPureKindRank(it.fileKind) }
+        return candidates
+            .filter { archMatchRank(it.variantLabel, request.availableAbis) < ARCH_RANK_MISMATCH }
+            .ifEmpty { candidates }
+            .sortedWith(
+                compareBy(
+                    { request.apkPureKindRank(it.fileKind) },
+                    { archMatchRank(it.variantLabel, request.availableAbis) }
+                )
+            )
             .takeIf { it.isNotEmpty() }
     }
 
@@ -344,6 +352,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             .takeIf { it in DOWNLOAD_FILE_KIND_SET }
             ?: if (url.contains("/XAPK", ignoreCase = true)) "xapk" else "apk"
         val versionCode = item.versionCode.toLongOrNull()
+        val variantLabel = item.nativeCode.apkPureVariantLabel()
 
         return DownloadCandidate(
             source = DownloadSource.APK_PURE,
@@ -357,6 +366,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             directDownload = true,
             versionStatus = request.versionStatus(item.versionName, versionCode),
             formatMatches = request.acceptsCandidateFormat(fileKind),
+            variantLabel = variantLabel,
             files = listOf(
                 CandidateDownloadFile(
                     url = url,
@@ -378,10 +388,18 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             )
         )
 
-        return response.app_update_response
+        val candidates = response.app_update_response
             .filter { it.package_name == request.packageName }
             .mapNotNull { item -> apkPureApiCandidate(item, request, CandidateOption.LATEST) }
-            .sortedBy { request.apkPureKindRank(it.fileKind) }
+        return candidates
+            .filter { archMatchRank(it.variantLabel, request.availableAbis) < ARCH_RANK_MISMATCH }
+            .ifEmpty { candidates }
+            .sortedWith(
+                compareBy(
+                    { request.apkPureKindRank(it.fileKind) },
+                    { archMatchRank(it.variantLabel, request.availableAbis) }
+                )
+            )
     }
 
     private suspend fun apkPureLatestCandidates(request: HelperRequest): List<DownloadCandidate> {
@@ -437,6 +455,7 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
             directDownload = true,
             versionStatus = request.versionStatus(item.version_name, item.version_code),
             formatMatches = request.acceptsCandidateFormat(fileKind),
+            variantLabel = item.nativeCode.apkPureVariantLabel(),
             files = listOf(
                 CandidateDownloadFile(
                     url = url,
@@ -476,14 +495,28 @@ internal class ApkPureParser(private val ctx: SourceParserContext) : ApkSourcePa
                 )
             )
         )
-        return response.app_update_response
+        val candidates = response.app_update_response
             .filter { item ->
                 item.package_name == request.packageName &&
                     request.matchesRequestedVersion(item.version_name, item.version_code)
             }
             .mapNotNull { item -> apkPureApiCandidate(item, request, CandidateOption.REQUESTED) }
-            .minByOrNull { request.apkPureKindRank(it.fileKind) }
+        return candidates
+            .filter { archMatchRank(it.variantLabel, request.availableAbis) < ARCH_RANK_MISMATCH }
+            .ifEmpty { candidates }
+            .minWithOrNull(
+                compareBy(
+                    { request.apkPureKindRank(it.fileKind) },
+                    { archMatchRank(it.variantLabel, request.availableAbis) }
+                )
+            )
     }
+
+    private fun List<String>.apkPureVariantLabel(): String? =
+        mapNotNull { it.trim().takeIf(String::isNotBlank) }
+            .distinct()
+            .joinToString(" + ")
+            .takeIf(String::isNotBlank)
 
     private fun apkPureInfoUrl(packageName: String): String =
         "https://apkpure.com/apk-info/$packageName"

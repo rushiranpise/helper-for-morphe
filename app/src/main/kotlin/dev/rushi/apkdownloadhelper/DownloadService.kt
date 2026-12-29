@@ -56,8 +56,11 @@ import dev.rushi.apkdownloadhelper.storage.recordHandOff
 import dev.rushi.apkdownloadhelper.storage.restoreAndPersistRateLimiter
 import dev.rushi.apkdownloadhelper.storage.scheduleHandoffCleanup
 import dev.rushi.apkdownloadhelper.storage.temporaryDownloadsDir
+import dev.rushi.apkdownloadhelper.sources.ARCH_RANK_MISMATCH
+import dev.rushi.apkdownloadhelper.sources.archMatchRank
 import dev.rushi.apkdownloadhelper.ui.model.CandidateDownloadFile
 import dev.rushi.apkdownloadhelper.ui.model.CandidateOption
+import dev.rushi.apkdownloadhelper.ui.screen.helper.inspectArchiveFile
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadHelperContract
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
@@ -1792,6 +1795,24 @@ internal fun validateDownloadedArtifact(
     // differs from the request. Only enforced for Fast Mode, which keeps the
     // file and asks the user whether to use it anyway; manual downloads
     // deliver normally.
+    if (shouldValidateMetadata && request.availableAbis.isNotEmpty()) {
+        val archiveAbis = runCatching { inspectArchiveFile(context, file).abis }
+            .getOrDefault(emptyList())
+        if (archiveAbis.isNotEmpty()) {
+            AppLog.record(
+                LogLevel.Info,
+                "Archive ABIs: ${archiveAbis.joinToString()} (requested: ${request.abiSummary})"
+            )
+            if (archiveAbis.none { archMatchRank(it, request.availableAbis) < ARCH_RANK_MISMATCH }) {
+                file.delete()
+                throw IllegalStateException(
+                    "Downloaded archive ABI (${archiveAbis.joinToString()}) is incompatible " +
+                        "with requested ABIs (${request.abiSummary}). Deleted the file."
+                )
+            }
+        }
+    }
+
     if (checkVersionCode && candidate.option == CandidateOption.REQUESTED) {
         val requestedCodes = request.requestedVersionCodes +
                 request.compatibleVersionCodes.filter { it > 0L }

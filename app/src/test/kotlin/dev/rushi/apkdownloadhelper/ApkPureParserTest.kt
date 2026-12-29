@@ -290,4 +290,46 @@ class ApkPureParserTest {
         assertTrue(capturedHeader?.contains("\"arm64-v8a\"") == true)
         assertTrue(!redirectCalled)
     }
+
+    @Test
+    fun findCandidates_requested_ordersArm64BeforeV7aInHistoryNativeCode() = runBlocking {
+        val api = FakeApkPureApi(
+            historyResponse = ApkPureHistoryResponse(
+                versionList = listOf(
+                    ApkPureHistoryVersion(
+                        versionName = "4.11",
+                        versionCode = "100",
+                        nativeCode = listOf("armeabi-v7a"),
+                        asset = ApkPureAsset(
+                            type = "XAPK",
+                            url = "https://data.winudf.com/XAPK/v7a-hash"
+                        )
+                    ),
+                    ApkPureHistoryVersion(
+                        versionName = "4.11",
+                        versionCode = "100",
+                        nativeCode = listOf("arm64-v8a"),
+                        asset = ApkPureAsset(
+                            type = "XAPK",
+                            url = "https://data.winudf.com/XAPK/arm64-hash"
+                        )
+                    )
+                )
+            )
+        )
+        val parser = ApkPureParser(testParserContext(pages = emptyMap(), apkPureApi = api))
+
+        val candidates = parser.findCandidates(
+            request = testRequest(
+                packageName = packageName,
+                versionName = "4.11",
+                requestedFileType = "XAPK",
+                allowSplitArchive = true
+            ).copy(supportedAbis = listOf("arm64-v8a", "armeabi-v7a")),
+            option = CandidateOption.REQUESTED
+        )
+
+        assertEquals(listOf("arm64-v8a", "armeabi-v7a"), candidates.map { it.variantLabel })
+        assertEquals("https://data.winudf.com/XAPK/arm64-hash", candidates.first().url)
+    }
 }
