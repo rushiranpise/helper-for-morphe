@@ -763,7 +763,6 @@
     <string name="virustotal_quota_search">VirusTotal quota</string>
     <string name="virustotal_toggle">VirusTotal</string>
     <string name="virustotal_toggle_desc">Scan downloaded files before returning them to Morphe.</string>
-
 <!-- ==================== Stored App Detail Screen ==================== -->
     <string name="stored_apk_size">APK size</string>
     <string name="stored_bundle_size">Bundle size</string>
@@ -789,4 +788,51 @@
     <string name="stored_view_scan_report">View scan report</string>
     <string name="stored_virustotal_scan">VirusTotal scan</string>
 
+<!-- ==================== Manual & Locked Sources ==================== -->
+    <string name="manual_locked_sources">Manual &amp; locked sources</string>
+    <string name="manual_locked_sources_subtitle">Pin direct links or lock a source per package</string>
+    <string name="manual_sources_section">Manual sources</string>
+    <string name="locked_sources_section">Locked sources</string>
+    <string name="add_manual_source">Add manual source</string>
+    <string name="edit_manual_source">Edit manual source</string>
+    <string name="edit_locked_source">Edit locked source</string>
+    <string name="manual_source_label">Manual</string>
+    <string name="locked_source_label">Locked · %1$s</string>
+    <string name="locked_label">Locked</string>
+    <string name="app_name_optional">App name (optional)</string>
+    <string name="package_name_required">Package name</string>
+    <string name="direct_download_link">Direct download link</string>
+    <string name="direct_download_link_hint">https://example.com/app.apk (.apk, .apkm, .apks, .xapk)</string>
+    <string name="place_in_source_order">Priority</string>
+    <string name="place_first">1st (First)</string>
+    <string name="place_nth">Position %1$d</string>
+    <string name="place_last">%1$d (Last)</string>
+    <string name="delete_selected">Delete selected</string>
+    <string name="delete_pinned_confirm_title">Delete selected entries?</string>
+    <string name="delete_pinned_confirm_message">Remove %1$d selected source rule(s)?</string>
+    <string name="empty_manual_locked_sources">No manual or locked sources yet. Add a manual direct link above, or lock a source from a downloaded app\'s details screen.</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="manual_link_warning_title">Manual direct link</string>
+    <string name="manual_link_warning_message">Version and build cannot be verified before downloading from a manual link (%1$s). Download anyway?</string>
+    <string name="download_anyway">Download anyway</string>
+    <string name="download_action">Download</string>
+    <string name="skip_to_next_source">Skip to next source</string>
+    <string name="fast_mode_trying_manual_link">Trying manual link…</string>
+    <string name="lock_source_prompt_title">Want to lock %1$s for %2$s?</string>
+    <string name="lock_source_prompt_body">Future Morphe requests for this package will start with %1$s first to fetch new versions automatically.</string>
+    <string name="lock_source_action">Lock source</string>
+    <string name="ignore_action">Ignore</string>
+    <string name="source_locked_toast">Locked %1$s for %2$s</string>
+    <string name="duplicate_manual_link_error">This download link is already added</string>
+    <string name="manual_mismatch_title">Version or build mismatch</string>
+    <string name="manual_mismatch_continue">Continue with downloaded file</string>
+    <string name="manual_mismatch_other_source">Download from another source</string>
+    <string name="empty_manual_sources">No manual sources yet. Tap Add manual source above to pin a direct download link for a package.</string>
+    <string name="empty_locked_sources">No locked sources yet. Download an app from a source and lock it from the downloaded app\'s details screen.</string>
+    <string name="try_next_sources">Try next sources</string>
+    <string name="retry_failed">Retry failed</string>
+    <string name="hold_and_drag_to_reorder">Hold and drag to reorder %1$s</string>
+    <string name="hold_and_drag_hint">Touch and hold the handle to drag and place this source.</string>
 </resources>

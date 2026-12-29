@@ -135,5 +135,7 @@ internal data class FastModeProgress(
     // shown persistently on the card (not just the transient post-download status).
     val shaVerified: Boolean = false,
     // Reused by the automatic retry flow so the card does not claim Fast Mode.
-    val title: String? = null
+    val title: String? = null,
+    // Unique ID of the active manual direct link entry, if any (avoids duplicate checkmarks by name).
+    val manualEntryId: String? = null
 )

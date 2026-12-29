@@ -183,7 +183,8 @@ internal object DownloadJobManager {
         data class ValidationMismatch(
             val candidate: DownloadCandidate,
             val file: File,
-            val foundVersionCode: Long?
+            val foundVersionCode: Long?,
+            val foundVersionName: String? = null
         ) : Event
         /** Short-lived status shown after download hits 100 % but before completion. */
         data class PostDownloadStatus(
@@ -680,7 +681,8 @@ internal class DownloadService : Service() {
                         DownloadJobManager.Event.ValidationMismatch(
                             candidate = job.candidate,
                             file = error.file,
-                            foundVersionCode = error.foundVersionCode
+                            foundVersionCode = error.foundVersionCode,
+                            foundVersionName = error.foundVersionName
                         )
                     )
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -724,7 +726,7 @@ internal class DownloadService : Service() {
             job.request,
             candidate,
             file,
-            checkVersionCode = job.fastMode
+            checkVersionCode = job.fastMode || candidate.isManualDirectLink
         )
         return normalizeDownloadedFile(file)
     }
@@ -1711,7 +1713,8 @@ private fun String.uniqueMediaStoreDisplayName(
 internal class VersionCodeMismatchException(
     val file: File,
     val foundVersionCode: Long?,
-    message: String
+    message: String,
+    val foundVersionName: String? = null
 ) : Exception(message)
 
 /** Strip whitespace and any common separators/prefix from a published hex digest. */
@@ -1850,17 +1853,22 @@ internal fun validateDownloadedArtifact(
         }
     }
 
-    if (checkVersionCode && candidate.option == CandidateOption.REQUESTED) {
+    if (checkVersionCode && (candidate.option == CandidateOption.REQUESTED || candidate.isManualDirectLink)) {
         val requestedCodes = request.requestedVersionCodes +
                 request.compatibleVersionCodes.filter { it > 0L }
-        if (
-            requestedCodes.isNotEmpty() &&
+        val codeMismatch = requestedCodes.isNotEmpty() &&
             metadata.versionCode !in requestedCodes
-        ) {
+        val requestedNames = request.requestedVersionNames
+        val nameMismatch = candidate.isManualDirectLink &&
+            requestedNames.isNotEmpty() &&
+            metadata.versionName != null &&
+            requestedNames.none { metadata.versionName.versionNameEquals(it) }
+        if (codeMismatch || nameMismatch) {
             throw VersionCodeMismatchException(
                 file,
                 metadata.versionCode,
-                context.getString(R.string.download_err_version_code_mismatch, metadata.versionCode ?: 0L)
+                context.getString(R.string.download_err_version_code_mismatch, metadata.versionCode ?: 0L),
+                metadata.versionName
             )
         }
     }

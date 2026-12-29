@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SdStorage
@@ -22,6 +23,7 @@ internal enum class SettingsCategory(
     val searchable: Boolean = true
 ) {
     SOURCES(R.string.settings_cat_sources_title, R.string.settings_cat_sources_desc, Icons.Outlined.Dns),
+    MANUAL_LOCKED_SOURCES(R.string.manual_locked_sources, R.string.manual_locked_sources_subtitle, Icons.Outlined.Lock),
     APPEARANCE(R.string.settings_cat_appearance_title, R.string.settings_cat_appearance_desc, Icons.Outlined.Palette),
     CUSTOMIZATION(R.string.settings_cat_customization_title, R.string.settings_cat_customization_desc, Icons.Outlined.Tune),
     DOWNLOADS(R.string.settings_cat_downloads_title, R.string.settings_cat_downloads_desc, Icons.Outlined.SdStorage),

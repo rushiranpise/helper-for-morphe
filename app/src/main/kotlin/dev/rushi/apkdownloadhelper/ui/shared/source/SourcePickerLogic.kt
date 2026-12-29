@@ -3,6 +3,7 @@ package dev.rushi.apkdownloadhelper.ui.shared.source
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
@@ -28,14 +29,18 @@ internal data class PrimaryAction(
 )
 
 internal fun subTabsFor(group: SourceCandidateGroup, request: HelperRequest): List<SourceSubTab> =
-    buildList {
-        if (group.manual.isNotEmpty()) add(SourceSubTab.Manual)
-        if (request.hasKnownVersionRequest && group.source.supportsRecommended) {
-            add(SourceSubTab.Recommended)
-        }
-        add(SourceSubTab.Latest)
-        if (group.source.supportsHistory) {
-            add(SourceSubTab.History)
+    if (group.isManualDirectGroup) {
+        listOf(SourceSubTab.Manual)
+    } else {
+        buildList {
+            if (group.manual.isNotEmpty()) add(SourceSubTab.Manual)
+            if (request.hasKnownVersionRequest && group.source.supportsRecommended) {
+                add(SourceSubTab.Recommended)
+            }
+            add(SourceSubTab.Latest)
+            if (group.source.supportsHistory) {
+                add(SourceSubTab.History)
+            }
         }
     }
 
@@ -52,12 +57,21 @@ internal fun buildPrimaryAction(
 ): PrimaryAction = when (tab) {
     SourceSubTab.Manual -> {
         val first = group.manual.firstOrNull()
-        PrimaryAction(
-            labelRes = if (first == null) R.string.source_manual_none else R.string.source_manual_open_site,
-            icon = Icons.Outlined.OpenInBrowser,
-            enabled = first != null,
-            run = { first?.let(openLink) }
-        )
+        if (first?.isManualDirectLink == true) {
+            PrimaryAction(
+                labelRes = R.string.download_action,
+                icon = Icons.Outlined.Download,
+                enabled = true,
+                run = { onDownload(first) }
+            )
+        } else {
+            PrimaryAction(
+                labelRes = if (first == null) R.string.source_manual_none else R.string.source_manual_open_site,
+                icon = Icons.Outlined.OpenInBrowser,
+                enabled = first != null,
+                run = { first?.let(openLink) }
+            )
+        }
     }
 
     SourceSubTab.Recommended,

@@ -98,6 +98,9 @@ import dev.rushi.apkdownloadhelper.storage.fitsFormFactorOf
 import dev.rushi.apkdownloadhelper.storage.FastModePolicy
 import dev.rushi.apkdownloadhelper.storage.HelperSettings
 import dev.rushi.apkdownloadhelper.storage.LogLevel
+import dev.rushi.apkdownloadhelper.storage.MANUAL_SOURCE_LABEL
+import dev.rushi.apkdownloadhelper.storage.ManualSourceEntry
+import dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore
 import dev.rushi.apkdownloadhelper.storage.SourceNegativeCache
 import dev.rushi.apkdownloadhelper.storage.ThemeMode
 import dev.rushi.apkdownloadhelper.storage.ThemeStyle
@@ -158,6 +161,11 @@ import dev.rushi.apkdownloadhelper.ui.shared.layout.PushedScreen
 import dev.rushi.apkdownloadhelper.ui.theme.AppTypography
 import dev.rushi.apkdownloadhelper.ui.model.ResolveOutcome
 import dev.rushi.apkdownloadhelper.ui.model.ResolveState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppAlertDialog
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.DialogLayerHost
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.ReuseOfferDialog
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.ReuseOption
@@ -165,6 +173,7 @@ import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsCategory
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPage
 import dev.rushi.apkdownloadhelper.ui.screen.settings.SettingsPageDetail
 import dev.rushi.apkdownloadhelper.ui.model.SourceCandidateGroup
+import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.ManualLockedSourcesScreen
 import dev.rushi.apkdownloadhelper.ui.screen.settings.subpages.SourcesSettingsScreen
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.SwitchCandidateDialog
 import dev.rushi.apkdownloadhelper.ui.model.SwitchCandidatePrompt
@@ -406,6 +415,7 @@ class MainActivity : ComponentActivity() {
 
     // Source picked from the download screen; the next Cancelled event starts it.
     private var pendingSwitchSource: DownloadSource? = null
+    private var pendingSwitchManualEntry: ManualSourceEntry? = null
 
     // The file the current download was fetching, kept so a source switch can
     // resolve the same version mode and variant instead of starting over from
@@ -415,6 +425,7 @@ class MainActivity : ComponentActivity() {
     private var pendingSwitchOption: CandidateOption? = null
     private var pendingSwitchJob: Job? = null
     private var switchCandidatePrompt by mutableStateOf<SwitchCandidatePrompt?>(null)
+    private var manualValidationMismatch by mutableStateOf<DownloadJobManager.Event.ValidationMismatch?>(null)
 
     // Non-null while the in-app browser is open for a candidate whose source
     // needs a real browser to reach the APK download.
@@ -433,10 +444,15 @@ class MainActivity : ComponentActivity() {
     private var autoRetryActive = false
     private var autoRetryQueue: MutableList<FailedAttempt>? = null
     private var autoRetryTarget: DownloadCandidate? = null
+    private sealed interface FastModeTarget {
+        data class Provider(val source: DownloadSource) : FastModeTarget
+        data class ManualLink(val entry: ManualSourceEntry) : FastModeTarget
+    }
+
     private var fastModeActive = false
-    private var fastModeQueue: MutableList<DownloadSource>? = null
+    private var fastModeQueue: MutableList<FastModeTarget>? = null
     /** Sources this Fast Mode run started with, so the plain pass can walk them again. */
-    private var fastModeSourceOrder: List<DownloadSource> = emptyList()
+    private var fastModeSourceOrder: List<FastModeTarget> = emptyList()
     /** Split requests walk every source for a split archive before a plain APK. */
     private var splitPass: SplitSearchPass = SplitSearchPass.PLAIN
     /** Changes whenever a new Fast Mode run starts, so a lookup from an older run can tell. */
@@ -704,6 +720,17 @@ class MainActivity : ComponentActivity() {
                                         onPauseDownload = ::pauseDownload,
                                         onResumeDownload = ::resumeDownload,
                                         onSwitchDownloadSource = ::switchDownloadSource,
+                                        manualSources = remember(activeRequest?.packageName, PinnedSourcesStore.changeToken) {
+                                            activeRequest?.let {
+                                                PinnedSourcesStore.allManualForPackage(this@MainActivity, it.packageName)
+                                            }.orEmpty()
+                                        },
+                                        lockedSource = remember(activeRequest?.packageName, PinnedSourcesStore.changeToken) {
+                                            activeRequest?.let {
+                                                PinnedSourcesStore.activeLockedForPackage(this@MainActivity, it.packageName)
+                                            }
+                                        },
+                                        onSwitchManualSource = ::switchToManualEntry,
                                         onSkipScanWait = { VirusTotalScanner.rateLimiter.requestSkip() },
                                         onCancelFastMode = ::cancelFastMode,
                                         onUseFastModeMismatch = { fastModeChoose(FastModeChoice.USE) },
@@ -738,6 +765,7 @@ class MainActivity : ComponentActivity() {
                                             uiState is UiState.Ready ||
                                             uiState is UiState.Downloading ||
                                             uiState is UiState.FastMode ||
+                                            uiState is UiState.Error ||
                                             uiState is UiState.ScanAsk ||
                                             uiState is UiState.ScanResult
                                     )
@@ -758,6 +786,75 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    manualValidationMismatch?.let { mismatch ->
+                        val activeRequest = request
+                        AppAlertDialog(
+                            onDismissRequest = {
+                                mismatch.file.delete()
+                                manualValidationMismatch = null
+                                if (activeRequest != null) {
+                                    uiState = UiState.Ready(initialCandidateResult(activeRequest))
+                                }
+                            },
+                            title = {
+                                Text(
+                                    text = stringResource(R.string.manual_mismatch_title),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            text = {
+                                val reqLabel = activeRequest?.requestedVersionLabel ?: "requested version"
+                                val reqCode = activeRequest?.versionCodeSummary ?: "?"
+                                val foundText = when {
+                                    mismatch.foundVersionName != null && mismatch.foundVersionCode != null ->
+                                        "${mismatch.foundVersionName} (build ${mismatch.foundVersionCode})"
+                                    mismatch.foundVersionName != null ->
+                                        mismatch.foundVersionName
+                                    else ->
+                                        "build ${mismatch.foundVersionCode ?: "unknown"}"
+                                }
+                                Text(
+                                    "Requested $reqLabel (build $reqCode), but ${mismatch.candidate.displaySourceLabel} downloaded $foundText."
+                                )
+                            },
+                            confirmButton = {
+                                DialogButton(
+                                    text = stringResource(R.string.manual_mismatch_continue),
+                                    onClick = {
+                                        manualValidationMismatch = null
+                                        if (activeRequest != null) {
+                                            lifecycleScope.launch {
+                                                runCatching {
+                                                    returnPreparedFile(activeRequest, mismatch.candidate, mismatch.file, helperSettings)
+                                                }.onFailure { error ->
+                                                    appendLog(error.message ?: "Could not return the file.", LogLevel.Error)
+                                                    mismatch.file.delete()
+                                                }
+                                            }
+                                        } else {
+                                            mismatch.file.delete()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            dismissButton = {
+                                DialogButton(
+                                    text = stringResource(R.string.manual_mismatch_other_source),
+                                    onClick = {
+                                        mismatch.file.delete()
+                                        manualValidationMismatch = null
+                                        if (activeRequest != null) {
+                                            uiState = UiState.Ready(initialCandidateResult(activeRequest))
+                                        }
+                                    },
+                                    filled = false,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        )
+                    }
+
                     // --- OVERLAY FOR SETTINGS SUBPAGE ---
                     AnimatedVisibility(
                         visible = activeSettingsCategory != null,
@@ -766,24 +863,31 @@ class MainActivity : ComponentActivity() {
                     ) {
                         val category = lastActiveCategory
                         if (category != null) {
-                            val settingsDetailScrollState = rememberScrollState()
                             PushedScreen {
-                                SettingsPageDetail(
-                                    title = stringResource(category.titleRes),
-                                    onBack = {
-                                        if (activeSettingsCategory == SettingsCategory.HELP_INFO) {
-                                            releaseNavigationOpen = false
-                                        }
-                                        activeSettingsCategory = null
-                                    },
-                                    scrollState = settingsDetailScrollState
-                                ) {
-                                    when (category) {
-                                        SettingsCategory.SOURCES -> SourcesSettingsScreen(
-                                            settings = helperSettings,
-                                            onSettingsChange = ::updateHelperSettings,
-                                            parentScrollState = settingsDetailScrollState
-                                        )
+                                if (category == SettingsCategory.MANUAL_LOCKED_SOURCES) {
+                                    ManualLockedSourcesScreen(
+                                        settings = helperSettings,
+                                        onBack = { activeSettingsCategory = null }
+                                    )
+                                } else {
+                                    val settingsDetailScrollState = rememberScrollState()
+                                    SettingsPageDetail(
+                                        title = stringResource(category.titleRes),
+                                        onBack = {
+                                            if (activeSettingsCategory == SettingsCategory.HELP_INFO) {
+                                                releaseNavigationOpen = false
+                                            }
+                                            activeSettingsCategory = null
+                                        },
+                                        scrollState = settingsDetailScrollState
+                                    ) {
+                                        when (category) {
+                                            SettingsCategory.SOURCES -> SourcesSettingsScreen(
+                                                settings = helperSettings,
+                                                onSettingsChange = ::updateHelperSettings,
+                                                parentScrollState = settingsDetailScrollState
+                                            )
+                                            SettingsCategory.MANUAL_LOCKED_SOURCES -> Unit
 
                                         SettingsCategory.APPEARANCE -> AppearanceTabContent(
                                             settings = helperSettings,
@@ -824,6 +928,7 @@ class MainActivity : ComponentActivity() {
                                             settings = helperSettings,
                                             refreshToken = updateRefreshToken
                                         )
+                                    }
                                     }
                                 }
                             }
@@ -1657,6 +1762,7 @@ class MainActivity : ComponentActivity() {
         lastFailureMessage = null
         lastFailureOption = null
         pendingSwitchSource = null
+        pendingSwitchManualEntry = null
         pendingSwitchTarget = null
         pendingSwitchOption = null
         pendingSwitchJob?.cancel()
@@ -1836,15 +1942,56 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it in enabled }
             ?.let { preferred -> listOf(preferred) + enabled.filterNot { it == preferred } }
             ?: enabled
-        return CandidateResult(
-            sourceGroups = ordered.map { source ->
-                SourceCandidateGroup(
-                    source = source,
-                    manual = manual.filter { it.source == source },
+        val pinnedManuals = PinnedSourcesStore.allManualForPackage(this, request.packageName)
+        val pinnedLocked = PinnedSourcesStore.activeLockedForPackage(this, request.packageName)
+        val interleaved = PinnedSourcesStore.interleaveOrder(
+            providers = ordered,
+            manuals = pinnedManuals,
+            locked = pinnedLocked
+        )
+        val groups = interleaved.map { item ->
+            when (item) {
+                is PinnedSourcesStore.OrderItem.Provider -> SourceCandidateGroup(
+                    source = item.source,
+                    manual = manual.filter { it.source == item.source },
                     recommended = ResolveState.Idle,
                     latest = ResolveState.Idle
                 )
+                is PinnedSourcesStore.OrderItem.Manual -> SourceCandidateGroup(
+                    source = DownloadSource.MORPHE_LINK,
+                    manual = listOf(manualDownloadCandidate(request, item.entry)),
+                    recommended = ResolveState.Idle,
+                    latest = ResolveState.Idle,
+                    customTitle = item.entry.appName.ifBlank { getString(R.string.manual_source_label) },
+                    isManualDirectGroup = true,
+                    manualEntryId = item.entry.id
+                )
             }
+        }
+        return CandidateResult(sourceGroups = groups)
+    }
+
+    private fun manualDownloadCandidate(
+        request: HelperRequest,
+        entry: ManualSourceEntry
+    ): DownloadCandidate {
+        val fileKind = PinnedSourcesStore.inferFileKindFromUrl(entry.downloadUrl)
+        return DownloadCandidate(
+            source = DownloadSource.MORPHE_LINK,
+            name = entry.appName.ifBlank { request.appName },
+            packageName = request.packageName,
+            versionName = null,
+            versionCode = null,
+            url = entry.downloadUrl,
+            fileKind = fileKind,
+            option = CandidateOption.MANUAL,
+            directDownload = true,
+            versionStatus = VersionStatus.LATEST,
+            formatMatches = true,
+            note = entry.downloadUrl,
+            isManualDirectLink = true,
+            manualLabel = entry.appName.ifBlank { MANUAL_SOURCE_LABEL },
+            manualEntryId = entry.id
         )
     }
 
@@ -2088,14 +2235,14 @@ class MainActivity : ComponentActivity() {
         }
         activeDownloadCandidate = candidate
         appendLog(
-            "Downloading ${candidate.source.label} ${candidate.option.labelForLogs} " +
+            "Downloading ${candidate.displaySourceLabel} ${candidate.option.labelForLogs} " +
                 "${candidate.versionDisplay} (${candidate.fileKind.uppercase(Locale.US)})."
         )
         uiState = if (fastModeActive) {
             UiState.FastMode(
                 FastModeProgress(
-                    sourceLabel = candidate.source.label,
-                    detail = getString(R.string.fast_mode_downloading_from, candidate.source.label),
+                    sourceLabel = candidate.displaySourceLabel,
+                    detail = getString(R.string.fast_mode_downloading_from, candidate.displaySourceLabel),
                     percent = 0
                 )
             )
@@ -2216,7 +2363,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun switchToManualEntry(entry: ManualSourceEntry) {
+        if (pendingSwitchSource != null || pendingSwitchManualEntry != null) return
+        if (request == null) return
+        pendingSwitchManualEntry = entry
+        val label = entry.appName.ifBlank { MANUAL_SOURCE_LABEL }
+        appendLog("Switching source to $label…", LogLevel.Warning)
+        fastModeActive = false
+        fastModeQueue = null
+        fastModeDecision?.complete(null)
+        fastModeDecision = null
+        fastModeVersionDecision?.complete(null)
+        fastModeVersionDecision = null
+        if (DownloadJobManager.activeJob != null) {
+            cancelDownload()
+            lifecycleScope.launch {
+                delay(2_000)
+                if (pendingSwitchManualEntry?.id == entry.id) startPendingSwitch()
+            }
+        } else {
+            startPendingSwitch()
+        }
+    }
+
     private fun startPendingSwitch() {
+        val manualEntry = pendingSwitchManualEntry
+        if (manualEntry != null) {
+            pendingSwitchManualEntry = null
+            val activeRequest = request ?: return
+            downloadAndReturn(manualDownloadCandidate(activeRequest, manualEntry))
+            return
+        }
         val source = pendingSwitchSource ?: return
         pendingSwitchSource = null
         val activeRequest = request ?: return
@@ -2554,7 +2731,7 @@ class MainActivity : ComponentActivity() {
             request,
             preflightApkCube = fastModeQueue
                 ?.drop(1)
-                ?.contains(DownloadSource.APK_CUBE) == true
+                ?.any { (it as? FastModeTarget.Provider)?.source == DownloadSource.APK_CUBE } == true
         )
         try {
             if (policy == FastModePolicy.LATEST) {
@@ -2573,6 +2750,7 @@ class MainActivity : ComponentActivity() {
         pendingSwitchJob?.cancel()
         pendingSwitchJob = null
         pendingSwitchSource = null
+        pendingSwitchManualEntry = null
         pendingSwitchTarget = null
         pendingSwitchOption = null
         if (autoRetryActive) {
@@ -2627,6 +2805,7 @@ class MainActivity : ComponentActivity() {
         pendingSwitchJob?.cancel()
         pendingSwitchJob = null
         pendingSwitchSource = null
+        pendingSwitchManualEntry = null
         pendingSwitchTarget = null
         pendingSwitchOption = null
         // Its file cannot answer the new request, so stop the download. Its events keep the
@@ -2714,13 +2893,35 @@ class MainActivity : ComponentActivity() {
         recordFailedAttempt(source, option)
     }
 
+    private fun handleFastModeManualTarget(
+        request: HelperRequest,
+        entry: ManualSourceEntry,
+        runId: Int
+    ): Boolean {
+        if (!isCurrentFastModeRun(runId)) return true
+        val candidate = manualDownloadCandidate(request, entry)
+        appendLog("Fast Mode: downloading from manual direct link ${entry.downloadUrl}.", LogLevel.Info)
+        uiState = UiState.FastMode(
+            FastModeProgress(
+                sourceLabel = MANUAL_SOURCE_LABEL,
+                detail = getString(R.string.fast_mode_trying_manual_link),
+                percent = 0
+            )
+        )
+        downloadAndReturn(candidate)
+        return true
+    }
+
     private suspend fun fastModeNext(request: HelperRequest) {
         val runId = fastModeRunId
         while (isCurrentFastModeRun(runId)) {
-            val source = nextFastModeSource(request) ?: break
-            // The user may have cancelled, or a new request replaced this run, while a
-            // source was resolving.
+            val target = nextFastModeTarget(request) ?: break
             if (!isCurrentFastModeRun(runId)) return
+            if (target is FastModeTarget.ManualLink) {
+                if (handleFastModeManualTarget(request, target.entry, runId)) return
+                continue
+            }
+            val source = (target as FastModeTarget.Provider).source
             val cachedMiss = SourceNegativeCache.get(
                 this,
                 source,
@@ -2899,8 +3100,13 @@ class MainActivity : ComponentActivity() {
     private suspend fun fastModeNextLatest(request: HelperRequest) {
         val runId = fastModeRunId
         while (isCurrentFastModeRun(runId)) {
-            val source = nextFastModeSource(request) ?: break
+            val target = nextFastModeTarget(request) ?: break
             if (!isCurrentFastModeRun(runId)) return
+            if (target is FastModeTarget.ManualLink) {
+                if (handleFastModeManualTarget(request, target.entry, runId)) return
+                continue
+            }
+            val source = (target as FastModeTarget.Provider).source
             val cachedMiss = SourceNegativeCache.get(
                 this,
                 source,
@@ -3120,22 +3326,22 @@ class MainActivity : ComponentActivity() {
      * Next source on the current pass. An empty queue starts the plain pass
      * when the split pass just finished. Null means both passes are done.
      */
-    private fun nextFastModeSource(request: HelperRequest): DownloadSource? {
+    private fun nextFastModeTarget(request: HelperRequest): FastModeTarget? {
         while (true) {
             val queue = fastModeQueue ?: return null
             if (queue.isEmpty()) {
                 if (startPlainApkPass(request)) continue
                 return null
             }
-            val source = queue.removeAt(0)
-            if (SplitSearchPlan.deferSource(source, splitPass)) {
+            val target = queue.removeAt(0)
+            if (target is FastModeTarget.Provider && SplitSearchPlan.deferSource(target.source, splitPass)) {
                 appendLog(
-                    "Fast Mode: ${source.label} deferred until split sources are checked.",
+                    "Fast Mode: ${target.source.label} deferred until split sources are checked.",
                     LogLevel.Info
                 )
                 continue
             }
-            return source
+            return target
         }
     }
 
@@ -3147,21 +3353,43 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginFastModeWalk(request: HelperRequest, sources: List<DownloadSource>) {
-        fastModeSourceOrder = sources
-        fastModeQueue = sources.toMutableList()
+        val locked = PinnedSourcesStore.activeLockedForPackage(this, request.packageName)
+        val lockedSource = locked?.resolveDownloadSource()?.takeIf { it in sources }
+        val manuals = PinnedSourcesStore.allManualForPackage(this, request.packageName)
+
+        val targets = PinnedSourcesStore.interleaveOrder(
+            providers = sources,
+            manuals = manuals,
+            locked = locked
+        ).map { item ->
+            when (item) {
+                is PinnedSourcesStore.OrderItem.Provider -> FastModeTarget.Provider(item.source)
+                is PinnedSourcesStore.OrderItem.Manual -> FastModeTarget.ManualLink(item.entry)
+            }
+        }
+
+        if (locked != null && lockedSource != null) {
+            appendLog(
+                "Fast Mode: locked source ${lockedSource.label} prioritized for ${request.packageName}.",
+                LogLevel.Info
+            )
+        }
+
+        fastModeSourceOrder = targets
+        fastModeQueue = targets.toMutableList()
         splitPass = SplitSearchPlan.openingPass(request)
     }
 
     private fun plainApkPassPending(request: HelperRequest): Boolean =
         splitPass == SplitSearchPass.SPLIT &&
             SplitSearchPlan.isSplitRequest(request) &&
-            fastModeSourceOrder.isNotEmpty()
+            fastModeSourceOrder.any { it is FastModeTarget.Provider }
 
     /** Starts the plain pass. A plain APK is downloaded only after no open source had a split. */
     private fun startPlainApkPass(request: HelperRequest): Boolean {
         if (!plainApkPassPending(request)) return false
         splitPass = SplitSearchPass.PLAIN
-        fastModeQueue = fastModeSourceOrder.toMutableList()
+        fastModeQueue = fastModeSourceOrder.filterIsInstance<FastModeTarget.Provider>().toMutableList()
         appendLog(
             "No split archive in the open sources; retrying for a plain APK.",
             LogLevel.Info
@@ -3197,8 +3425,8 @@ class MainActivity : ComponentActivity() {
                 uiState = if (fastModeActive) {
                     UiState.FastMode(
                         FastModeProgress(
-                            sourceLabel = event.candidate.source.label,
-                            detail = "Downloading from ${event.candidate.source.label}…",
+                            sourceLabel = event.candidate.displaySourceLabel,
+                            detail = "Downloading from ${event.candidate.displaySourceLabel}…",
                             percent = event.percent,
                             speedBytesPerSec = event.speedBytesPerSec,
                             etaMs = event.etaMs,
@@ -3206,7 +3434,8 @@ class MainActivity : ComponentActivity() {
                             connections = event.connections,
                             downloadedBytes = event.downloadedBytes,
                             totalBytes = event.totalBytes,
-                            title = currentFastTitle
+                            title = currentFastTitle,
+                            manualEntryId = event.candidate.manualEntryId
                         )
                     )
                 } else {
@@ -3226,9 +3455,10 @@ class MainActivity : ComponentActivity() {
                 uiState = if (fastModeActive) {
                     UiState.FastMode(
                         FastModeProgress(
-                            sourceLabel = event.candidate.source.label,
+                            sourceLabel = event.candidate.displaySourceLabel,
                             detail = event.status,
-                            percent = 100
+                            percent = 100,
+                            manualEntryId = event.candidate.manualEntryId
                         )
                     )
                 } else {
@@ -3244,11 +3474,12 @@ class MainActivity : ComponentActivity() {
                 uiState = if (fastModeActive) {
                     UiState.FastMode(
                         FastModeProgress(
-                            sourceLabel = event.candidate.source.label,
+                            sourceLabel = event.candidate.displaySourceLabel,
                             detail = event.status,
                             percent = pct,
                             etaMs = event.etaMs,
-                            shaVerified = event.shaVerified
+                            shaVerified = event.shaVerified,
+                            manualEntryId = event.candidate.manualEntryId
                         )
                     )
                 } else {
@@ -3386,7 +3617,7 @@ class MainActivity : ComponentActivity() {
             }
             is DownloadJobManager.Event.Failed -> {
                 if (event.epoch != 0L && event.epoch != DownloadJobManager.currentEpoch) return
-                if (pendingSwitchSource != null) {
+                if (pendingSwitchSource != null || pendingSwitchManualEntry != null) {
                     startPendingSwitch()
                     return
                 }
@@ -3487,23 +3718,32 @@ class MainActivity : ComponentActivity() {
                 // before the owner processes the event swallows it).
                 if (activeRequest == null || event.candidate.packageName != activeRequest.packageName) return
                 if (fastModeActive) {
+                    val label = event.candidate.displaySourceLabel
                     appendLog(
-                        "Fast Mode: ${event.candidate.source.label} downloaded " +
+                        "Fast Mode: $label downloaded " +
                             "${event.candidate.versionDisplay}  build differs from requested " +
                             "${activeRequest.versionCodeSummary ?: "version"}. Asking the user.",
                         LogLevel.Warning
                     )
                     val decisionGate = CompletableDeferred<FastModeChoice?>()
                     fastModeDecision = decisionGate
+                    val foundText = when {
+                        event.foundVersionName != null && event.foundVersionCode != null ->
+                            "${event.foundVersionName} (build ${event.foundVersionCode})"
+                        event.foundVersionName != null ->
+                            event.foundVersionName
+                        else ->
+                            "build ${event.foundVersionCode ?: "unknown"}"
+                    }
                     uiState = UiState.FastMode(
                         FastModeProgress(
-                            sourceLabel = event.candidate.source.label,
+                            sourceLabel = label,
                             detail = "Version code mismatch",
                             awaitingDecision = true,
-                            mismatchDetail = "Requested build ${activeRequest.versionCodeSummary ?: "?"}  " +
-                                "${event.candidate.source.label} downloaded " +
-                                "${event.candidate.versionDisplay}, found build " +
-                                "${event.foundVersionCode ?: "unknown"}."
+                            mismatchDetail = "Requested ${activeRequest.requestedVersionLabel ?: "version"} " +
+                                "(build ${activeRequest.versionCodeSummary ?: "?"}) — " +
+                                "$label downloaded $foundText.",
+                            manualEntryId = event.candidate.manualEntryId
                         )
                     )
                     lifecycleScope.launch {
@@ -3516,7 +3756,7 @@ class MainActivity : ComponentActivity() {
                         if (decision == FastModeChoice.USE) {
                             appendLog(
                                 "Fast Mode: using downloaded ${event.candidate.versionDisplay} from " +
-                                    "${event.candidate.source.label} despite the code mismatch.",
+                                    "$label despite the code mismatch.",
                                 LogLevel.Info
                             )
                             runCatching {
@@ -3531,7 +3771,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             event.file.delete()
                             appendLog(
-                                "Fast Mode: user skipped ${event.candidate.source.label}  " +
+                                "Fast Mode: user skipped $label  " +
                                     "trying the next source.",
                                 LogLevel.Info
                             )
@@ -3540,20 +3780,12 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     DownloadJobManager.clearEvent()
-                    event.file.delete()
-                    val message = "Downloaded version code does not match the request " +
-                        "(found ${event.foundVersionCode ?: "unknown"})."
-                    appendLog(message, LogLevel.Error)
-                    showFailure(
-                        message,
-                        event.candidate.source,
-                        event.candidate.option
-                    )
+                    manualValidationMismatch = event
                 }
             }
             is DownloadJobManager.Event.Cancelled -> {
                 if (event.epoch != 0L && event.epoch != DownloadJobManager.currentEpoch) return
-                if (pendingSwitchSource != null) {
+                if (pendingSwitchSource != null || pendingSwitchManualEntry != null) {
                     startPendingSwitch()
                     return
                 }

@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -185,8 +186,7 @@ internal fun DialogPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(insets)
-                .imePadding()
+                .windowInsetsPadding(insets.union(WindowInsets.ime))
                 .padding(bottom = bottomReserve),
             contentAlignment = Alignment.Center
         ) { content() }

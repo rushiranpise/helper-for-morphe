@@ -238,7 +238,7 @@ internal fun Context.recordHandOff(
             appName = candidate.name.ifBlank { request.appName },
             packageName = candidate.packageName,
             versionName = candidate.versionName,
-            sourceName = candidate.source.label,
+            sourceName = if (candidate.isManualDirectLink) MANUAL_SOURCE_LABEL else candidate.source.label,
             fileName = actualFileName,
             fileKind = candidate.fileKind,
             uri = uri.toString(),
