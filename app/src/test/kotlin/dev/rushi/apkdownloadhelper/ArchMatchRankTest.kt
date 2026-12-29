@@ -58,4 +58,30 @@ class ArchMatchRankTest {
         assertEquals(2, archMatchRank("armeabi", arm64Phone))
         assertEquals(1, archMatchRank("armeabi-v7a", arm64Phone))
     }
+
+    @Test
+    fun `density labels make no claim about architecture`() {
+        assertEquals(ARCH_RANK_UNIVERSAL, archMatchRank("nodpi", arm64Phone))
+        assertEquals(ARCH_RANK_UNIVERSAL, archMatchRank("320dpi", arm64Phone))
+        assertEquals(ARCH_RANK_UNIVERSAL, archMatchRank("120-640dpi", arm64Phone))
+        assertEquals(ARCH_RANK_UNIVERSAL, archMatchRank("Universal / nodpi", arm64Phone))
+        assertEquals(0, archMatchRank("arm64-v8a / nodpi", arm64Phone))
+        assertEquals(0, archMatchRank("arm64-v8a / 480dpi", arm64Phone))
+    }
+
+    @Test
+    fun `no known target abis treats every label as unknown`() {
+        assertEquals(ARCH_RANK_UNIVERSAL, archMatchRank("armeabi-v7a", emptyList()))
+        assertEquals(ARCH_RANK_UNIVERSAL, archMatchRank("x86_64", listOf("  ")))
+    }
+
+    @Test
+    fun `x86 and x86_64 do not stand in for each other`() {
+        val x86Only = listOf("x86")
+        assertEquals(ARCH_RANK_MISMATCH, archMatchRank("x86_64", x86Only))
+        assertEquals(ARCH_RANK_MISMATCH, archMatchRank("x86-64", x86Only))
+        assertEquals(0, archMatchRank("x86", x86Only))
+        assertEquals(0, archMatchRank("x86 + x86_64", x86Only))
+        assertEquals(ARCH_RANK_MISMATCH, archMatchRank("x86", listOf("x86_64")))
+    }
 }

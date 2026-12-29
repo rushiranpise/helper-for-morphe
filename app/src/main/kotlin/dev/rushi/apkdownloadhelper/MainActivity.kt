@@ -1508,7 +1508,7 @@ class MainActivity : ComponentActivity() {
                 }
                 .maxWithOrNull(
                     Comparator { a, b ->
-                        val byVersion = compareVersionNames(b.versionName, a.versionName)
+                        val byVersion = compareVersionNames(a.versionName, b.versionName)
                         if (byVersion != 0) byVersion else a.sortIndex.compareTo(b.sortIndex)
                     }
                 )
@@ -3023,7 +3023,7 @@ class MainActivity : ComponentActivity() {
             }
         return newer.maxWithOrNull(
             Comparator<DownloadCandidate> { a, b ->
-                val byVersion = compareVersionNames(b.versionName, a.versionName)
+                val byVersion = compareVersionNames(a.versionName, b.versionName)
                 if (byVersion != 0) {
                     byVersion
                 } else {

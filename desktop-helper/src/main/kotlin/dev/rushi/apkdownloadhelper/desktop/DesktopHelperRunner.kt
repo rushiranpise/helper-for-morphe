@@ -339,7 +339,7 @@ internal object DesktopHelperRunner {
                 }
             return newer.maxWithOrNull(
                 Comparator<DownloadCandidate> { a, b ->
-                    val byVersion = compareVersionNames(b.versionName, a.versionName)
+                    val byVersion = compareVersionNames(a.versionName, b.versionName)
                     if (byVersion != 0) {
                         byVersion
                     } else {
