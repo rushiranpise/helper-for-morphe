@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -40,6 +41,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -173,6 +175,7 @@ internal fun DialogPage(
     } else {
         WindowInsets.systemBars
     }
+    val focusManager = LocalFocusManager.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -180,13 +183,14 @@ internal fun DialogPage(
                 if (drawBackground) Modifier.background(MaterialTheme.colorScheme.background)
                 else Modifier
             )
-            .pointerInput(Unit) { detectTapGestures { } }
+            .pointerInput(Unit) {
+                detectTapGestures { focusManager.clearFocus(force = true) }
+            }
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(insets)
-                .imePadding()
+                .windowInsetsPadding(insets.union(WindowInsets.ime))
                 .padding(bottom = bottomReserve),
             contentAlignment = Alignment.Center
         ) { content() }

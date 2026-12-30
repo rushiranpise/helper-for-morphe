@@ -1,8 +1,20 @@
 package dev.rushi.apkdownloadhelper.ui.shared.download
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -243,7 +255,11 @@ internal fun DownloadTransferBody(
                 connections = connections,
                 showConnections = percent < 100
             )
-            DownloadStatusRow(percent = percent, paused = paused)
+            DownloadStatusRow(
+                percent = percent,
+                paused = paused,
+                isLoading = downloadedBytes <= 0L && totalBytes <= 0L && percent == 0
+            )
         }
 
         DownloadProgressBar(percent = percent, paused = paused)
@@ -402,9 +418,22 @@ internal fun DownloadStatGrid(
 internal fun DownloadStatusRow(
     percent: Int,
     paused: Boolean,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
+    val contentColor = if (paused) scheme.onSurfaceVariant else scheme.onPrimaryContainer
+    var dotCount by remember(paused, isLoading) { mutableIntStateOf(0) }
+    LaunchedEffect(paused, isLoading) {
+        if (paused) {
+            dotCount = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(380L)
+            dotCount = (dotCount + 1) % 4
+        }
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -425,15 +454,41 @@ internal fun DownloadStatusRow(
                 imageVector = if (paused) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = if (paused) scheme.onSurfaceVariant else scheme.onPrimaryContainer
+                tint = contentColor
             )
-            Text(
-                text = stringResource(if (paused) R.string.download_paused else R.string.download_status_downloading),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (paused) scheme.onSurfaceVariant else scheme.onPrimaryContainer,
-                maxLines = 1
-            )
+            if (paused) {
+                Text(
+                    text = "Paused",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 1
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isLoading) "Loading" else "Downloading",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                        maxLines = 1
+                    )
+                    for (i in 1..3) {
+                        val dotAlpha by animateFloatAsState(
+                            targetValue = if (dotCount >= i) 1f else 0f,
+                            animationSpec = tween(durationMillis = 220),
+                            label = "download_dot_$i"
+                        )
+                        Text(
+                            text = ".",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                            modifier = Modifier.graphicsLayer { alpha = dotAlpha }
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.weight(1f))
         DownloadPercentPill(percent = percent, paused = paused)

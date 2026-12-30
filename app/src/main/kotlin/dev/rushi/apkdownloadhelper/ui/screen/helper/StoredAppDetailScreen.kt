@@ -69,6 +69,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Share
@@ -77,6 +78,7 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -132,6 +134,10 @@ import dev.chrisbanes.haze.HazeState
 import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.download.VirusTotalScanner
 import dev.rushi.apkdownloadhelper.formatHistoryTimestamp
+import dev.rushi.apkdownloadhelper.storage.LockedSourceEntry
+import dev.rushi.apkdownloadhelper.storage.MANUAL_SOURCE_LABEL
+import dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore
+import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppIcon
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.findAppCardColors
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
@@ -342,6 +348,39 @@ internal fun StoredAppDetailScreen(
     }
 
     val savedScanResult = item.scanVerdict?.result
+    val pinnedChangeToken = PinnedSourcesStore.changeToken
+    val resolvedLockSource = remember(item.sourceName) {
+        if (item.sourceName.equals(MANUAL_SOURCE_LABEL, ignoreCase = true)) {
+            null
+        } else {
+            PinnedSourcesStore.sourceFromDisplayName(item.sourceName)
+                ?.takeIf { it != DownloadSource.PLAY }
+        }
+    }
+    val lockPromptIgnoreKey = remember(
+        item.app.packageName,
+        item.versionName,
+        item.versionCode,
+        item.sourceName
+    ) {
+        PinnedSourcesStore.ignoredPromptKey(
+            packageName = item.app.packageName,
+            versionName = item.versionName,
+            versionCode = item.versionCode,
+            sourceName = item.sourceName
+        )
+    }
+    val showLockPrompt = remember(
+        pinnedChangeToken,
+        resolvedLockSource,
+        lockPromptIgnoreKey,
+        item.app.packageName
+    ) {
+        resolvedLockSource != null &&
+            !PinnedSourcesStore.isLockPromptIgnored(context, lockPromptIgnoreKey) &&
+            PinnedSourcesStore.lockedForPackage(context, item.app.packageName)
+                ?.resolveDownloadSource() != resolvedLockSource
+    }
 
     CompositionLocalProvider(LocalStoredDetailAccent provides accent) {
       Box(modifier = modifier.fillMaxSize()) {
@@ -365,6 +404,89 @@ internal fun StoredAppDetailScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (showLockPrompt && resolvedLockSource != null) {
+                    item(key = "lock_source_prompt") {
+                        val lockedToastTemplate = stringResource(
+                            R.string.source_locked_toast,
+                            resolvedLockSource.label,
+                            item.app.packageName
+                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = scheme.surfaceColorAtElevation(3.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                val exportFill = scheme.primary.copy(alpha = 0.30f)
+                                val deleteFill = scheme.onBackground.copy(alpha = if (darkTheme) 0.08f else 0.10f)
+                                Text(
+                                    text = stringResource(
+                                        R.string.lock_source_prompt_title,
+                                        resolvedLockSource.label,
+                                        item.app.packageName
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.lock_source_prompt_body,
+                                        resolvedLockSource.label
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                                ConnectedPill(
+                                    onClick = {
+                                        PinnedSourcesStore.saveLockedEntry(
+                                            context,
+                                            LockedSourceEntry(
+                                                appName = item.app.name,
+                                                packageName = item.app.packageName,
+                                                sourceName = resolvedLockSource.name,
+                                                positionIndex = 0,
+                                                enabled = true
+                                            )
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            lockedToastTemplate,
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    icon = Icons.Outlined.Lock,
+                                    label = stringResource(R.string.lock_source_action),
+                                    slot = PillSlot.Only,
+                                    containerColor = exportFill,
+                                    contentColor = scheme.onBackground,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                ConnectedPill(
+                                    onClick = {
+                                        PinnedSourcesStore.ignoreLockPrompt(context, lockPromptIgnoreKey)
+                                    },
+                                    icon = Icons.Outlined.VisibilityOff,
+                                    label = stringResource(R.string.ignore_action),
+                                    slot = PillSlot.Only,
+                                    containerColor = deleteFill,
+                                    contentColor = scheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Morphe InfoPanel card (CornerLargeIncreased = 20.dp, 1.dp border)
                 item(key = "info_panel") {
                     val resources = LocalResources.current

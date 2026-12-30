@@ -36,9 +36,16 @@ internal data class DownloadCandidate(
     val viaSource: DownloadSource? = null,
     // True only for a web link synthesized from the request when a source has no
     // answer. A resolved candidate can share that URL and must still be offered.
-    val syntheticFallback: Boolean = false
+    val syntheticFallback: Boolean = false,
+    // True when this candidate comes from a user-added manual direct link.
+    val isManualDirectLink: Boolean = false,
+    val manualLabel: String? = null,
+    val manualEntryId: String? = null
 ) {
     val sortIndex: Int get() = source.sortIndex
+
+    val displaySourceLabel: String
+        get() = if (isManualDirectLink) manualLabel ?: "Manual" else source.label
 
     /**
      * True when the candidate itself carries a variant marker such as

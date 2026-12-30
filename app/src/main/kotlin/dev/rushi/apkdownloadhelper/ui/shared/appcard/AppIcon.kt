@@ -17,9 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawOutline
+import android.graphics.Matrix
+import android.graphics.drawable.AdaptiveIconDrawable
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -41,7 +50,8 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun FindAppIconPlaceholder(
     gradient: List<Color>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp)
 ) {
     val scheme = MaterialTheme.colorScheme
     val monochrome = LocalMonochromeTheme.current
@@ -53,7 +63,7 @@ private fun FindAppIconPlaceholder(
 
     Box(
         modifier = modifier.drawWithCache {
-            val corner = CornerRadius(16.dp.toPx())
+            val outline = shape.createOutline(size, layoutDirection, this)
             val glass = Brush.linearGradient(
                 colors = listOf(
                     highlight,
@@ -73,16 +83,44 @@ private fun FindAppIconPlaceholder(
                 end = Offset(size.width, size.height)
             )
             onDrawBehind {
-                drawRoundRect(brush = glass, cornerRadius = corner)
-                drawRoundRect(
+                drawOutline(outline = outline, brush = glass)
+                drawOutline(
+                    outline = outline,
                     brush = border,
-                    cornerRadius = corner,
                     style = Stroke(1.dp.toPx())
                 )
             }
         }
     )
 }
+
+@Composable
+internal fun rememberDeviceIconShape(fallbackCornerRadius: Dp = 16.dp): Shape =
+    remember(fallbackCornerRadius) {
+        runCatching {
+            val maskPath = AdaptiveIconDrawable(null, null).iconMask
+            val bounds = android.graphics.RectF()
+            maskPath.computeBounds(bounds, true)
+            if (bounds.width() > 0f && bounds.height() > 0f) {
+                object : Shape {
+                    override fun createOutline(
+                        size: Size,
+                        layoutDirection: LayoutDirection,
+                        density: Density
+                    ): Outline {
+                        val matrix = Matrix().apply {
+                            setTranslate(-bounds.left, -bounds.top)
+                            postScale(size.width / bounds.width(), size.height / bounds.height())
+                        }
+                        val scaled = android.graphics.Path(maskPath).apply { transform(matrix) }
+                        return Outline.Generic(scaled.asComposePath())
+                    }
+                }
+            } else {
+                RoundedCornerShape(fallbackCornerRadius)
+            }
+        }.getOrDefault(RoundedCornerShape(fallbackCornerRadius))
+    }
 
 @Composable
 internal fun FindAppIcon(
@@ -92,6 +130,7 @@ internal fun FindAppIcon(
     size: Dp = 56.dp,
     cornerRadius: Dp = 16.dp
 ) {
+    val iconShape = rememberDeviceIconShape(cornerRadius)
     val initial = app.name.firstOrNull()?.uppercaseChar() ?: '?'
     if (installed) {
         val icon = rememberInstalledAppIcon(app.packageName)
@@ -99,16 +138,18 @@ internal fun FindAppIcon(
             Image(
                 bitmap = icon,
                 contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(size)
-                    .clip(RoundedCornerShape(cornerRadius))
+                    .clip(iconShape)
             )
         } else {
             AsyncAvatar(
                 url = null,
                 fallbackText = initial.toString(),
                 size = size,
-                cornerRadius = cornerRadius
+                cornerRadius = cornerRadius,
+                useDeviceIconShape = true
             )
         }
         return
@@ -119,7 +160,8 @@ internal fun FindAppIcon(
         fallbackText = initial.toString(),
         size = size,
         cornerRadius = cornerRadius,
-        fallbackGradient = gradient.takeIf { archiveIconUrl == null }
+        fallbackGradient = gradient.takeIf { archiveIconUrl == null },
+        useDeviceIconShape = true
     )
 }
 
@@ -129,8 +171,14 @@ internal fun AsyncAvatar(
     fallbackText: String,
     size: Dp = 20.dp,
     cornerRadius: Dp = 6.dp,
-    fallbackGradient: List<Color>? = null
+    fallbackGradient: List<Color>? = null,
+    useDeviceIconShape: Boolean = false
 ) {
+    val iconShape: Shape = if (useDeviceIconShape) {
+        rememberDeviceIconShape(cornerRadius)
+    } else {
+        RoundedCornerShape(cornerRadius)
+    }
     var bitmap by remember(url) { mutableStateOf(url?.let(archiveIconCache::get)) }
     LaunchedEffect(url) {
         val iconUrl = url
@@ -149,20 +197,22 @@ internal fun AsyncAvatar(
         Image(
             bitmap = bitmap!!,
             contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(size)
-                .clip(RoundedCornerShape(cornerRadius))
+                .clip(iconShape)
         )
     } else if (fallbackGradient != null) {
         FindAppIconPlaceholder(
             gradient = fallbackGradient,
+            shape = iconShape,
             modifier = Modifier.size(size)
         )
     } else {
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(RoundedCornerShape(cornerRadius))
+                .clip(iconShape)
                 .background(SemanticTone.Primary.container),
             contentAlignment = Alignment.Center
         ) {
@@ -202,13 +252,15 @@ internal fun AppAvatar(packageName: String, initial: Char) {
         }
     }
 
+    val iconShape = rememberDeviceIconShape(AppDefaults.CompactCornerRadius)
     if (iconBitmap != null) {
         Image(
             bitmap = iconBitmap!!,
             contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(AppDefaults.CompactCornerRadius))
+                .clip(iconShape)
         )
     } else {
         val colors = listOf(
@@ -226,7 +278,7 @@ internal fun AppAvatar(packageName: String, initial: Char) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(AppDefaults.CompactCornerRadius))
+                .clip(iconShape)
                 .background(tile.copy(alpha = 0.85f)),
             contentAlignment = Alignment.Center
         ) {

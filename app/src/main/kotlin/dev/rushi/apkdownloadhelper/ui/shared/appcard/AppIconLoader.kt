@@ -46,6 +46,61 @@ internal fun rememberInstalledAppIcon(packageName: String): ImageBitmap? {
     return icon
 }
 
+private val playStoreAppNameCache = ConcurrentHashMap<String, String>()
+private val OG_TITLE_REGEX = Regex(
+    """<meta\s+property=["']og:title["']\s+content=["']([^"']+)["']""",
+    RegexOption.IGNORE_CASE
+)
+
+@Composable
+internal fun rememberResolvedAppName(packageName: String, explicitName: String): String {
+    val trimmed = explicitName.trim()
+    if (trimmed.isNotEmpty()) return trimmed
+    val context = LocalContext.current
+    val pkg = packageName.trim()
+    var resolved by remember(pkg) { mutableStateOf(playStoreAppNameCache[pkg]) }
+    LaunchedEffect(pkg) {
+        if (pkg.isEmpty()) return@LaunchedEffect
+        playStoreAppNameCache[pkg]?.let {
+            resolved = it
+            return@LaunchedEffect
+        }
+        val fetched = withContext(Dispatchers.IO) {
+            val installedLabel = runCatching {
+                val info = context.packageManager.getApplicationInfo(pkg, 0)
+                context.packageManager.getApplicationLabel(info)?.toString()?.trim()
+            }.getOrNull()?.takeIf { it.isNotEmpty() }
+            if (installedLabel != null) return@withContext installedLabel
+
+            val req = runCatching {
+                Request.Builder()
+                    .url("https://play.google.com/store/apps/details?id=$pkg&hl=en")
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36"
+                    )
+                    .build()
+            }.getOrNull() ?: return@withContext null
+
+            runCatching {
+                MorpheArchive.http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val html = resp.body.string()
+                    OG_TITLE_REGEX.find(html)?.groupValues?.getOrNull(1)
+                        ?.replace(" - Apps on Google Play", "")
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                }
+            }.getOrNull()
+        }
+        if (fetched != null) {
+            playStoreAppNameCache[pkg] = fetched
+            resolved = fetched
+        }
+    }
+    return resolved ?: pkg
+}
+
 /** Decoded archive icons, bounded so a long scroll cannot fill the heap. */
 private const val ARCHIVE_ICON_CACHE_BYTES = 12 * 1024 * 1024
 

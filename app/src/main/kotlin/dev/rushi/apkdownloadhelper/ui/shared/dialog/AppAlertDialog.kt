@@ -24,6 +24,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.rushi.apkdownloadhelper.ui.theme.AlertDialogStyle
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+
 /**
  * The one alert dialog used app-wide. Same parameters as Material's AlertDialog, but the colour
  * and shape come from [AlertDialogStyle], so update, settings and helper dialogs always match.
@@ -44,15 +48,23 @@ internal fun AppAlertDialog(
     bottomBar: @Composable (BoxScope.() -> Unit)? = null,
     bottomReserve: Dp = 0.dp
 ) {
+    val focusManager = LocalFocusManager.current
     // Same signature as before, but drawn as a full-screen Morphe-style page. shape and
     // containerColor are kept so call sites compile; the page uses the theme background.
     DialogWindow(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = {
+            focusManager.clearFocus(force = true)
+            onDismissRequest()
+        },
         dismissOnBackPress = properties.dismissOnBackPress,
         bottomBar = bottomBar,
         bottomReserve = bottomReserve
     ) {
-        DialogSurface(modifier = modifier) {
+        DialogSurface(
+            modifier = modifier.pointerInput(Unit) {
+                detectTapGestures { focusManager.clearFocus(force = true) }
+            }
+        ) {
             icon?.let { Box(Modifier.padding(bottom = 16.dp)) { it() } }
             title?.let {
                 ProvideTextStyle(

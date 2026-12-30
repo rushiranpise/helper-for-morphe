@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Verified
@@ -42,6 +43,8 @@ import dev.rushi.apkdownloadhelper.HelperButton
 import dev.rushi.apkdownloadhelper.HelperOutlinedButton
 import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.storage.FastModePolicy
+import dev.rushi.apkdownloadhelper.storage.MANUAL_SOURCE_LABEL
+import dev.rushi.apkdownloadhelper.storage.ManualSourceEntry
 import dev.rushi.apkdownloadhelper.ui.shared.card.SurfaceCard
 import dev.rushi.apkdownloadhelper.ui.shared.chip.StatusBadge
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppAlertDialog
@@ -60,10 +63,13 @@ import dev.rushi.apkdownloadhelper.ui.shared.button.IconActionButton
 internal fun FastModeCard(
     progress: FastModeProgress,
     availableSources: List<DownloadSource>,
+    manualSources: List<ManualSourceEntry> = emptyList(),
+    lockedSource: dev.rushi.apkdownloadhelper.storage.LockedSourceEntry? = null,
     onCancel: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onSwitchSource: (DownloadSource) -> Unit,
+    onSwitchManualSource: (ManualSourceEntry) -> Unit = {},
     onSkipWait: () -> Unit,
     onUseMismatch: () -> Unit,
     onSkipMismatch: () -> Unit,
@@ -128,19 +134,57 @@ internal fun FastModeCard(
             if (DownloadSource.MORPHE_LINK in availableSources) availableSources
             else listOf(DownloadSource.MORPHE_LINK) + availableSources
         }
+        val orderedItems = remember(switchSources, manualSources, lockedSource) {
+            dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.interleaveOrder(
+                providers = switchSources,
+                manuals = manualSources,
+                locked = lockedSource
+            )
+        }
+        val uniqueManualNames = remember(manualSources) {
+            dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.uniqueDisplayNames(manualSources)
+        }
+        val allChoices = orderedItems.map { item ->
+            when (item) {
+                is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Manual ->
+                    dev.rushi.apkdownloadhelper.ui.shared.dialog.SettingsChoice(
+                        icon = Icons.Outlined.Link,
+                        title = uniqueManualNames[item.entry.id] ?: item.entry.appName.ifBlank { MANUAL_SOURCE_LABEL },
+                        description = item.entry.downloadUrl,
+                        expandableDescription = true
+                    )
+                is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Provider ->
+                    item.source.toSettingsChoice()
+            }
+        }
+        val selectedIdx = orderedItems.indexOfFirst { item ->
+            when (item) {
+                is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Manual ->
+                    progress.manualEntryId != null && item.entry.id == progress.manualEntryId
+                is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Provider ->
+                    progress.manualEntryId == null && item.source.label == progress.sourceLabel
+            }
+        }
         SettingsChoiceDialog(
             title = stringResource(R.string.fast_mode_switch_source),
-            choices = switchSources.map { it.toSettingsChoice() },
-            // The source that is running right now comes pre-selected
-            selectedIndex = switchSources.indexOfFirst { it.label == progress.sourceLabel },
+            choices = allChoices,
+            selectedIndex = selectedIdx,
             onSelect = { index ->
-                val source = switchSources[index]
-                if (source.label == progress.sourceLabel) {
-                    closeSwitch()
-                } else {
-                    showSwitch = false
-                    resumeOnDismiss = false
-                    onSwitchSource(source)
+                when (val item = orderedItems[index]) {
+                    is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Manual -> {
+                        showSwitch = false
+                        resumeOnDismiss = false
+                        onSwitchManualSource(item.entry)
+                    }
+                    is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Provider -> {
+                        if (progress.manualEntryId == null && item.source.label == progress.sourceLabel) {
+                            closeSwitch()
+                        } else {
+                            showSwitch = false
+                            resumeOnDismiss = false
+                            onSwitchSource(item.source)
+                        }
+                    }
                 }
             },
             onDismiss = closeSwitch
@@ -286,19 +330,22 @@ internal fun FastModeCard(
                         titleColor = decisionTone.content
                     )
                 }
+                val isManualLinkDecision = !captchaDecision && progress.manualEntryId != null
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
                 ) {
                     HelperOutlinedButton(
-                        text = stringResource(R.string.fast_mode_skip_to_next),
+                        text = stringResource(R.string.skip_to_next_source),
                         onClick = onSkipMismatch,
                         modifier = Modifier.weight(1f)
                     )
                     DialogButton(
-                        text = stringResource(
-                            if (captchaDecision) R.string.fast_mode_solve_captcha else R.string.fast_mode_use_this_version
-                        ),
+                        text = when {
+                            captchaDecision -> stringResource(R.string.fast_mode_solve_captcha)
+                            isManualLinkDecision -> stringResource(R.string.download_anyway)
+                            else -> stringResource(R.string.fast_mode_use_this_version)
+                        },
                         onClick = onUseMismatch,
                         modifier = Modifier.weight(1f),
                         filled = true,

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -89,12 +90,15 @@ internal fun rememberSourcePickerState(
     var currentPage by rememberSaveable { mutableIntStateOf(initialPage) }
     var showHowItWorks by remember { mutableStateOf(false) }
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
-    var subTabBySource by remember { mutableStateOf<Map<DownloadSource, SourceSubTab>>(emptyMap()) }
+    var subTabByGroup by remember { mutableStateOf<Map<String, SourceSubTab>>(emptyMap()) }
+
+    fun groupKey(group: SourceCandidateGroup): String =
+        group.manualEntryId?.let { "manual:$it" } ?: group.source.name
 
     val safePage = currentPage.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
     val currentGroup = groups.getOrNull(safePage)
     val currentSubTab = currentGroup?.let { group ->
-        subTabBySource[group.source] ?: defaultSubTab(group, request)
+        subTabByGroup[groupKey(group)] ?: defaultSubTab(group, request)
     } ?: SourceSubTab.Latest
 
     SideEffect {
@@ -144,7 +148,7 @@ internal fun rememberSourcePickerState(
         onSourcesExpandedChange = { sourcesExpanded = it },
         onSelectSubTab = { tab ->
             currentGroup?.let { group ->
-                subTabBySource = subTabBySource + (group.source to tab)
+                subTabByGroup = subTabByGroup + (groupKey(group) to tab)
             }
         }
     )
@@ -237,7 +241,24 @@ private fun SourceSwitcherCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SourceAvatar(source = currentGroup.source, size = 38.dp)
+                if (currentGroup.isManualDirectGroup) {
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.primary.copy(alpha = 0.14f),
+                        contentColor = scheme.primary,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Link,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                } else {
+                    SourceAvatar(source = currentGroup.source, size = 38.dp)
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -249,7 +270,11 @@ private fun SourceSwitcherCard(
                         maxLines = 1
                     )
                     Text(
-                        text = currentGroup.source.label,
+                        text = if (currentGroup.isManualDirectGroup) {
+                            currentGroup.customTitle ?: stringResource(R.string.manual_source_label)
+                        } else {
+                            currentGroup.source.label
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = scheme.onSurface,

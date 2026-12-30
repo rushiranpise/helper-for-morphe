@@ -25,13 +25,13 @@ internal fun FailureActions(
     onCancel: () -> Unit
 ) {
     HelperButton(
-        text = stringResource(R.string.error_retry_all),
+        text = stringResource(R.string.try_next_sources),
         onClick = onRetryAll,
         modifier = Modifier.fillMaxWidth()
     )
     if (canRetryFailedSources) {
         HelperOutlinedButton(
-            text = stringResource(R.string.error_retry_failed_sources),
+            text = stringResource(R.string.retry_failed),
             onClick = onRetryFailedSources,
             modifier = Modifier.fillMaxWidth()
         )

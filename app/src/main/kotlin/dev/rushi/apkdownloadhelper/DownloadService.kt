@@ -96,6 +96,7 @@ internal const val ACTION_SCAN_PROCEED = "dev.rushi.apkdownloadhelper.action.SCA
 internal const val ACTION_SCAN_CANCEL = "dev.rushi.apkdownloadhelper.action.SCAN_CANCEL"
 internal const val ACTION_SCAN_SKIP = "dev.rushi.apkdownloadhelper.action.SCAN_SKIP"
 internal const val ACTION_SCAN_RESCAN = "dev.rushi.apkdownloadhelper.action.SCAN_RESCAN"
+internal const val ACTION_ACCEPT_MISMATCH = "dev.rushi.apkdownloadhelper.action.ACCEPT_MISMATCH"
 
 private const val CHANNEL_PROGRESS = "download_progress"
 private const val CHANNEL_DONE = "download_done"
@@ -183,7 +184,9 @@ internal object DownloadJobManager {
         data class ValidationMismatch(
             val candidate: DownloadCandidate,
             val file: File,
-            val foundVersionCode: Long?
+            val foundVersionCode: Long?,
+            val foundVersionName: String? = null,
+            val epoch: Long = 0
         ) : Event
         /** Short-lived status shown after download hits 100 % but before completion. */
         data class PostDownloadStatus(
@@ -252,10 +255,26 @@ internal object DownloadJobManager {
     private val _events = MutableStateFlow<Event?>(null)
     val events: StateFlow<Event?> = _events.asStateFlow()
 
+    private val _pendingMismatch = MutableStateFlow<Event.ValidationMismatch?>(null)
+    val pendingMismatch: StateFlow<Event.ValidationMismatch?> = _pendingMismatch.asStateFlow()
+
+    fun setPendingMismatch(mismatch: Event.ValidationMismatch?) {
+        _pendingMismatch.value = mismatch
+    }
+
+    fun clearPendingMismatch(deleteFile: Boolean = false) {
+        val current = _pendingMismatch.value
+        _pendingMismatch.value = null
+        if (deleteFile && current != null) {
+            runCatching { current.file.delete() }
+        }
+    }
+
     fun start(job: DownloadJob) {
         currentEpoch++
         activeJob = job.copy(epoch = currentEpoch)
         _events.value = null
+        clearPendingMismatch(deleteFile = true)
     }
 
     fun clearEvent() {
@@ -547,6 +566,32 @@ internal class DownloadService : Service() {
                 }
                 return START_NOT_STICKY
             }
+            ACTION_ACCEPT_MISMATCH -> {
+                val job = DownloadJobManager.activeJob
+                val mismatch = DownloadJobManager.pendingMismatch.value
+                DownloadJobManager.clearPendingMismatch(deleteFile = false)
+                if (job != null && mismatch != null && job.request.packageName == mismatch.candidate.packageName) {
+                    val notification = buildProgressNotification(job.candidate, 100)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(
+                            NOTIFICATION_ID_PROGRESS,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        startForeground(NOTIFICATION_ID_PROGRESS, notification)
+                    }
+                    serviceScope.launch {
+                        continueAfterValidation(job, mismatch.file)
+                    }
+                } else {
+                    mismatch?.file?.let { runCatching { it.delete() } }
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+                return START_NOT_STICKY
+            }
             ACTION_RETRY_DOWNLOAD -> {
                 val job = DownloadJobManager.activeJob ?: run {
                     stopSelf()
@@ -628,34 +673,7 @@ internal class DownloadService : Service() {
                 // The transfer is over; a pause that landed on the last bytes
                 // must not leave the scan/handoff notifications saying "Paused".
                 paused = false
-                // Check if VirusTotal scanning is needed before handoff.
-                val settings = job.settings
-                if (settings.virusTotalEnabled && settings.virusTotalApiKey.isNotBlank()) {
-                    when (settings.virusTotalScanMode) {
-                        VirusTotalScanMode.ALWAYS -> {
-                            scanAndHandoff(job, file)
-                        }
-                        VirusTotalScanMode.ASK -> {
-                            // Emit event, store file, wait for user decision.
-                            notifPhase = NotifPhase.SCAN_ASK
-                            DownloadJobManager.setPendingScan(DownloadJobManager.PendingScan.Ask(file))
-                            DownloadJobManager.emit(
-                                DownloadJobManager.Event.ScanAsk(job.candidate)
-                            )
-                            postPhaseNotification(
-                                job.candidate,
-                                100,
-                                getString(R.string.download_notif_scan_ask_text, job.candidate.name)
-                            )
-                            // Don't call handleSuccess yet — wait for SCAN_PROCEED or SCAN_CANCEL.
-                        }
-                        VirusTotalScanMode.NEVER -> {
-                            handleSuccess(job, file)
-                        }
-                    }
-                } else {
-                    handleSuccess(job, file)
-                }
+                continueAfterValidation(job, file)
             } catch (error: Throwable) {
                 if (error is CancellationException || error.message == "Canceled") {
                     if (skipScanRequested) {
@@ -674,21 +692,55 @@ internal class DownloadService : Service() {
                         handleCancelled(job)
                     }
                 } else if (error is VersionCodeMismatchException) {
-                    // Keep the file; the UI decides whether to use it anyway.
+                    // Normalize before retaining so accepting the file hands off
+                    // the real container extension and MIME type.
                     stopNotificationRefresh()
-                    DownloadJobManager.emit(
-                        DownloadJobManager.Event.ValidationMismatch(
-                            candidate = job.candidate,
-                            file = error.file,
-                            foundVersionCode = error.foundVersionCode
-                        )
+                    val normalizedFile = normalizeDownloadedFile(error.file)
+                    val mismatch = DownloadJobManager.Event.ValidationMismatch(
+                        candidate = job.candidate,
+                        file = normalizedFile,
+                        foundVersionCode = error.foundVersionCode,
+                        foundVersionName = error.foundVersionName,
+                        epoch = job.epoch
                     )
+                    if (!job.fastMode) {
+                        DownloadJobManager.setPendingMismatch(mismatch)
+                    }
+                    DownloadJobManager.emit(mismatch)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
                     handleFailure(job, error)
                 }
             }
+        }
+    }
+
+    private suspend fun continueAfterValidation(job: DownloadJobManager.DownloadJob, file: File) {
+        val settings = job.settings
+        if (settings.virusTotalEnabled && settings.virusTotalApiKey.isNotBlank()) {
+            when (settings.virusTotalScanMode) {
+                VirusTotalScanMode.ALWAYS -> {
+                    scanAndHandoff(job, file)
+                }
+                VirusTotalScanMode.ASK -> {
+                    notifPhase = NotifPhase.SCAN_ASK
+                    DownloadJobManager.setPendingScan(DownloadJobManager.PendingScan.Ask(file))
+                    DownloadJobManager.emit(
+                        DownloadJobManager.Event.ScanAsk(job.candidate)
+                    )
+                    postPhaseNotification(
+                        job.candidate,
+                        100,
+                        getString(R.string.download_notif_scan_ask_text, job.candidate.name)
+                    )
+                }
+                VirusTotalScanMode.NEVER -> {
+                    handleSuccess(job, file)
+                }
+            }
+        } else {
+            handleSuccess(job, file)
         }
     }
 
@@ -724,7 +776,7 @@ internal class DownloadService : Service() {
             job.request,
             candidate,
             file,
-            checkVersionCode = job.fastMode
+            checkVersionCode = job.fastMode || candidate.isManualDirectLink
         )
         return normalizeDownloadedFile(file)
     }
@@ -1711,7 +1763,8 @@ private fun String.uniqueMediaStoreDisplayName(
 internal class VersionCodeMismatchException(
     val file: File,
     val foundVersionCode: Long?,
-    message: String
+    message: String,
+    val foundVersionName: String? = null
 ) : Exception(message)
 
 /** Strip whitespace and any common separators/prefix from a published hex digest. */
@@ -1850,17 +1903,22 @@ internal fun validateDownloadedArtifact(
         }
     }
 
-    if (checkVersionCode && candidate.option == CandidateOption.REQUESTED) {
+    if (checkVersionCode && (candidate.option == CandidateOption.REQUESTED || candidate.isManualDirectLink)) {
         val requestedCodes = request.requestedVersionCodes +
                 request.compatibleVersionCodes.filter { it > 0L }
-        if (
-            requestedCodes.isNotEmpty() &&
+        val codeMismatch = requestedCodes.isNotEmpty() &&
             metadata.versionCode !in requestedCodes
-        ) {
+        val requestedNames = request.requestedVersionNames
+        val nameMismatch = candidate.isManualDirectLink &&
+            requestedNames.isNotEmpty() &&
+            metadata.versionName != null &&
+            requestedNames.none { metadata.versionName.versionNameEquals(it) }
+        if (codeMismatch || nameMismatch) {
             throw VersionCodeMismatchException(
                 file,
                 metadata.versionCode,
-                context.getString(R.string.download_err_version_code_mismatch, metadata.versionCode ?: 0L)
+                context.getString(R.string.download_err_version_code_mismatch, metadata.versionCode ?: 0L),
+                metadata.versionName
             )
         }
     }
