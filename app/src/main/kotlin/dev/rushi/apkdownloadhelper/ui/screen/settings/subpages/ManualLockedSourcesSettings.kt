@@ -755,8 +755,9 @@ private fun ManualSourceEditorDialog(
         trimmedUrl.isNotEmpty() &&
             PinnedSourcesStore.hasDuplicateManualUrl(context, trimmedUrl, excludeId = initial?.id)
     }
-    val isValidUrl = trimmedUrl.startsWith("http://", ignoreCase = true) ||
-        trimmedUrl.startsWith("https://", ignoreCase = true)
+    val isValidUrl = remember(trimmedUrl) {
+        PinnedSourcesStore.isValidManualUrl(trimmedUrl)
+    }
     val canSave = trimmedPkg.isNotEmpty() && isValidUrl && !isDuplicateUrl
 
     val leftInputStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Start)

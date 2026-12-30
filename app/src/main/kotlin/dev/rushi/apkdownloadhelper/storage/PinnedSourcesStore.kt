@@ -79,6 +79,27 @@ internal object PinnedSourcesStore {
         return "$scheme://$authority$path$query$fragment"
     }
 
+    fun isValidManualUrl(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return false
+        val parsed = runCatching {
+            okhttp3.HttpUrl.run { trimmed.toHttpUrlOrNull() }
+        }.getOrNull() ?: return false
+        if (parsed.scheme != "http" && parsed.scheme != "https") return false
+        val host = parsed.host
+        if (host.isBlank() || host.contains(' ')) return false
+        val labels = host.split('.')
+        val isDomain = labels.size >= 2 &&
+            labels.all { it.isNotEmpty() && !it.startsWith('-') && !it.endsWith('-') } &&
+            labels.last().length >= 2 &&
+            labels.last().any { it.isLetter() }
+        val isIpv4 = labels.size == 4 && labels.all { label ->
+            label.toIntOrNull()?.let { it in 0..255 } == true
+        }
+        val isIpv6 = host.contains(':')
+        return isDomain || isIpv4 || isIpv6 || host.equals("localhost", ignoreCase = true)
+    }
+
     fun hasDuplicateManualUrl(context: Context, url: String, excludeId: String? = null): Boolean {
         val target = normalizeUrlForDuplicateCheck(url)
         if (target.isEmpty()) return false
@@ -139,7 +160,7 @@ internal object PinnedSourcesStore {
     fun saveManualEntry(context: Context, entry: ManualSourceEntry): Boolean {
         val trimmedPkg = entry.packageName.trim()
         val trimmedUrl = entry.downloadUrl.trim()
-        if (hasDuplicateManualUrl(context, trimmedUrl, excludeId = entry.id)) {
+        if (!isValidManualUrl(trimmedUrl) || hasDuplicateManualUrl(context, trimmedUrl, excludeId = entry.id)) {
             return false
         }
         val currentManuals = manualEntries(context).toMutableList()
