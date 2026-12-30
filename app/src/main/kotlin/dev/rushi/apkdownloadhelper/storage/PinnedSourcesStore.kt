@@ -198,31 +198,17 @@ internal object PinnedSourcesStore {
         var currentLocked = lockedEntries(context)
         var lockedChanged = false
         if (packageChanged && oldEntry != null && oldPkg != null) {
-            val removedPos = oldEntry.positionIndex
-            val removedPositions = listOf(removedPos)
+            val removedByPackage = mapOf(
+                oldPkg.lowercase(Locale.US) to listOf(oldEntry.positionIndex)
+            )
+            val compactedManuals = compactManuals(currentManuals, removedByPackage)
             for (i in currentManuals.indices) {
-                val other = currentManuals[i]
-                if (other.id != normalized.id &&
-                    other.packageName.trim().equals(oldPkg, ignoreCase = true)
-                ) {
-                    val newPos = compactPinnedPosition(other.positionIndex, removedPositions)
-                    if (newPos != other.positionIndex) {
-                        currentManuals[i] = other.copy(positionIndex = newPos)
-                    }
-                }
+                currentManuals[i] = compactedManuals[i]
             }
-            currentLocked = currentLocked.map { other ->
-                if (other.packageName.trim().equals(oldPkg, ignoreCase = true)) {
-                    val newPos = compactPinnedPosition(other.positionIndex, removedPositions)
-                    if (newPos != other.positionIndex) {
-                        lockedChanged = true
-                        other.copy(positionIndex = newPos)
-                    } else {
-                        other
-                    }
-                } else {
-                    other
-                }
+            val compactedLocked = compactLocked(currentLocked, removedByPackage)
+            if (compactedLocked != currentLocked) {
+                currentLocked = compactedLocked
+                lockedChanged = true
             }
         }
         val shouldShift = (packageChanged || oldPos != targetPos) && (
@@ -368,24 +354,14 @@ internal object PinnedSourcesStore {
         if (removed.isEmpty()) return
         val removedByPackage = removedPositionsByPackage(removed.map { it.packageName to it.positionIndex })
 
-        val updatedManuals = currentManuals
-            .filterNot { it.id in ids }
-            .map { entry ->
-                val newPos = compactedPosition(entry.positionIndex, entry.packageName, removedByPackage)
-                if (newPos != entry.positionIndex) entry.copy(positionIndex = newPos) else entry
-            }
-        var lockedChanged = false
-        val updatedLocked = lockedEntries(context).map { entry ->
-            val newPos = compactedPosition(entry.positionIndex, entry.packageName, removedByPackage)
-            if (newPos != entry.positionIndex) {
-                lockedChanged = true
-                entry.copy(positionIndex = newPos)
-            } else {
-                entry
-            }
-        }
+        val updatedManuals = compactManuals(
+            currentManuals.filterNot { it.id in ids },
+            removedByPackage
+        )
+        val currentLocked = lockedEntries(context)
+        val updatedLocked = compactLocked(currentLocked, removedByPackage)
         persistManual(context, updatedManuals)
-        if (lockedChanged) {
+        if (updatedLocked != currentLocked) {
             prefs(context).edit().putString(KEY_LOCKED, gson.toJson(updatedLocked)).apply()
         }
     }
@@ -397,26 +373,29 @@ internal object PinnedSourcesStore {
         if (removed.isEmpty()) return
         val removedByPackage = removedPositionsByPackage(removed.map { it.packageName to it.positionIndex })
 
-        var manualChanged = false
-        val updatedManuals = manualEntries(context).map { entry ->
-            val newPos = compactedPosition(entry.positionIndex, entry.packageName, removedByPackage)
-            if (newPos != entry.positionIndex) {
-                manualChanged = true
-                entry.copy(positionIndex = newPos)
-            } else {
-                entry
-            }
-        }
-        val updatedLocked = currentLocked
-            .filterNot { it.id in ids }
-            .map { entry ->
-                val newPos = compactedPosition(entry.positionIndex, entry.packageName, removedByPackage)
-                if (newPos != entry.positionIndex) entry.copy(positionIndex = newPos) else entry
-            }
+        val currentManuals = manualEntries(context)
+        val updatedManuals = compactManuals(currentManuals, removedByPackage)
+        val updatedLocked = compactLocked(currentLocked.filterNot { it.id in ids }, removedByPackage)
         persistLocked(context, updatedLocked)
-        if (manualChanged) {
+        if (updatedManuals != currentManuals) {
             prefs(context).edit().putString(KEY_MANUAL, gson.toJson(updatedManuals)).apply()
         }
+    }
+
+    private fun compactManuals(
+        entries: List<ManualSourceEntry>,
+        removedByPackage: Map<String, List<Int>>
+    ): List<ManualSourceEntry> = entries.map { entry ->
+        val newPos = compactedPosition(entry.positionIndex, entry.packageName, removedByPackage)
+        if (newPos != entry.positionIndex) entry.copy(positionIndex = newPos) else entry
+    }
+
+    private fun compactLocked(
+        entries: List<LockedSourceEntry>,
+        removedByPackage: Map<String, List<Int>>
+    ): List<LockedSourceEntry> = entries.map { entry ->
+        val newPos = compactedPosition(entry.positionIndex, entry.packageName, removedByPackage)
+        if (newPos != entry.positionIndex) entry.copy(positionIndex = newPos) else entry
     }
 
     private fun removedPositionsByPackage(removed: List<Pair<String, Int>>): Map<String, List<Int>> =

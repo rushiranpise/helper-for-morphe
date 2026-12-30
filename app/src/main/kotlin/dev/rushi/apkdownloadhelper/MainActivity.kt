@@ -693,6 +693,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         logs = AppLog.entries,
                                         installedPackageRefreshToken = installedPackageRefreshToken,
+                                        requestResetToken = requestResetToken,
                                         selectedPagerPage = selectedPagerPage,
                                         onPagerPageChanged = { selectedPagerPage = it },
                                         onSettingsChange = ::updateHelperSettings,
@@ -1453,12 +1454,21 @@ class MainActivity : ComponentActivity() {
             lastFailureOption,
             defaultRetryOption()
         ).filterNotNull().first { it != CandidateOption.MANUAL }
-        val providerAttempts = helperSettings.orderedSources
+        val providers = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
-            .map { source -> FailedAttempt(source, option) }
-        val manualAttempts = PinnedSourcesStore.activeManualForPackage(this, activeRequest.packageName)
-            .map { entry -> FailedAttempt(DownloadSource.MORPHE_LINK, CandidateOption.MANUAL, entry.id) }
-        retrySources(providerAttempts + manualAttempts, getString(R.string.fast_mode_retry_label_all))
+        val manuals = PinnedSourcesStore.allManualForPackage(this, activeRequest.packageName)
+        val locked = PinnedSourcesStore.activeLockedForPackage(this, activeRequest.packageName)
+        val attempts = PinnedSourcesStore.interleaveOrder(providers, manuals, locked).map { item ->
+            when (item) {
+                is PinnedSourcesStore.OrderItem.Provider -> FailedAttempt(item.source, option)
+                is PinnedSourcesStore.OrderItem.Manual -> FailedAttempt(
+                    DownloadSource.MORPHE_LINK,
+                    CandidateOption.MANUAL,
+                    item.entry.id
+                )
+            }
+        }
+        retrySources(attempts, getString(R.string.fast_mode_retry_label_all))
     }
 
     private fun retryFailedSources() {

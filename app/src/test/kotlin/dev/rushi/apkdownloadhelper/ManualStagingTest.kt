@@ -6,10 +6,11 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ManualStagingTest {
+
+    private val safeName = "com.example.app-latest.apk"
 
     private fun manual(
         entryId: String = "entry-1",
@@ -31,31 +32,31 @@ class ManualStagingTest {
     )
 
     @Test
-    fun `the same manual link keeps the same partial file name`() {
+    fun `the same manual link maps to the same staged path`() {
         assertEquals(
-            manualStagedFileProvenance(manual()),
-            manualStagedFileProvenance(manual())
+            stagedDownloadFileName(manual(), safeName),
+            stagedDownloadFileName(manual(), safeName)
         )
     }
 
     @Test
-    fun `different manual urls get different partial file names`() {
+    fun `different manual urls map to different staged paths`() {
         assertNotEquals(
-            manualStagedFileProvenance(manual(url = "https://example.com/first.apk")),
-            manualStagedFileProvenance(manual(url = "https://example.com/second.apk"))
+            stagedDownloadFileName(manual(url = "https://example.com/first.apk"), safeName),
+            stagedDownloadFileName(manual(url = "https://example.com/second.apk"), safeName)
         )
     }
 
     @Test
-    fun `different manual entries get different partial file names`() {
+    fun `different manual entries map to different staged paths`() {
         assertNotEquals(
-            manualStagedFileProvenance(manual(entryId = "entry-1")),
-            manualStagedFileProvenance(manual(entryId = "entry-2"))
+            stagedDownloadFileName(manual(entryId = "entry-1"), safeName),
+            stagedDownloadFileName(manual(entryId = "entry-2"), safeName)
         )
     }
 
     @Test
-    fun `provider downloads keep their existing staged name`() {
+    fun `provider downloads keep their existing staged path`() {
         val provider = DownloadCandidate(
             source = DownloadSource.APK_MIRROR,
             name = "Example",
@@ -70,6 +71,9 @@ class ManualStagingTest {
             formatMatches = true
         )
 
-        assertNull(manualStagedFileProvenance(provider))
+        assertEquals(
+            "com.example.app-1.0.apk.apk_mirror.part",
+            stagedDownloadFileName(provider, "com.example.app-1.0.apk")
+        )
     }
 }

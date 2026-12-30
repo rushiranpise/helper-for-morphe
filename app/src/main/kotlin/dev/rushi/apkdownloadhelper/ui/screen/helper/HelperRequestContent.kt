@@ -204,6 +204,7 @@ internal fun HelperRequestContent(
     state: UiState,
     settings: HelperSettings,
     installedPackageRefreshToken: Int,
+    requestResetToken: Int,
     selectedPagerPage: Int,
     onPagerPageChanged: (Int) -> Unit,
     onSettingsChange: (HelperSettings) -> Unit,
@@ -255,6 +256,7 @@ internal fun HelperRequestContent(
         rememberSourcePickerState(
             request = request,
             result = result,
+            requestResetToken = requestResetToken,
             selectedPagerPage = selectedPagerPage,
             onPagerPageChanged = onPagerPageChanged,
             onResolve = onResolve,

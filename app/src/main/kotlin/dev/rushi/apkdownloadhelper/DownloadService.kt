@@ -1185,10 +1185,9 @@ internal class DownloadService : Service() {
         // resume one source's partial bytes with another source's URL. Manual
         // links also carry their entry identity and URL provenance, so two
         // links for the same package never share partial bytes.
-        val provenanceSuffix = manualStagedFileProvenance(candidate)?.let { ".$it" }.orEmpty()
         val stagedFile = File(
             downloadsDir,
-            "$safeName.${candidate.source.name.lowercase(Locale.US)}$provenanceSuffix.part"
+            stagedDownloadFileName(candidate, safeName)
         )
         downloader.downloadToFile(
             download = downloadFile,
@@ -1787,24 +1786,32 @@ private fun String.normalizeHex(): String? =
         .filter { it.isDigit() || it in 'a'..'f' }
         .takeIf { it.length == 64 }
 
-internal fun sha256HexOf(file: File): String? = runCatching {
+private const val MANUAL_STAGED_ID_CHARS = 12
+private const val MANUAL_STAGED_DIGEST_CHARS = 16
+
+private fun sha256Hex(bytes: ByteArray): String =
     java.security.MessageDigest.getInstance("SHA-256")
-        .digest(file.inputStream().use { it.readBytes() })
+        .digest(bytes)
         .joinToString("") { "%02x".format(it) }
+
+internal fun sha256HexOf(file: File): String? = runCatching {
+    sha256Hex(file.inputStream().use { it.readBytes() })
 }.getOrNull()
 
 /** Stable staged-name token for a manual link, derived from its entry ID and URL. */
 internal fun manualStagedFileProvenance(candidate: DownloadCandidate): String? {
     if (!candidate.isManualDirectLink && candidate.manualEntryId == null) return null
     val identity = "${candidate.manualEntryId.orEmpty()}\n${candidate.url}"
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
-        .digest(identity.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
-        .take(16)
+    val digest = sha256Hex(identity.toByteArray(Charsets.UTF_8)).take(MANUAL_STAGED_DIGEST_CHARS)
     val idToken = candidate.manualEntryId.orEmpty()
         .filter { it.isLetterOrDigit() }
-        .take(12)
+        .take(MANUAL_STAGED_ID_CHARS)
     return if (idToken.isEmpty()) "manual-$digest" else "manual-$idToken-$digest"
+}
+
+internal fun stagedDownloadFileName(candidate: DownloadCandidate, safeName: String): String {
+    val provenanceSuffix = manualStagedFileProvenance(candidate)?.let { ".$it" }.orEmpty()
+    return "$safeName.${candidate.source.name.lowercase(Locale.US)}$provenanceSuffix.part"
 }
 
 internal fun validateDownloadedArtifact(
