@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -425,7 +426,6 @@ class MainActivity : ComponentActivity() {
     private var pendingSwitchOption: CandidateOption? = null
     private var pendingSwitchJob: Job? = null
     private var switchCandidatePrompt by mutableStateOf<SwitchCandidatePrompt?>(null)
-    private var manualValidationMismatch by mutableStateOf<DownloadJobManager.Event.ValidationMismatch?>(null)
 
     // Non-null while the in-app browser is open for a candidate whose source
     // needs a real browser to reach the APK download.
@@ -720,13 +720,13 @@ class MainActivity : ComponentActivity() {
                                         onPauseDownload = ::pauseDownload,
                                         onResumeDownload = ::resumeDownload,
                                         onSwitchDownloadSource = ::switchDownloadSource,
-                                        manualSources = remember(activeRequest?.packageName, PinnedSourcesStore.changeToken) {
-                                            activeRequest?.let {
+                                        manualSources = remember(request?.packageName, PinnedSourcesStore.changeToken) {
+                                            request?.let {
                                                 PinnedSourcesStore.allManualForPackage(this@MainActivity, it.packageName)
                                             }.orEmpty()
                                         },
-                                        lockedSource = remember(activeRequest?.packageName, PinnedSourcesStore.changeToken) {
-                                            activeRequest?.let {
+                                        lockedSource = remember(request?.packageName, PinnedSourcesStore.changeToken) {
+                                            request?.let {
                                                 PinnedSourcesStore.activeLockedForPackage(this@MainActivity, it.packageName)
                                             }
                                         },
@@ -786,14 +786,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    val manualValidationMismatch by DownloadJobManager.pendingMismatch.collectAsState()
                     manualValidationMismatch?.let { mismatch ->
-                        val activeRequest = request
+                        val currentRequest = request
                         AppAlertDialog(
                             onDismissRequest = {
-                                mismatch.file.delete()
-                                manualValidationMismatch = null
-                                if (activeRequest != null) {
-                                    uiState = UiState.Ready(initialCandidateResult(activeRequest))
+                                DownloadJobManager.clearPendingMismatch(deleteFile = true)
+                                if (currentRequest != null) {
+                                    uiState = UiState.Ready(initialCandidateResult(currentRequest))
                                 }
                             },
                             title = {
@@ -803,8 +803,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             text = {
-                                val reqLabel = activeRequest?.requestedVersionLabel ?: "requested version"
-                                val reqCode = activeRequest?.versionCodeSummary ?: "?"
+                                val reqLabel = currentRequest?.requestedVersionLabel ?: "requested version"
+                                val reqCode = currentRequest?.versionCodeSummary ?: "?"
                                 val foundText = when {
                                     mismatch.foundVersionName != null && mismatch.foundVersionCode != null ->
                                         "${mismatch.foundVersionName} (build ${mismatch.foundVersionCode})"
@@ -821,18 +821,22 @@ class MainActivity : ComponentActivity() {
                                 DialogButton(
                                     text = stringResource(R.string.manual_mismatch_continue),
                                     onClick = {
-                                        manualValidationMismatch = null
-                                        if (activeRequest != null) {
-                                            lifecycleScope.launch {
-                                                runCatching {
-                                                    returnPreparedFile(activeRequest, mismatch.candidate, mismatch.file, helperSettings)
-                                                }.onFailure { error ->
-                                                    appendLog(error.message ?: "Could not return the file.", LogLevel.Error)
-                                                    mismatch.file.delete()
-                                                }
+                                        if (currentRequest != null &&
+                                            mismatch.candidate.packageName == currentRequest.packageName
+                                        ) {
+                                            val serviceIntent = Intent(this@MainActivity, DownloadService::class.java)
+                                                .setAction(ACTION_ACCEPT_MISMATCH)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                startForegroundService(serviceIntent)
+                                            } else {
+                                                startService(serviceIntent)
                                             }
                                         } else {
-                                            mismatch.file.delete()
+                                            DownloadJobManager.clearPendingMismatch(deleteFile = true)
+                                            appendLog(
+                                                "Ignored mismatch decision for a different request.",
+                                                LogLevel.Warning
+                                            )
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -842,10 +846,9 @@ class MainActivity : ComponentActivity() {
                                 DialogButton(
                                     text = stringResource(R.string.manual_mismatch_other_source),
                                     onClick = {
-                                        mismatch.file.delete()
-                                        manualValidationMismatch = null
-                                        if (activeRequest != null) {
-                                            uiState = UiState.Ready(initialCandidateResult(activeRequest))
+                                        DownloadJobManager.clearPendingMismatch(deleteFile = true)
+                                        if (currentRequest != null) {
+                                            uiState = UiState.Ready(initialCandidateResult(currentRequest))
                                         }
                                     },
                                     filled = false,
@@ -1301,6 +1304,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val previousRequest = request
+        DownloadJobManager.clearPendingMismatch(deleteFile = true)
         request = HelperRequest.from(intent)?.withDeviceDpi(
             resources.displayMetrics.densityDpi,
             helperSettings.preferDensitySpecificVariants
@@ -1380,7 +1384,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun recordFailedAttempt(source: DownloadSource, option: CandidateOption) {
+    private fun recordFailedAttempt(
+        source: DownloadSource,
+        option: CandidateOption,
+        manualEntryId: String? = null
+    ) {
+        if (manualEntryId != null) {
+            failedAttempts = failedAttempts + FailedAttempt(source, CandidateOption.MANUAL, manualEntryId)
+            return
+        }
         val retryOption = if (option == CandidateOption.MANUAL) {
             defaultRetryOption()
         } else {
@@ -1403,14 +1415,15 @@ class MainActivity : ComponentActivity() {
     private fun showFailure(
         message: String,
         source: DownloadSource? = null,
-        option: CandidateOption? = null
+        option: CandidateOption? = null,
+        manualEntryId: String? = null
     ) {
         autoRetryActive = false
         autoRetryQueue = null
         autoRetryTarget = null
         lastFailureMessage = message
         if (source != null) {
-            recordFailedAttempt(source, option ?: defaultRetryOption())
+            recordFailedAttempt(source, option ?: defaultRetryOption(), manualEntryId = manualEntryId)
         }
         uiState = UiState.Error(message)
     }
@@ -1446,7 +1459,7 @@ class MainActivity : ComponentActivity() {
     private fun retrySources(attempts: List<FailedAttempt>, label: String) {
         val activeRequest = request ?: return
         val unique = attempts
-            .filter { it.source !in effectiveDisabledSources }
+            .filter { it.manualEntryId != null || it.source !in effectiveDisabledSources }
             .distinct()
         if (unique.isEmpty()) return
 
@@ -1462,9 +1475,10 @@ class MainActivity : ComponentActivity() {
         label: String,
         activeRequest: HelperRequest
     ) {
-        val sources = attempts.map { it.source }.distinct()
-        if (sources.isEmpty()) return
-        sources.forEach { source ->
+        val providerSources = attempts.filter { it.manualEntryId == null }.map { it.source }.distinct()
+        val manualIds = attempts.mapNotNull { it.manualEntryId }.toSet()
+        if (providerSources.isEmpty() && manualIds.isEmpty()) return
+        providerSources.forEach { source ->
             SourceNegativeCache.clear(this, source, activeRequest, CandidateOption.REQUESTED)
             SourceNegativeCache.clear(this, source, activeRequest, CandidateOption.LATEST)
         }
@@ -1472,7 +1486,21 @@ class MainActivity : ComponentActivity() {
         autoRetryQueue = null
         autoRetryTarget = null
         fastModeActive = true
-        beginFastModeWalk(activeRequest, sources)
+        beginFastModeWalk(activeRequest, providerSources)
+        if (manualIds.isNotEmpty()) {
+            val manualTargets = PinnedSourcesStore.allManualForPackage(this, activeRequest.packageName)
+                .filter { it.enabled && it.id in manualIds }
+                .map { FastModeTarget.ManualLink(it) }
+            val existingIds = fastModeQueue.orEmpty()
+                .mapNotNull { (it as? FastModeTarget.ManualLink)?.entry?.id }
+                .toSet()
+            val missingManualTargets = manualTargets.filterNot { it.entry.id in existingIds }
+            if (missingManualTargets.isNotEmpty()) {
+                val combined = (missingManualTargets + fastModeQueue.orEmpty()).toMutableList()
+                fastModeSourceOrder = combined
+                fastModeQueue = combined
+            }
+        }
         fastModeRunId++
         anyLookupCompleted = false
         anyLookupFailed = false
@@ -1486,8 +1514,12 @@ class MainActivity : ComponentActivity() {
             FastModePolicy.REQUESTED
         }
         fastModeRunPolicy = policy
+        val retryLabelList = buildList {
+            if (manualIds.isNotEmpty()) add("manual link(s)")
+            providerSources.forEach { add(it.label) }
+        }
         appendLog(
-            "Fast Mode retry for $label: " + sources.joinToString { it.label } + "."
+            "Fast Mode retry for $label: " + retryLabelList.joinToString() + "."
         )
         uiState = UiState.FastMode(FastModeProgress(detail = getString(R.string.fast_mode_retrying, label)))
         lifecycleScope.launch {
@@ -1528,6 +1560,27 @@ class MainActivity : ComponentActivity() {
         val queue = autoRetryQueue ?: return
         while (autoRetryActive && queue.isNotEmpty()) {
             val attempt = queue.removeAt(0)
+            val manualId = attempt.manualEntryId
+            if (manualId != null) {
+                val entry = PinnedSourcesStore.allManualForPackage(this, activeRequest.packageName)
+                    .firstOrNull { it.id == manualId && it.enabled }
+                if (entry == null) {
+                    appendLog("Retry: manual source is no longer enabled or was removed.", LogLevel.Warning)
+                    continue
+                }
+                val manualLabel = entry.appName.ifBlank { MANUAL_SOURCE_LABEL }
+                appendLog("Retrying manual link $manualLabel (${entry.downloadUrl})…")
+                uiState = UiState.FastMode(
+                    FastModeProgress(
+                        title = getString(R.string.fast_mode_retrying_title),
+                        sourceLabel = manualLabel,
+                        detail = getString(R.string.fast_mode_checking_source, manualLabel),
+                        manualEntryId = entry.id
+                    )
+                )
+                downloadAndReturn(manualDownloadCandidate(activeRequest, entry))
+                return
+            }
             if (attempt.source in effectiveDisabledSources) continue
             val option = when (attempt.option) {
                 CandidateOption.LATEST,
@@ -1758,6 +1811,7 @@ class MainActivity : ComponentActivity() {
         parsers[candidate.source]?.resolveHistoryCandidate(request, candidate)
 
     private fun startRequestLog(request: HelperRequest?) {
+        DownloadJobManager.clearPendingMismatch(deleteFile = true)
         failedAttempts = emptySet()
         lastFailureMessage = null
         lastFailureOption = null
@@ -3634,7 +3688,11 @@ class MainActivity : ComponentActivity() {
                 }
                 appendLog(event.message, LogLevel.Error)
                 if (autoRetryActive) {
-                    recordFailedAttempt(event.candidate.source, event.candidate.option)
+                    recordFailedAttempt(
+                        event.candidate.source,
+                        event.candidate.option,
+                        manualEntryId = event.candidate.manualEntryId
+                    )
                     if (autoRetryQueue.isNullOrEmpty()) {
                         autoRetryActive = false
                         autoRetryQueue = null
@@ -3642,11 +3700,12 @@ class MainActivity : ComponentActivity() {
                         showFailure(
                             event.message,
                             event.candidate.source,
-                            event.candidate.option
+                            event.candidate.option,
+                            manualEntryId = event.candidate.manualEntryId
                         )
                     } else {
                         appendLog(
-                            "Retry: ${event.candidate.source.label} did not work  trying the next source.",
+                            "Retry: ${event.candidate.displaySourceLabel} did not work  trying the next source.",
                             LogLevel.Warning
                         )
                         DownloadJobManager.clearEvent()
@@ -3657,7 +3716,11 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 if (fastModeActive) {
-                    recordFailedAttempt(event.candidate.source, event.candidate.option)
+                    recordFailedAttempt(
+                        event.candidate.source,
+                        event.candidate.option,
+                        manualEntryId = event.candidate.manualEntryId
+                    )
                     val activeRequest = request
                     if (activeRequest != null &&
                         (!fastModeQueue.isNullOrEmpty() || plainApkPassPending(activeRequest))
@@ -3693,7 +3756,8 @@ class MainActivity : ComponentActivity() {
                             showFailure(
                                 event.message,
                                 event.candidate.source,
-                                event.candidate.option
+                                event.candidate.option,
+                                manualEntryId = event.candidate.manualEntryId
                             )
                         }
                     }
@@ -3701,7 +3765,8 @@ class MainActivity : ComponentActivity() {
                     showFailure(
                         event.message,
                         event.candidate.source,
-                        event.candidate.option
+                        event.candidate.option,
+                        manualEntryId = event.candidate.manualEntryId
                     )
                 }
             }
@@ -3780,7 +3845,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     DownloadJobManager.clearEvent()
-                    manualValidationMismatch = event
+                    DownloadJobManager.setPendingMismatch(event)
                 }
             }
             is DownloadJobManager.Event.Cancelled -> {

@@ -98,13 +98,13 @@ internal fun SourceSection(
                     title = stringResource(SettingsCategory.SOURCES.titleRes),
                     subtitle = stringResource(SettingsCategory.SOURCES.subtitleRes)
                 )
-                SettingsItem(
-                    onClick = { onOpenCategory(SettingsCategory.MANUAL_LOCKED_SOURCES) },
-                    icon = SettingsCategory.MANUAL_LOCKED_SOURCES.icon,
-                    title = stringResource(R.string.manual_locked_sources),
-                    subtitle = stringResource(R.string.manual_locked_sources_subtitle)
-                )
             }
+            SettingsItem(
+                onClick = { onOpenCategory(SettingsCategory.MANUAL_LOCKED_SOURCES) },
+                icon = SettingsCategory.MANUAL_LOCKED_SOURCES.icon,
+                title = stringResource(R.string.manual_locked_sources),
+                subtitle = stringResource(R.string.manual_locked_sources_subtitle)
+            )
         }
     }
 

@@ -90,12 +90,15 @@ internal fun rememberSourcePickerState(
     var currentPage by rememberSaveable { mutableIntStateOf(initialPage) }
     var showHowItWorks by remember { mutableStateOf(false) }
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
-    var subTabBySource by remember { mutableStateOf<Map<DownloadSource, SourceSubTab>>(emptyMap()) }
+    var subTabByGroup by remember { mutableStateOf<Map<String, SourceSubTab>>(emptyMap()) }
+
+    fun groupKey(group: SourceCandidateGroup): String =
+        group.manualEntryId?.let { "manual:$it" } ?: group.source.name
 
     val safePage = currentPage.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
     val currentGroup = groups.getOrNull(safePage)
     val currentSubTab = currentGroup?.let { group ->
-        subTabBySource[group.source] ?: defaultSubTab(group, request)
+        subTabByGroup[groupKey(group)] ?: defaultSubTab(group, request)
     } ?: SourceSubTab.Latest
 
     SideEffect {
@@ -145,7 +148,7 @@ internal fun rememberSourcePickerState(
         onSourcesExpandedChange = { sourcesExpanded = it },
         onSelectSubTab = { tab ->
             currentGroup?.let { group ->
-                subTabBySource = subTabBySource + (group.source to tab)
+                subTabByGroup = subTabByGroup + (groupKey(group) to tab)
             }
         }
     )

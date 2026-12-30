@@ -8,6 +8,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import java.lang.reflect.Type
+import java.net.URI
 import java.util.Locale
 import java.util.UUID
 
@@ -67,11 +68,22 @@ internal object PinnedSourcesStore {
         }.getOrDefault(emptyList())
     }
 
+    private fun normalizeUrlForDuplicateCheck(raw: String): String {
+        val trimmed = raw.trim()
+        val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return trimmed
+        val scheme = parsed.scheme?.lowercase(Locale.US) ?: return trimmed
+        val authority = parsed.rawAuthority?.lowercase(Locale.US) ?: return trimmed
+        val path = parsed.rawPath.orEmpty()
+        val query = parsed.rawQuery?.let { "?$it" }.orEmpty()
+        val fragment = parsed.rawFragment?.let { "#$it" }.orEmpty()
+        return "$scheme://$authority$path$query$fragment"
+    }
+
     fun hasDuplicateManualUrl(context: Context, url: String, excludeId: String? = null): Boolean {
-        val target = url.trim()
+        val target = normalizeUrlForDuplicateCheck(url)
         if (target.isEmpty()) return false
         return manualEntries(context).any {
-            it.id != excludeId && it.downloadUrl.trim().equals(target, ignoreCase = true)
+            it.id != excludeId && normalizeUrlForDuplicateCheck(it.downloadUrl) == target
         }
     }
 
@@ -87,11 +99,14 @@ internal object PinnedSourcesStore {
         }
         val currentManuals = manualEntries(context).toMutableList()
         val existingIdx = currentManuals.indexOfFirst { it.id == normalized.id }
-        val oldPos = if (existingIdx >= 0) currentManuals[existingIdx].positionIndex else null
+        val oldEntry = if (existingIdx >= 0) currentManuals[existingIdx] else null
+        val oldPos = oldEntry?.positionIndex
+        val oldPkg = oldEntry?.packageName?.trim()
         val targetPos = normalized.positionIndex
+        val packageChanged = oldPkg == null || !oldPkg.equals(normalized.packageName, ignoreCase = true)
 
         var currentLocked = lockedEntries(context)
-        val shouldShift = (oldPos == null || oldPos != targetPos) && (
+        val shouldShift = (packageChanged || oldPos != targetPos) && (
             currentManuals.any {
                 it.id != normalized.id &&
                     it.packageName.trim().equals(normalized.packageName, ignoreCase = true) &&

@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,7 +59,6 @@ import dev.rushi.apkdownloadhelper.ui.theme.AppDefaults
 import dev.rushi.apkdownloadhelper.ui.theme.hazeSourceIfEnabled
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import dev.rushi.apkdownloadhelper.R
 
 import androidx.compose.ui.draw.rotate
@@ -235,6 +236,9 @@ private fun ExpandableChoiceRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            val toggleDesc = stringResource(
+                if (expanded) R.string.collapse_link else R.string.expand_link
+            )
             Surface(
                 onClick = { expanded = !expanded },
                 shape = CircleShape,
@@ -243,6 +247,7 @@ private fun ExpandableChoiceRow(
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .size(30.dp)
+                    .semantics { contentDescription = toggleDesc }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(

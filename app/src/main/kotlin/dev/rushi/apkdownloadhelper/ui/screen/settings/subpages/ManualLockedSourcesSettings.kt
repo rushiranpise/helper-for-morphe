@@ -304,7 +304,11 @@ internal fun ManualLockedSourcesScreen(
                                 val key = "$MANUAL_KEY_PREFIX${entry.id}"
                                 val shape = groupedCardShape(index, manualEntries.size)
                                 val resolvedName = rememberResolvedAppName(entry.packageName, entry.appName)
-                                val placeLabel = placeLabel(entry.positionIndex, enabledSourceCount)
+                                val manualsCountForPkg = manualEntries.count {
+                                    it.packageName.trim().equals(entry.packageName.trim(), ignoreCase = true)
+                                }
+                                val lastSlotForPkg = (enabledSourceCount + manualsCountForPkg - 1).coerceAtLeast(0)
+                                val placeLabel = placeLabel(entry.positionIndex, lastSlotForPkg)
                                 PinnedSourceAppCard(
                                     packageName = entry.packageName,
                                     archiveApp = archiveAppsByPkg[entry.packageName.trim().lowercase()],
@@ -347,7 +351,11 @@ internal fun ManualLockedSourcesScreen(
                                 val shape = groupedCardShape(index, lockedEntries.size)
                                 val resolvedName = rememberResolvedAppName(entry.packageName, entry.appName)
                                 val resolvedSourceLabel = entry.resolveDownloadSource()?.label ?: entry.sourceName
-                                val placeLabel = placeLabel(entry.positionIndex, enabledSourceCount)
+                                val manualsCountForPkg = manualEntries.count {
+                                    it.packageName.trim().equals(entry.packageName.trim(), ignoreCase = true)
+                                }
+                                val lastSlotForPkg = (enabledSourceCount + manualsCountForPkg - 1).coerceAtLeast(0)
+                                val placeLabel = placeLabel(entry.positionIndex, lastSlotForPkg)
                                 PinnedSourceAppCard(
                                     packageName = entry.packageName,
                                     archiveApp = archiveAppsByPkg[entry.packageName.trim().lowercase()],
@@ -842,12 +850,13 @@ private fun ManualSourceEditorDialog(
             enabledSourceNames = enabledSourceNames,
             currentManualId = initial?.id,
             currentLockedId = null,
-            newManualPlaceholder = if (initial == null) {
+            newManualPlaceholder = if (allManualsForPkg.none { it.id == initial?.id }) {
                 OrderPreviewItem(
                     id = "__current_edit__",
                     label = currentTitle,
                     isCurrent = true,
-                    isManual = true
+                    isManual = true,
+                    enabled = initial?.enabled ?: true
                 ) to positionIndex
             } else null
         ).map { item ->
@@ -1051,11 +1060,17 @@ private fun PlaceOrderReorderDialog(
                     }
                 ) { index, item, isDragging, anyDragging, dragHandleModifier ->
                     val posText = placeLabel(index, totalSlots)
-                    val subtitleText = when {
+                    val baseSubtitle = when {
                         item.isCurrent -> posText
                         item.isLocked -> stringResource(R.string.locked_label)
                         item.isManual -> stringResource(R.string.manual_source_label)
                         else -> null
+                    }
+                    val disabledLabel = stringResource(R.string.disabled)
+                    val subtitleText = when {
+                        item.enabled -> baseSubtitle
+                        baseSubtitle != null -> "$baseSubtitle · $disabledLabel"
+                        else -> disabledLabel
                     }
                     val rowAlpha = if (item.enabled) 1f else 0.45f
                     val cardColor = if (item.enabled) {
@@ -1280,7 +1295,7 @@ private fun buildCombinedOrderItems(
         )
     }.toMutableList()
     val pinned = buildList {
-        if (lockedForPkg != null && lockedLabel != null) {
+        if (lockedForPkg != null && lockedLabel != null && lockedLabel in enabledSourceNames) {
             add(
                 lockedForPkg.positionIndex to OrderPreviewItem(
                     id = "locked:${lockedForPkg.id}",

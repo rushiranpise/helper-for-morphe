@@ -4,7 +4,8 @@ package dev.rushi.apkdownloadhelper.ui.model
 
 internal data class FailedAttempt(
     val source: DownloadSource,
-    val option: CandidateOption
+    val option: CandidateOption,
+    val manualEntryId: String? = null
 )
 
 internal data class CandidateResult(

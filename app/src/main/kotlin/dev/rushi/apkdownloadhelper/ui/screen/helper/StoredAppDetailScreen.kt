@@ -423,27 +423,20 @@ internal fun StoredAppDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Lock,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            R.string.lock_source_prompt_title,
-                                            resolvedLockSource.label,
-                                            item.app.packageName
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = scheme.onSurface
-                                    )
-                                }
+                                val exportFill = scheme.primary.copy(alpha = 0.30f)
+                                val deleteFill = scheme.onBackground.copy(alpha = if (darkTheme) 0.08f else 0.10f)
+                                Text(
+                                    text = stringResource(
+                                        R.string.lock_source_prompt_title,
+                                        resolvedLockSource.label,
+                                        item.app.packageName
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 Text(
                                     text = stringResource(
                                         R.string.lock_source_prompt_body,
@@ -453,7 +446,7 @@ internal fun StoredAppDetailScreen(
                                     color = scheme.onSurfaceVariant,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
-                                MorpheActionPill(
+                                ConnectedPill(
                                     onClick = {
                                         PinnedSourcesStore.saveLockedEntry(
                                             context,
@@ -473,17 +466,19 @@ internal fun StoredAppDetailScreen(
                                     },
                                     icon = Icons.Outlined.Lock,
                                     label = stringResource(R.string.lock_source_action),
-                                    containerColor = accent.copy(alpha = 0.25f),
-                                    contentColor = scheme.onSurface,
+                                    slot = PillSlot.Only,
+                                    containerColor = exportFill,
+                                    contentColor = scheme.onBackground,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                MorpheActionPill(
+                                ConnectedPill(
                                     onClick = {
                                         PinnedSourcesStore.ignoreLockPrompt(context, lockPromptIgnoreKey)
                                     },
                                     icon = Icons.Outlined.VisibilityOff,
                                     label = stringResource(R.string.ignore_action),
-                                    containerColor = scheme.surfaceColorAtElevation(6.dp),
+                                    slot = PillSlot.Only,
+                                    containerColor = deleteFill,
                                     contentColor = scheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth()
                                 )

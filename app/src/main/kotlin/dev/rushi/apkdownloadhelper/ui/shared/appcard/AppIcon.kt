@@ -17,9 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawOutline
 import android.graphics.Matrix
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.ui.geometry.Size
@@ -50,7 +50,8 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun FindAppIconPlaceholder(
     gradient: List<Color>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp)
 ) {
     val scheme = MaterialTheme.colorScheme
     val monochrome = LocalMonochromeTheme.current
@@ -62,7 +63,7 @@ private fun FindAppIconPlaceholder(
 
     Box(
         modifier = modifier.drawWithCache {
-            val corner = CornerRadius(16.dp.toPx())
+            val outline = shape.createOutline(size, layoutDirection, this)
             val glass = Brush.linearGradient(
                 colors = listOf(
                     highlight,
@@ -82,10 +83,10 @@ private fun FindAppIconPlaceholder(
                 end = Offset(size.width, size.height)
             )
             onDrawBehind {
-                drawRoundRect(brush = glass, cornerRadius = corner)
-                drawRoundRect(
+                drawOutline(outline = outline, brush = glass)
+                drawOutline(
+                    outline = outline,
                     brush = border,
-                    cornerRadius = corner,
                     style = Stroke(1.dp.toPx())
                 )
             }
@@ -147,7 +148,8 @@ internal fun FindAppIcon(
                 url = null,
                 fallbackText = initial.toString(),
                 size = size,
-                cornerRadius = cornerRadius
+                cornerRadius = cornerRadius,
+                useDeviceIconShape = true
             )
         }
         return
@@ -158,7 +160,8 @@ internal fun FindAppIcon(
         fallbackText = initial.toString(),
         size = size,
         cornerRadius = cornerRadius,
-        fallbackGradient = gradient.takeIf { archiveIconUrl == null }
+        fallbackGradient = gradient.takeIf { archiveIconUrl == null },
+        useDeviceIconShape = true
     )
 }
 
@@ -168,9 +171,14 @@ internal fun AsyncAvatar(
     fallbackText: String,
     size: Dp = 20.dp,
     cornerRadius: Dp = 6.dp,
-    fallbackGradient: List<Color>? = null
+    fallbackGradient: List<Color>? = null,
+    useDeviceIconShape: Boolean = false
 ) {
-    val iconShape = rememberDeviceIconShape(cornerRadius)
+    val iconShape: Shape = if (useDeviceIconShape) {
+        rememberDeviceIconShape(cornerRadius)
+    } else {
+        RoundedCornerShape(cornerRadius)
+    }
     var bitmap by remember(url) { mutableStateOf(url?.let(archiveIconCache::get)) }
     LaunchedEffect(url) {
         val iconUrl = url
@@ -195,12 +203,11 @@ internal fun AsyncAvatar(
                 .clip(iconShape)
         )
     } else if (fallbackGradient != null) {
-        Box(modifier = Modifier.clip(iconShape)) {
-            FindAppIconPlaceholder(
-                gradient = fallbackGradient,
-                modifier = Modifier.size(size)
-            )
-        }
+        FindAppIconPlaceholder(
+            gradient = fallbackGradient,
+            shape = iconShape,
+            modifier = Modifier.size(size)
+        )
     } else {
         Box(
             modifier = Modifier

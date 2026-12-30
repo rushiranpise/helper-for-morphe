@@ -174,7 +174,7 @@ internal fun FastModeCard(
                         onSwitchManualSource(item.entry)
                     }
                     is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Provider -> {
-                        if (item.source.label == progress.sourceLabel) {
+                        if (progress.manualEntryId == null && item.source.label == progress.sourceLabel) {
                             closeSwitch()
                         } else {
                             showSwitch = false

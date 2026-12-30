@@ -835,4 +835,6 @@
     <string name="retry_failed">Retry failed</string>
     <string name="hold_and_drag_to_reorder">Hold and drag to reorder %1$s</string>
     <string name="hold_and_drag_hint">Touch and hold the handle to drag and place this source.</string>
+    <string name="expand_link">Expand link</string>
+    <string name="collapse_link">Collapse link</string>
 </resources>
