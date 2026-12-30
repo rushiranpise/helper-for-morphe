@@ -848,13 +848,20 @@ private fun ManualSourceEditorDialog(
             if (resolvedPlayName != trimmedPkg && trimmedPkg.isNotEmpty()) resolvedPlayName
             else trimmedPkg.ifEmpty { stringResource(R.string.manual_source_label) }
         }
+        val effectiveManualsForPkg = if (initial != null) {
+            allManualsForPkg.map { m ->
+                if (m.id == initial.id) m.copy(appName = currentTitle) else m
+            }
+        } else {
+            allManualsForPkg
+        }
         val combinedItems = pendingSyncedOrder ?: buildCombinedOrderItems(
-            allManualsForPkg = allManualsForPkg,
+            allManualsForPkg = effectiveManualsForPkg,
             lockedForPkg = lockedForPkg,
             enabledSourceNames = enabledSourceNames,
             currentManualId = initial?.id,
             currentLockedId = null,
-            newManualPlaceholder = if (allManualsForPkg.none { it.id == initial?.id }) {
+            newManualPlaceholder = if (effectiveManualsForPkg.none { it.id == initial?.id }) {
                 OrderPreviewItem(
                     id = "__current_edit__",
                     label = currentTitle,
@@ -863,9 +870,7 @@ private fun ManualSourceEditorDialog(
                     enabled = initial?.enabled ?: true
                 ) to positionIndex
             } else null
-        ).map { item ->
-            if (item.isCurrent) item.copy(label = currentTitle) else item
-        }
+        )
         PlaceOrderReorderDialog(
             title = stringResource(R.string.place_in_source_order),
             initialItems = combinedItems,
@@ -1327,11 +1332,16 @@ private fun buildCombinedOrderItems(
         }
         if (newManualPlaceholder != null) {
             val ph = newManualPlaceholder.first
-            val dedupedLabel = PinnedSourcesStore.uniqueManualDisplayName(
-                existing = allManualsForPkg,
-                packageName = allManualsForPkg.firstOrNull()?.packageName ?: "",
-                desiredName = ph.label
-            )
+            val takenLabels = uniqueNames.values.mapTo(mutableSetOf()) { it.lowercase() }
+            val base = ph.label.trim().ifBlank { allManualsForPkg.firstOrNull()?.packageName.orEmpty() }
+            var dedupedLabel = base
+            if (dedupedLabel.lowercase() in takenLabels) {
+                var suffix = 1
+                while ("$base ($suffix)".lowercase() in takenLabels) {
+                    suffix++
+                }
+                dedupedLabel = "$base ($suffix)"
+            }
             add(newManualPlaceholder.second to ph.copy(label = dedupedLabel))
         }
     }.sortedBy { it.first }

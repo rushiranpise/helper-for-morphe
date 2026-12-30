@@ -330,7 +330,7 @@ internal fun FastModeCard(
                         titleColor = decisionTone.content
                     )
                 }
-                val isManualLinkDecision = !captchaDecision && progress.sourceLabel == "Manual"
+                val isManualLinkDecision = !captchaDecision && progress.manualEntryId != null
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppDefaults.ItemSpacing)
