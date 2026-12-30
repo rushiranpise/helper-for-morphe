@@ -299,11 +299,15 @@ internal fun ManualLockedSourcesScreen(
                     if (manualEntries.isEmpty()) {
                         InfoCard(stringResource(R.string.empty_manual_sources))
                     } else {
+                        val uniqueManualNames = remember(manualEntries) {
+                            PinnedSourcesStore.uniqueDisplayNames(manualEntries)
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             manualEntries.forEachIndexed { index, entry ->
                                 val key = "$MANUAL_KEY_PREFIX${entry.id}"
                                 val shape = groupedCardShape(index, manualEntries.size)
-                                val resolvedName = rememberResolvedAppName(entry.packageName, entry.appName)
+                                val displayOverride = uniqueManualNames[entry.id] ?: entry.appName
+                                val resolvedName = rememberResolvedAppName(entry.packageName, displayOverride)
                                 val manualsCountForPkg = manualEntries.count {
                                     it.packageName.trim().equals(entry.packageName.trim(), ignoreCase = true)
                                 }
@@ -1307,8 +1311,9 @@ private fun buildCombinedOrderItems(
                 )
             )
         }
+        val uniqueNames = PinnedSourcesStore.uniqueDisplayNames(allManualsForPkg)
         allManualsForPkg.forEach { m ->
-            val name = m.appName.ifBlank { m.packageName }
+            val name = uniqueNames[m.id] ?: m.appName.ifBlank { m.packageName }
             add(
                 m.positionIndex to OrderPreviewItem(
                     id = "manual:${m.id}",
@@ -1321,7 +1326,13 @@ private fun buildCombinedOrderItems(
             )
         }
         if (newManualPlaceholder != null) {
-            add(newManualPlaceholder.second to newManualPlaceholder.first)
+            val ph = newManualPlaceholder.first
+            val dedupedLabel = PinnedSourcesStore.uniqueManualDisplayName(
+                existing = allManualsForPkg,
+                packageName = allManualsForPkg.firstOrNull()?.packageName ?: "",
+                desiredName = ph.label
+            )
+            add(newManualPlaceholder.second to ph.copy(label = dedupedLabel))
         }
     }.sortedBy { it.first }
     for ((_, pair) in pinned.withIndex()) {

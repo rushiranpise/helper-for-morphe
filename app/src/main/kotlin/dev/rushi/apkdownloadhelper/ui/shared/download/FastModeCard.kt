@@ -141,12 +141,15 @@ internal fun FastModeCard(
                 locked = lockedSource
             )
         }
+        val uniqueManualNames = remember(manualSources) {
+            dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.uniqueDisplayNames(manualSources)
+        }
         val allChoices = orderedItems.map { item ->
             when (item) {
                 is dev.rushi.apkdownloadhelper.storage.PinnedSourcesStore.OrderItem.Manual ->
                     dev.rushi.apkdownloadhelper.ui.shared.dialog.SettingsChoice(
                         icon = Icons.Outlined.Link,
-                        title = item.entry.appName.ifBlank { MANUAL_SOURCE_LABEL },
+                        title = uniqueManualNames[item.entry.id] ?: item.entry.appName.ifBlank { MANUAL_SOURCE_LABEL },
                         description = item.entry.downloadUrl,
                         expandableDescription = true
                     )

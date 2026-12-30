@@ -87,17 +87,74 @@ internal object PinnedSourcesStore {
         }
     }
 
+    /**
+     * Ensures no two manual entries for the same package share the same display name
+     * by appending " (1)", " (2)", etc. when a collision is found.
+     */
+    fun uniqueManualDisplayName(
+        existing: List<ManualSourceEntry>,
+        packageName: String,
+        desiredName: String,
+        excludeId: String? = null
+    ): String {
+        val pkg = packageName.trim()
+        val base = desiredName.trim().ifBlank { pkg }
+        val taken = existing
+            .filter {
+                it.id != excludeId &&
+                    it.packageName.trim().equals(pkg, ignoreCase = true)
+            }
+            .map { it.appName.trim().ifBlank { it.packageName.trim() }.lowercase(Locale.US) }
+            .toSet()
+        if (base.lowercase(Locale.US) !in taken) return base
+        var suffix = 1
+        while ("$base ($suffix)".lowercase(Locale.US) in taken) {
+            suffix++
+        }
+        return "$base ($suffix)"
+    }
+
+    /** Computes unique display names per entry ID for any list of manual entries (including legacy duplicates). */
+    fun uniqueDisplayNames(entries: List<ManualSourceEntry>): Map<String, String> {
+        val takenByPkg = mutableMapOf<String, MutableSet<String>>()
+        val result = mutableMapOf<String, String>()
+        entries.sortedBy { it.createdAt }.forEach { entry ->
+            val pkgKey = entry.packageName.trim().lowercase(Locale.US)
+            val taken = takenByPkg.getOrPut(pkgKey) { mutableSetOf() }
+            val base = entry.appName.trim().ifBlank { entry.packageName.trim() }
+            var name = base
+            if (name.lowercase(Locale.US) in taken) {
+                var suffix = 1
+                while ("$base ($suffix)".lowercase(Locale.US) in taken) {
+                    suffix++
+                }
+                name = "$base ($suffix)"
+            }
+            taken.add(name.lowercase(Locale.US))
+            result[entry.id] = name
+        }
+        return result
+    }
+
     fun saveManualEntry(context: Context, entry: ManualSourceEntry): Boolean {
-        val normalized = entry.copy(
-            appName = entry.appName.trim(),
-            packageName = entry.packageName.trim(),
-            downloadUrl = entry.downloadUrl.trim(),
-            positionIndex = entry.positionIndex.coerceAtLeast(0)
-        )
-        if (hasDuplicateManualUrl(context, normalized.downloadUrl, excludeId = normalized.id)) {
+        val trimmedPkg = entry.packageName.trim()
+        val trimmedUrl = entry.downloadUrl.trim()
+        if (hasDuplicateManualUrl(context, trimmedUrl, excludeId = entry.id)) {
             return false
         }
         val currentManuals = manualEntries(context).toMutableList()
+        val uniqueName = uniqueManualDisplayName(
+            existing = currentManuals,
+            packageName = trimmedPkg,
+            desiredName = entry.appName,
+            excludeId = entry.id
+        )
+        val normalized = entry.copy(
+            appName = uniqueName,
+            packageName = trimmedPkg,
+            downloadUrl = trimmedUrl,
+            positionIndex = entry.positionIndex.coerceAtLeast(0)
+        )
         val existingIdx = currentManuals.indexOfFirst { it.id == normalized.id }
         val oldEntry = if (existingIdx >= 0) currentManuals[existingIdx] else null
         val oldPos = oldEntry?.positionIndex

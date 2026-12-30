@@ -2003,6 +2003,7 @@ class MainActivity : ComponentActivity() {
             manuals = pinnedManuals,
             locked = pinnedLocked
         )
+        val uniqueManualNames = PinnedSourcesStore.uniqueDisplayNames(pinnedManuals)
         val groups = interleaved.map { item ->
             when (item) {
                 is PinnedSourcesStore.OrderItem.Provider -> SourceCandidateGroup(
@@ -2011,15 +2012,19 @@ class MainActivity : ComponentActivity() {
                     recommended = ResolveState.Idle,
                     latest = ResolveState.Idle
                 )
-                is PinnedSourcesStore.OrderItem.Manual -> SourceCandidateGroup(
-                    source = DownloadSource.MORPHE_LINK,
-                    manual = listOf(manualDownloadCandidate(request, item.entry)),
-                    recommended = ResolveState.Idle,
-                    latest = ResolveState.Idle,
-                    customTitle = item.entry.appName.ifBlank { getString(R.string.manual_source_label) },
-                    isManualDirectGroup = true,
-                    manualEntryId = item.entry.id
-                )
+                is PinnedSourcesStore.OrderItem.Manual -> {
+                    val displayName = uniqueManualNames[item.entry.id]
+                        ?: item.entry.appName.ifBlank { getString(R.string.manual_source_label) }
+                    SourceCandidateGroup(
+                        source = DownloadSource.MORPHE_LINK,
+                        manual = listOf(manualDownloadCandidate(request, item.entry.copy(appName = displayName))),
+                        recommended = ResolveState.Idle,
+                        latest = ResolveState.Idle,
+                        customTitle = displayName,
+                        isManualDirectGroup = true,
+                        manualEntryId = item.entry.id
+                    )
+                }
             }
         }
         return CandidateResult(sourceGroups = groups)
