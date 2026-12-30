@@ -194,6 +194,10 @@ internal object PinnedSourcesStore {
         val oldPkg = oldEntry?.packageName?.trim()
         val targetPos = normalized.positionIndex
         val packageChanged = oldPkg == null || !oldPkg.equals(normalized.packageName, ignoreCase = true)
+        val stagedIdentityChanged = oldEntry != null && (
+            oldEntry.downloadUrl.trim() != normalized.downloadUrl ||
+                oldEntry.packageName.trim() != normalized.packageName
+        )
 
         var currentLocked = lockedEntries(context)
         var lockedChanged = false
@@ -252,6 +256,9 @@ internal object PinnedSourcesStore {
             currentManuals.add(0, normalized)
         }
         persistManual(context, currentManuals)
+        if (stagedIdentityChanged) {
+            context.deleteManualStagedPartials(normalized.id)
+        }
         return true
     }
 
@@ -364,6 +371,7 @@ internal object PinnedSourcesStore {
         if (updatedLocked != currentLocked) {
             prefs(context).edit().putString(KEY_LOCKED, gson.toJson(updatedLocked)).apply()
         }
+        removed.forEach { entry -> context.deleteManualStagedPartials(entry.id) }
     }
 
     fun deleteLockedEntries(context: Context, ids: Set<String>) {

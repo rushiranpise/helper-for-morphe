@@ -238,6 +238,32 @@ internal object DownloadJobManager {
     var activeJob: DownloadJob? = null
         private set
 
+    /** Manual entry whose staged file is being written right now, if any. */
+    @Volatile
+    var activeDownloadManualEntryId: String? = null
+        private set
+
+    @Volatile
+    private var activeTransferEpoch: Long = 0L
+
+    @Synchronized
+    fun setActiveTransfer(epoch: Long, manualEntryId: String?) {
+        activeTransferEpoch = epoch
+        activeDownloadManualEntryId = manualEntryId
+    }
+
+    @Synchronized
+    fun clearActiveTransfer(epoch: Long) {
+        if (activeTransferEpoch == epoch) {
+            activeDownloadManualEntryId = null
+        }
+    }
+
+    @Synchronized
+    fun clearActiveTransfer() {
+        activeDownloadManualEntryId = null
+    }
+
     /**
      * Monotonic session counter, bumped on every [start]. A completion event
      * only belongs to the request session that started it, so a replayed event
@@ -629,6 +655,7 @@ internal class DownloadService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacksAndMessages(null)
+        DownloadJobManager.clearActiveTransfer()
         serviceScope.cancel()
     }
 
@@ -672,6 +699,10 @@ internal class DownloadService : Service() {
         // which would otherwise keep writing to the same staged file.
         downloader.cancelCurrent()
         downloader.prepare()
+        DownloadJobManager.setActiveTransfer(
+            job.epoch,
+            candidate.manualEntryId.takeIf { candidate.isManualDirectLink }
+        )
         downloadJob = serviceScope.launch {
             try {
                 val file = runDownload(job)
@@ -752,7 +783,7 @@ internal class DownloadService : Service() {
         } else {
             downloadSplitArchive(candidate, files, downloadsDir, maxConnections)
         }
-        markTransferFinished()
+        markTransferFinished(job.epoch)
         emitPostDownloadStatus(
             candidate,
             getString(
@@ -788,7 +819,7 @@ internal class DownloadService : Service() {
     }
 
     private fun handleSuccess(job: DownloadJobManager.DownloadJob, file: File) {
-        markTransferFinished()
+        markTransferFinished(job.epoch)
         val request = job.request
         val candidate = job.candidate
         val settings = job.settings
@@ -844,7 +875,7 @@ internal class DownloadService : Service() {
     }
 
     private suspend fun scanAndHandoff(job: DownloadJobManager.DownloadJob, file: File) {
-        markTransferFinished()
+        markTransferFinished(job.epoch)
         notifPhase = NotifPhase.SCANNING
         val candidate = job.candidate
         val settings = job.settings
@@ -1006,7 +1037,7 @@ internal class DownloadService : Service() {
     private fun handleFailure(job: DownloadJobManager.DownloadJob, error: Throwable) {
         val message = downloadFailureMessage(job.candidate, error)
         Log.w(TAG, "Download failed for ${job.candidate.packageName}", error)
-        markTransferFinished()
+        markTransferFinished(job.epoch)
         DownloadJobManager.emit(DownloadJobManager.Event.Failed(job.candidate, message, job.epoch))
         notifyFailure(job, message)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1014,7 +1045,7 @@ internal class DownloadService : Service() {
     }
 
     private fun handleCancelled(job: DownloadJobManager.DownloadJob) {
-        markTransferFinished()
+        markTransferFinished(job.epoch)
         DownloadJobManager.emit(DownloadJobManager.Event.Cancelled(job.candidate, job.epoch))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -1083,9 +1114,10 @@ internal class DownloadService : Service() {
 
     /** Ends a transfer under the same monitor as the notification refreshes. */
     @Synchronized
-    private fun markTransferFinished() {
+    private fun markTransferFinished(epoch: Long?) {
         paused = false
         transferInProgress = false
+        if (epoch != null) DownloadJobManager.clearActiveTransfer(epoch)
         stopNotificationRefresh()
     }
 
@@ -1154,7 +1186,7 @@ internal class DownloadService : Service() {
     private fun cancelDownload() {
         val wasJobActive = downloadJob?.isActive == true
         val job = DownloadJobManager.activeJob
-        markTransferFinished()
+        markTransferFinished(job?.epoch)
         downloader.cancelCurrent()
         downloadJob?.cancel()
         scanAbortRequested = true
@@ -1786,8 +1818,9 @@ private fun String.normalizeHex(): String? =
         .filter { it.isDigit() || it in 'a'..'f' }
         .takeIf { it.length == 64 }
 
-private const val MANUAL_STAGED_ID_CHARS = 12
-private const val MANUAL_STAGED_DIGEST_CHARS = 16
+private const val MANUAL_STAGED_ENTRY_CHARS = 16
+private const val MANUAL_STAGED_URL_CHARS = 16
+private const val MANUAL_STAGED_LEGACY_ID_CHARS = 12
 
 private fun sha256Hex(bytes: ByteArray): String =
     java.security.MessageDigest.getInstance("SHA-256")
@@ -1798,15 +1831,36 @@ internal fun sha256HexOf(file: File): String? = runCatching {
     sha256Hex(file.inputStream().use { it.readBytes() })
 }.getOrNull()
 
+/** Stable staged-name token for a manual entry, independent of its URL. */
+internal fun manualStagedEntryToken(entryId: String): String? {
+    val normalized = entryId.trim()
+    if (normalized.isEmpty()) return null
+    val digest = sha256Hex(normalized.toByteArray(Charsets.UTF_8)).take(MANUAL_STAGED_ENTRY_CHARS)
+    return "manual-$digest"
+}
+
 /** Stable staged-name token for a manual link, derived from its entry ID and URL. */
 internal fun manualStagedFileProvenance(candidate: DownloadCandidate): String? {
     if (!candidate.isManualDirectLink && candidate.manualEntryId == null) return null
-    val identity = "${candidate.manualEntryId.orEmpty()}\n${candidate.url}"
-    val digest = sha256Hex(identity.toByteArray(Charsets.UTF_8)).take(MANUAL_STAGED_DIGEST_CHARS)
-    val idToken = candidate.manualEntryId.orEmpty()
+    val urlDigest = sha256Hex(candidate.url.toByteArray(Charsets.UTF_8)).take(MANUAL_STAGED_URL_CHARS)
+    val entryToken = candidate.manualEntryId?.let(::manualStagedEntryToken)
+    return if (entryToken == null) "manual-$urlDigest" else "$entryToken-$urlDigest"
+}
+
+private fun legacyManualStagedEntryToken(entryId: String): String? {
+    val idToken = entryId.trim()
         .filter { it.isLetterOrDigit() }
-        .take(MANUAL_STAGED_ID_CHARS)
-    return if (idToken.isEmpty()) "manual-$digest" else "manual-$idToken-$digest"
+        .take(MANUAL_STAGED_LEGACY_ID_CHARS)
+    return if (idToken.isEmpty()) null else "manual-$idToken"
+}
+
+internal fun isManualStagedPartialForEntry(fileName: String, entryId: String): Boolean {
+    if (!fileName.endsWith(".part")) return false
+    val tokens = listOfNotNull(
+        manualStagedEntryToken(entryId),
+        legacyManualStagedEntryToken(entryId)
+    )
+    return tokens.any { token -> fileName.contains(".$token-") }
 }
 
 internal fun stagedDownloadFileName(candidate: DownloadCandidate, safeName: String): String {

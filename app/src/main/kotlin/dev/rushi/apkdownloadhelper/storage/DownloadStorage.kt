@@ -11,8 +11,10 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import dev.rushi.apkdownloadhelper.BuildConfig
+import dev.rushi.apkdownloadhelper.DownloadJobManager
 import dev.rushi.apkdownloadhelper.TEMP_CLEANUP_DELAY_MS
 import dev.rushi.apkdownloadhelper.copyToDownloads
+import dev.rushi.apkdownloadhelper.isManualStagedPartialForEntry
 import dev.rushi.apkdownloadhelper.mimeType
 import dev.rushi.apkdownloadhelper.scheduleTemporaryDelete
 import dev.rushi.apkdownloadhelper.uniqueChild
@@ -369,6 +371,14 @@ internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
             freed
         }
     }.getOrDefault(0L)
+}
+
+internal fun Context.deleteManualStagedPartials(entryId: String) {
+    if (entryId.trim() == DownloadJobManager.activeDownloadManualEntryId?.trim()) return
+    temporaryDownloadsDir()
+        .listFiles()
+        ?.filter { it.isFile && isManualStagedPartialForEntry(it.name, entryId) }
+        ?.forEach { file -> runCatching { file.delete() } }
 }
 
 private fun Context.cleanupCacheFiles(cutoff: Long): Long {

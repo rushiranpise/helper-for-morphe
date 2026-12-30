@@ -5,7 +5,9 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.VersionStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ManualStagingTest {
@@ -75,5 +77,42 @@ class ManualStagingTest {
             "com.example.app-1.0.apk.apk_mirror.part",
             stagedDownloadFileName(provider, "com.example.app-1.0.apk")
         )
+        assertFalse(
+            isManualStagedPartialForEntry(
+                stagedDownloadFileName(provider, "com.example.app-1.0.apk"),
+                "entry-1"
+            )
+        )
+    }
+
+    @Test
+    fun `manual partial cleanup matches old and new urls for the same entry only`() {
+        val oldUrl = stagedDownloadFileName(
+            manual(entryId = "entry-1", url = "https://example.com/old.apk"),
+            safeName
+        )
+        val newUrl = stagedDownloadFileName(
+            manual(entryId = "entry-1", url = "https://example.com/new.apk"),
+            safeName
+        )
+        val otherEntry = stagedDownloadFileName(
+            manual(entryId = "entry-2", url = "https://example.com/old.apk"),
+            safeName
+        )
+
+        assertTrue(isManualStagedPartialForEntry(oldUrl, "entry-1"))
+        assertTrue(isManualStagedPartialForEntry(newUrl, "entry-1"))
+        assertFalse(isManualStagedPartialForEntry(otherEntry, "entry-1"))
+        assertFalse(isManualStagedPartialForEntry(oldUrl, "entry-2"))
+        assertFalse(isManualStagedPartialForEntry(oldUrl.removeSuffix(".part"), "entry-1"))
+    }
+
+    @Test
+    fun `manual partial cleanup also matches the earlier staged name format`() {
+        val legacy = "$safeName.morphe_link.manual-entry1-0123456789abcdef.part"
+
+        assertTrue(isManualStagedPartialForEntry(legacy, "entry-1"))
+        assertFalse(isManualStagedPartialForEntry(legacy, "entry-2"))
+        assertFalse(isManualStagedPartialForEntry(legacy.removeSuffix(".part"), "entry-1"))
     }
 }
