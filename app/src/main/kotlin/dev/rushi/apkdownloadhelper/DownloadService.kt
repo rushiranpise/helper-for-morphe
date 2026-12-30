@@ -582,8 +582,13 @@ internal class DownloadService : Service() {
                         @Suppress("DEPRECATION")
                         startForeground(NOTIFICATION_ID_PROGRESS, notification)
                     }
-                    serviceScope.launch {
-                        continueAfterValidation(job, mismatch.file)
+                    downloadJob = serviceScope.launch {
+                        try {
+                            paused = false
+                            continueAfterValidation(job, mismatch.file)
+                        } catch (error: Throwable) {
+                            handlePostDownloadError(job, error)
+                        }
                     }
                 } else {
                     mismatch?.file?.let { runCatching { it.delete() } }
@@ -675,23 +680,7 @@ internal class DownloadService : Service() {
                 paused = false
                 continueAfterValidation(job, file)
             } catch (error: Throwable) {
-                if (error is CancellationException || error.message == "Canceled") {
-                    if (skipScanRequested) {
-                        // User skipped the scan: hand the downloaded file off
-                        // instead of aborting the whole request.
-                        val f = skipScanFile
-                        skipScanRequested = false
-                        skipScanFile = null
-                        lastScanVerdict = skippedVerdict()
-                        if (f != null) {
-                            handleSuccess(job, f)
-                        } else {
-                            handleCancelled(job)
-                        }
-                    } else {
-                        handleCancelled(job)
-                    }
-                } else if (error is VersionCodeMismatchException) {
+                if (error is VersionCodeMismatchException) {
                     // Normalize before retaining so accepting the file hands off
                     // the real container extension and MIME type.
                     stopNotificationRefresh()
@@ -710,7 +699,7 @@ internal class DownloadService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
-                    handleFailure(job, error)
+                    handlePostDownloadError(job, error)
                 }
             }
         }
@@ -1031,6 +1020,28 @@ internal class DownloadService : Service() {
         stopSelf()
     }
 
+    private fun handlePostDownloadError(job: DownloadJobManager.DownloadJob, error: Throwable) {
+        if (error is CancellationException || error.message == "Canceled") {
+            if (skipScanRequested) {
+                // User skipped the scan: hand the downloaded file off
+                // instead of aborting the whole request.
+                val f = skipScanFile
+                skipScanRequested = false
+                skipScanFile = null
+                lastScanVerdict = skippedVerdict()
+                if (f != null) {
+                    handleSuccess(job, f)
+                } else {
+                    handleCancelled(job)
+                }
+            } else {
+                handleCancelled(job)
+            }
+        } else {
+            handleFailure(job, error)
+        }
+    }
+
     /** A history verdict for a scan the user chose to skip (handed off unverified). */
     private fun skippedVerdict(): ScanVerdict =
         ScanVerdict(label = getString(R.string.scan_verdict_skipped), scannedFiles = 0)
@@ -1171,10 +1182,13 @@ internal class DownloadService : Service() {
         val safeName = outputName.sanitizeFileName()
         val outputFile = downloadsDir.uniqueChild(safeName)
         // Keep the source in the staged name so switching sources can never
-        // resume one source's partial bytes with another source's URL.
+        // resume one source's partial bytes with another source's URL. Manual
+        // links also carry their entry identity and URL provenance, so two
+        // links for the same package never share partial bytes.
+        val provenanceSuffix = manualStagedFileProvenance(candidate)?.let { ".$it" }.orEmpty()
         val stagedFile = File(
             downloadsDir,
-            "$safeName.${candidate.source.name.lowercase(Locale.US)}.part"
+            "$safeName.${candidate.source.name.lowercase(Locale.US)}$provenanceSuffix.part"
         )
         downloader.downloadToFile(
             download = downloadFile,
@@ -1778,6 +1792,20 @@ internal fun sha256HexOf(file: File): String? = runCatching {
         .digest(file.inputStream().use { it.readBytes() })
         .joinToString("") { "%02x".format(it) }
 }.getOrNull()
+
+/** Stable staged-name token for a manual link, derived from its entry ID and URL. */
+internal fun manualStagedFileProvenance(candidate: DownloadCandidate): String? {
+    if (!candidate.isManualDirectLink && candidate.manualEntryId == null) return null
+    val identity = "${candidate.manualEntryId.orEmpty()}\n${candidate.url}"
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(identity.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+        .take(16)
+    val idToken = candidate.manualEntryId.orEmpty()
+        .filter { it.isLetterOrDigit() }
+        .take(12)
+    return if (idToken.isEmpty()) "manual-$digest" else "manual-$idToken-$digest"
+}
 
 internal fun validateDownloadedArtifact(
     context: Context,

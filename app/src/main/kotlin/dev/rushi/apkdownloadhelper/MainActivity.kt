@@ -553,7 +553,7 @@ class MainActivity : ComponentActivity() {
         val activeRequest = request
         if (activeRequest != null) {
             offerExistingDownloadIfPresent(activeRequest)
-            loadCandidates()
+            loadCandidates(resetPagerPage = true)
             if (reuseOffer == null) startFastModeIfEnabled(activeRequest)
         }
 
@@ -700,7 +700,7 @@ class MainActivity : ComponentActivity() {
                                         suppressUpdatePrompt = releaseNavigationOpen ||
                                             activeSettingsCategory == SettingsCategory.HELP_INFO ||
                                             showUpdates,
-                                        onRefresh = ::loadCandidates,
+                                        onRefresh = { loadCandidates() },
                                         canRetryFailedSources = failedAttempts.isNotEmpty(),
                                         onRetryAll = ::retryAllSources,
                                         onRetryFailedSources = ::retryFailedSources,
@@ -1316,7 +1316,7 @@ class MainActivity : ComponentActivity() {
         if (activeRequest != null) {
             if (!deliverPendingResultIfPresent(activeRequest)) {
                 offerExistingDownloadIfPresent(activeRequest)
-                loadCandidates()
+                loadCandidates(resetPagerPage = true)
                 if (reuseOffer == null) startFastModeIfEnabled(activeRequest)
             }
         } else {
@@ -1325,13 +1325,24 @@ class MainActivity : ComponentActivity() {
         installedPackageRefreshToken++
     }
 
-    private fun loadCandidates() {
+    private fun loadCandidates(resetPagerPage: Boolean = false) {
         val activeRequest = request ?: return
-        uiState = UiState.Ready(initialCandidateResult(activeRequest))
+        val result = initialCandidateResult(activeRequest)
+        if (resetPagerPage) {
+            selectedPagerPage = preferredSourcePage(result.sourceGroups)
+        }
+        uiState = UiState.Ready(result)
         appendLog(
             "Ready. Manual links prepared for " +
                 "${DownloadSource.entries.count { it !in effectiveDisabledSources }} sources."
         )
+    }
+
+    private fun preferredSourcePage(groups: List<SourceCandidateGroup>): Int {
+        val preferred = helperSettings.preferredSource ?: return 0
+        return groups
+            .indexOfFirst { it.manualEntryId == null && it.source == preferred }
+            .coerceAtLeast(0)
     }
 
     private fun resolveCandidates(source: DownloadSource, option: CandidateOption) {
@@ -1436,15 +1447,18 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun retryAllSources() {
+        val activeRequest = request ?: return
         val option = sequenceOf(
             activeDownloadCandidate?.option,
             lastFailureOption,
             defaultRetryOption()
         ).filterNotNull().first { it != CandidateOption.MANUAL }
-        val attempts = helperSettings.orderedSources
+        val providerAttempts = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
             .map { source -> FailedAttempt(source, option) }
-        retrySources(attempts, getString(R.string.fast_mode_retry_label_all))
+        val manualAttempts = PinnedSourcesStore.activeManualForPackage(this, activeRequest.packageName)
+            .map { entry -> FailedAttempt(DownloadSource.MORPHE_LINK, CandidateOption.MANUAL, entry.id) }
+        retrySources(providerAttempts + manualAttempts, getString(R.string.fast_mode_retry_label_all))
     }
 
     private fun retryFailedSources() {
@@ -1486,21 +1500,7 @@ class MainActivity : ComponentActivity() {
         autoRetryQueue = null
         autoRetryTarget = null
         fastModeActive = true
-        beginFastModeWalk(activeRequest, providerSources)
-        if (manualIds.isNotEmpty()) {
-            val manualTargets = PinnedSourcesStore.allManualForPackage(this, activeRequest.packageName)
-                .filter { it.enabled && it.id in manualIds }
-                .map { FastModeTarget.ManualLink(it) }
-            val existingIds = fastModeQueue.orEmpty()
-                .mapNotNull { (it as? FastModeTarget.ManualLink)?.entry?.id }
-                .toSet()
-            val missingManualTargets = manualTargets.filterNot { it.entry.id in existingIds }
-            if (missingManualTargets.isNotEmpty()) {
-                val combined = (missingManualTargets + fastModeQueue.orEmpty()).toMutableList()
-                fastModeSourceOrder = combined
-                fastModeQueue = combined
-            }
-        }
+        beginFastModeWalk(activeRequest, providerSources, manualIds)
         fastModeRunId++
         anyLookupCompleted = false
         anyLookupFailed = false
@@ -1989,17 +1989,10 @@ class MainActivity : ComponentActivity() {
         val manual = manualCandidates(request)
         val enabled = helperSettings.orderedSources
             .filter { it !in effectiveDisabledSources }
-        // Put the user's preferred source first so the picker's pager opens on
-        // it (page 0) instead of the first source in the custom order. Falls
-        // back to that order when no preference is set or it's disabled.
-        val ordered = helperSettings.preferredSource
-            ?.takeIf { it in enabled }
-            ?.let { preferred -> listOf(preferred) + enabled.filterNot { it == preferred } }
-            ?: enabled
         val pinnedManuals = PinnedSourcesStore.allManualForPackage(this, request.packageName)
         val pinnedLocked = PinnedSourcesStore.activeLockedForPackage(this, request.packageName)
         val interleaved = PinnedSourcesStore.interleaveOrder(
-            providers = ordered,
+            providers = enabled,
             manuals = pinnedManuals,
             locked = pinnedLocked
         )
@@ -3411,10 +3404,15 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun beginFastModeWalk(request: HelperRequest, sources: List<DownloadSource>) {
+    private fun beginFastModeWalk(
+        request: HelperRequest,
+        sources: List<DownloadSource>,
+        manualIds: Set<String>? = null
+    ) {
         val locked = PinnedSourcesStore.activeLockedForPackage(this, request.packageName)
         val lockedSource = locked?.resolveDownloadSource()?.takeIf { it in sources }
         val manuals = PinnedSourcesStore.allManualForPackage(this, request.packageName)
+            .filter { manualIds == null || it.id in manualIds }
 
         val targets = PinnedSourcesStore.interleaveOrder(
             providers = sources,

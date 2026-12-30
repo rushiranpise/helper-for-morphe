@@ -87,7 +87,7 @@ internal fun rememberSourcePickerState(
 ): SourcePickerState {
     val groups = result.sourceGroups
     val initialPage = selectedPagerPage.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
-    var currentPage by rememberSaveable { mutableIntStateOf(initialPage) }
+    var currentPage by rememberSaveable(request) { mutableIntStateOf(initialPage) }
     var showHowItWorks by remember { mutableStateOf(false) }
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
     var subTabByGroup by remember { mutableStateOf<Map<String, SourceSubTab>>(emptyMap()) }
