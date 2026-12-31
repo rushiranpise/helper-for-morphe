@@ -12,7 +12,7 @@ Pin direct download links, lock a source for an app, and get more reliable archi
 
 ### New
 
-- **Manual & locked sources**: **Settings -> Sources -> Manual & locked sources** lets you save a direct download link for a package under **Manual sources**, or lock a source for a package under **Locked sources**. Both take part in **Switch source** and **Fast Mode** with their own priority order alongside the regular sources. A download link can only be added once, and a manual link warns you when its version and build cannot be checked before download. After download, the file is still checked against the request, and you can continue with it or try another source on a mismatch.
+- **Manual & locked sources**: **Settings -> Sources -> Manual & locked sources** holds your pinned entries. Add a direct download link for a package under **Manual sources**, and manage locked sources under **Locked sources**. Both appear in **Switch source** and **Fast Mode** with their own priority order alongside the regular sources. Duplicate download links are rejected, and a manual link is checked against the requested package, version, and build after download: on a mismatch, choose to continue with the downloaded file or try another source.
 - **Lock a source from an app's details**: after downloading an app, the details screen offers **Lock source** for the source that worked. Future requests for that package try the locked source first. Tap **Ignore** to hide the offer for that APK version.
 - **Retry manual links**: **Retry failed** and retries in Fast Mode now include failed manual links in the same shared order as other sources.
 
