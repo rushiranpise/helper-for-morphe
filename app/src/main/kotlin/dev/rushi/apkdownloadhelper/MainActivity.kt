@@ -199,6 +199,7 @@ import dev.rushi.apkdownloadhelper.ui.model.searchDomain
 import dev.rushi.apkdownloadhelper.ui.theme.toAccentColorOrNull
 import dev.rushi.apkdownloadhelper.ui.theme.withCustomAccent
 import dev.rushi.apkdownloadhelper.ui.theme.withPureBlack
+import dev.rushi.apkdownloadhelper.updater.UpdateInfo
 import dev.rushi.apkdownloadhelper.updater.UpdateManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -409,6 +410,7 @@ class MainActivity : ComponentActivity() {
     private var openTrackingToken by mutableIntStateOf(0)
     private var showUpdates by mutableStateOf(false)
     private var updateRefreshToken by mutableIntStateOf(0)
+    private var launchAvailableUpdate by mutableStateOf<UpdateInfo?>(null)
     private var openReleaseToken by mutableIntStateOf(0)
     private var releaseNavigationOpen by mutableStateOf(false)
     private val historyTimeFormat = SimpleDateFormat("MMM d, HH:mm", Locale.US)
@@ -498,9 +500,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         installAndroidHelperPlatform()
         DownloadJobManager.liveHelperTaskId = taskId
-        if (BuildConfig.DEBUG) {
-            WebView.setWebContentsDebuggingEnabled(true)
-        }
         restoreAndPersistRateLimiter()
         helperSettings = loadHelperSettings()
         request = HelperRequest.from(intent)?.withDeviceDpi(
@@ -517,21 +516,11 @@ class MainActivity : ComponentActivity() {
             if (!helperSettings.hideTracking) openTrackingToken++
         }
         TrackingCheckScheduler.sync(applicationContext)
-        // Runs the launch update check: it can post the update notification or
-        // install silently in Shizuku mode. The in-app prompt lives in
-        // HelperStandaloneContent.
+        // Single launch update check: handles notifications / silent Shizuku installs
+        // and feeds the in-app prompt result to HelperStandaloneContent so it never
+        // runs a duplicate checkOnLaunch call.
         lifecycleScope.launch {
-            UpdateManager.checkOnLaunch(applicationContext)
-            // Refresh and persist the archive index cache in the background so local opens
-            // and Tracking mode already have up-to-date data on disk. When Find apps is
-            // hidden, helpers read the disk cache through loadCachedIndex instead.
-            if (!helperSettings.hideFindAppsTab) {
-                runCatching {
-                    dev.rushi.apkdownloadhelper.updater.MorpheArchive.fetchIndex(
-                        context = applicationContext
-                    )
-                }
-            }
+            launchAvailableUpdate = UpdateManager.checkOnLaunch(applicationContext)
         }
         startRequestLog(request)
         lifecycleScope.launch(Dispatchers.IO) {
@@ -698,6 +687,7 @@ class MainActivity : ComponentActivity() {
                                         onPagerPageChanged = { selectedPagerPage = it },
                                         onSettingsChange = ::updateHelperSettings,
                                         onOpenUpdates = { showUpdates = true },
+                                        launchAvailableUpdate = launchAvailableUpdate,
                                         suppressUpdatePrompt = releaseNavigationOpen ||
                                             activeSettingsCategory == SettingsCategory.HELP_INFO ||
                                             showUpdates,

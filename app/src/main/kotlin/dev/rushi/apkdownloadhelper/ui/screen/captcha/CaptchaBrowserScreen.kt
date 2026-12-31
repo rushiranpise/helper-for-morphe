@@ -2,6 +2,7 @@ package dev.rushi.apkdownloadhelper.ui.screen.captcha
 
 import android.graphics.Bitmap
 import android.net.Uri
+import dev.rushi.apkdownloadhelper.BuildConfig
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -130,6 +131,9 @@ internal fun CaptchaBrowserScreen(
         }
     }
     val webView = remember {
+        if (BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
