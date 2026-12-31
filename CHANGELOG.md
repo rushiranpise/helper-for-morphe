@@ -6,6 +6,22 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## 7.6.0 - 2026-12-31
+
+Pin direct download links, lock a source for an app, and get more reliable architecture picks.
+
+### New
+
+- **Manual & locked sources**: **Settings -> Sources -> Manual & locked sources** lets you save a direct download link for a package under **Manual sources**, or lock a source for a package under **Locked sources**. Both take part in **Switch source** and **Fast Mode** with their own priority order alongside the regular sources. A download link can only be added once, and a manual link warns you when its version and build cannot be checked before download. After download, the file is still checked against the request, and you can continue with it or try another source on a mismatch.
+- **Lock a source from an app's details**: after downloading an app, the details screen offers **Lock source** for the source that worked. Future requests for that package try the locked source first. Tap **Ignore** to hide the offer for that APK version.
+- **Retry manual links**: **Retry failed** and retries in Fast Mode now include failed manual links in the same shared order as other sources.
+
+### Fixed
+
+- **Architecture picks**: APKPure and Uptodown look for a build that matches the device's ABI, and Fast Mode and the desktop helper rank and check split archives using the architectures inside archives and nested APKs. Incompatible archives are rejected instead of handed over.
+- **APKPure lookups**: latest and requested lookups keep the first matching API result, filter by the accepted format, and try other build codes after an ABI-aware history search. Cancelling a fallback lookup now stops it correctly.
+- **Manual download files**: editing a manual link's URL or package, or deleting it, removes its old `.part` files. The source picker also resets to the preferred source for each new request.
+
 ## 7.5.0 - 2026-12-23
 
 Morphe Helper now also runs on desktop: a single JAR download helper for Morphe Desktop ships with each release.
