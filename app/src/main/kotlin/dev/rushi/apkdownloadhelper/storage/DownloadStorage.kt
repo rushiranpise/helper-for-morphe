@@ -470,15 +470,16 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
     }
 
     val retention = settings.downloadRetention
-    if (retention == DownloadRetention.KEEP || retention == DownloadRetention.AFTER_HANDOFF) {
-        return freed
+    if (retention != DownloadRetention.KEEP && retention != DownloadRetention.AFTER_HANDOFF) {
+        val cutoff = now - retention.durationMillis
+        freed += cleanupCacheFiles(cutoff)
+        freed += cleanupExternalDownloads(cutoff)
+        freed += cleanupDownloadsCopies(cutoff)
+        freed += cleanupCustomDownloads(cutoff)
     }
-
-    val cutoff = now - retention.durationMillis
-    freed += cleanupCacheFiles(cutoff)
-    freed += cleanupExternalDownloads(cutoff)
-    freed += cleanupDownloadsCopies(cutoff)
-    freed += cleanupCustomDownloads(cutoff)
+    if (freed > 0L) {
+        DownloadHistoryStore.notifyChanged()
+    }
     return freed
 }
 

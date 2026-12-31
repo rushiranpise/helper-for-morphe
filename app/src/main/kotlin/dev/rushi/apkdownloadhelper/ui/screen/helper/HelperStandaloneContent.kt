@@ -90,7 +90,6 @@ import dev.rushi.apkdownloadhelper.storage.UpdateMode
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePath
 import dev.rushi.apkdownloadhelper.storage.externalDownloadsDir
 import dev.rushi.apkdownloadhelper.storage.DownloadLocation
-import dev.rushi.apkdownloadhelper.storage.cleanupDownloads
 import dev.rushi.apkdownloadhelper.storage.customFolderName
 import dev.rushi.apkdownloadhelper.storage.storageLocation
 import dev.rushi.apkdownloadhelper.storage.temporaryDownloadsDir
