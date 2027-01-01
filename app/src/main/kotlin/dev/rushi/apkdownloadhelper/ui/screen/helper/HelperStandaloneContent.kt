@@ -1120,9 +1120,11 @@ internal fun HelperStandaloneContent(
                     },
                     onCancelStart = {
                         cancelRequested = true
+                        promptDismissed = true
                     },
                     onSkip = {
                         UpdateManager.skipVersion(context, info.version)
+                        promptDismissed = true
                         downloadingVersion = null
                         downloadProgress = 0f
                         downloadedUpdateFile = null
@@ -1131,6 +1133,7 @@ internal fun HelperStandaloneContent(
                     },
                     onCancel = {
                         UpdateManager.snooze(context)
+                        promptDismissed = true
                         cancelRequested = false
                         downloadingVersion = null
                         downloadProgress = 0f
