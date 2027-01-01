@@ -275,7 +275,7 @@ python tools\make_icon.py
 
 ## Release Signing
 
-Release APKs must be signed with a private release certificate. When the release signing values are available (CI always provides them), debug APKs are signed with the same certificate so they can update over an installed release build. Local debug builds without those values use the default debug certificate and must not be published.
+Release APKs must be signed with a private release certificate. When the release signing values are available (CI always provides them), debug APKs are signed with the same certificate. Debug builds use the `dev.rushi.apkdownloadhelper.debug` application ID, so they install beside the release app as a separate app with their own data. Debug builds check the `-debug.apk` release asset for updates. To test with the release app's existing data, use a release build. Local debug builds without the signing values use the default debug certificate and must not be published.
 
 GitHub Actions expects these repository secrets:
 
