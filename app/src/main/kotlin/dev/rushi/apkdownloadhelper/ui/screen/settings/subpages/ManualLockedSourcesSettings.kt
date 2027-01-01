@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -118,6 +119,8 @@ import dev.rushi.apkdownloadhelper.ui.theme.hazeSourceIfEnabled
 import dev.rushi.apkdownloadhelper.ui.theme.pressScale
 import dev.rushi.apkdownloadhelper.updater.ArchiveApp
 import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val MANUAL_KEY_PREFIX = "manual:"
 private const val LOCKED_KEY_PREFIX = "locked:"
@@ -144,10 +147,13 @@ internal fun ManualLockedSourcesScreen(
         settings.orderedSources.filter { it !in settings.disabledSources }
     }
     val enabledSourceCount = enabledSources.size.coerceAtLeast(1)
-    val archiveAppsByPkg = remember(context) {
-        runCatching {
-            MorpheArchive.loadCachedIndex(context)?.apps?.associateBy { it.packageName.lowercase() }
-        }.getOrNull().orEmpty()
+    var archiveAppsByPkg by remember { mutableStateOf<Map<String, ArchiveApp>>(emptyMap()) }
+    LaunchedEffect(context) {
+        archiveAppsByPkg = withContext(Dispatchers.IO) {
+            runCatching {
+                MorpheArchive.loadCachedIndex(context)?.apps?.associateBy { it.packageName.lowercase() }
+            }.getOrNull().orEmpty()
+        }
     }
 
     var activeTab by rememberSaveable { mutableStateOf(PinnedSourcesTab.MANUAL) }
