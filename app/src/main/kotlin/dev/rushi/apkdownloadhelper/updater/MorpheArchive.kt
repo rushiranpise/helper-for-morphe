@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Models + fetcher for the Morphe archive index that powers the "Find New
- * Apps" browser. The index is deliberately NOT cached: every open fetches the
- * current JSON live so the list always reflects the archive right now.
+ * Apps" browser. The index is cached on disk and refreshed when its freshness
+ * window expires or the user asks for a reload.
  */
 internal data class MorpheArchiveData(
     @SerializedName("generatedAt") val generatedAt: String? = null,
@@ -87,6 +87,7 @@ internal data class ArchiveApp(
     var searchBlob: String = ""
         private set
 
+    @Synchronized
     fun ensureSearchIndex(): ArchiveApp {
         if (!isIndexed) {
             nameLower = name.lowercase(Locale.US)
@@ -397,6 +398,7 @@ internal object MorpheArchive {
 
     /** Disk cache freshness window before automatic background refresh runs. */
     private const val CACHE_FRESH_MS = 6L * 60L * 60L * 1000L
+    private const val ARCHIVE_TMP_MAX_AGE_MS = 6L * 60L * 60L * 1000L
     private const val CACHE_META_PREFS = "morphe_archive_meta"
     private const val KEY_CACHE_FETCHED_AT = "fetched_at_ms"
     private const val KEY_CACHE_ETAG = "etag"
@@ -755,58 +757,9 @@ internal object MorpheArchive {
         forceRefresh: Boolean,
         generation: Long
     ): IndexFetchResult {
-        val requestBuilder = Request.Builder()
-            .url(INDEX_URL)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36"
-            )
-            .header("Accept", "application/json")
-        if (!forceRefresh && context != null) {
-            cachedEtag(context)?.let { requestBuilder.header("If-None-Match", it) }
-        }
-        val request = requestBuilder.build()
+        val requestEtag = if (!forceRefresh && context != null) cachedEtag(context) else null
         return try {
-            http.newCall(request).execute().use { response ->
-                if (response.code == 304 && context != null) {
-                    val cached = loadCachedIndex(context)
-                    if (cached != null) {
-                        val fallback: MorpheArchiveIndex = cached
-                        val index = synchronized(fetchLock) {
-                            if (generation == fetchGeneration) {
-                                recordCacheMeta(context, response.header("ETag"), replaceEtag = false)
-                                fallback
-                            } else {
-                                inMemoryIndex ?: fallback
-                            }
-                        }
-                        return IndexFetchResult(index, fromNetwork = true)
-                    }
-                }
-                if (!response.isSuccessful) {
-                    error("Index request failed: HTTP ${response.code}")
-                }
-                val etag = response.header("ETag")
-                if (context != null) {
-                    return fetchAndPublishToDisk(context, response, etag, generation)
-                }
-                val data = response.body.byteStream().bufferedReader().use { reader ->
-                    gson.fromJson(reader, MorpheArchiveData::class.java)
-                } ?: error("Index response was empty")
-                if (data.apps.isEmpty()) {
-                    error("Index response contained no apps")
-                }
-                val hydrated = hydrateIndex(data)
-                val index = synchronized(fetchLock) {
-                    if (generation == fetchGeneration) {
-                        synchronized(indexLock) { inMemoryIndex = hydrated }
-                        hydrated
-                    } else {
-                        inMemoryIndex ?: hydrated
-                    }
-                }
-                IndexFetchResult(index, fromNetwork = true)
-            }
+            fetchIndexNetworkAttempt(context, generation, requestEtag)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -817,6 +770,68 @@ internal object MorpheArchive {
                 if (cached != null) return IndexFetchResult(cached, fromNetwork = false)
             }
             throw e
+        }
+    }
+
+    private fun fetchIndexNetworkAttempt(
+        context: Context?,
+        generation: Long,
+        requestEtag: String?
+    ): IndexFetchResult {
+        val requestBuilder = Request.Builder()
+            .url(INDEX_URL)
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36"
+            )
+            .header("Accept", "application/json")
+        if (requestEtag != null) {
+            requestBuilder.header("If-None-Match", requestEtag)
+        }
+        val request = requestBuilder.build()
+        http.newCall(request).execute().use { response ->
+            if (response.code == 304 && context != null) {
+                val cached = loadCachedIndex(context)
+                if (cached != null) {
+                    val fallback: MorpheArchiveIndex = cached
+                    val index = synchronized(fetchLock) {
+                        if (generation == fetchGeneration) {
+                            recordCacheMeta(context, response.header("ETag"), replaceEtag = false)
+                            fallback
+                        } else {
+                            inMemoryIndex ?: fallback
+                        }
+                    }
+                    return IndexFetchResult(index, fromNetwork = true)
+                }
+                // The cached file vanished or is unreadable: retry once without the stale ETag.
+                if (requestEtag != null) {
+                    return fetchIndexNetworkAttempt(context, generation, requestEtag = null)
+                }
+            }
+            if (!response.isSuccessful) {
+                error("Index request failed: HTTP ${response.code}")
+            }
+            val etag = response.header("ETag")
+            if (context != null) {
+                return fetchAndPublishToDisk(context, response, etag, generation)
+            }
+            val data = response.body.byteStream().bufferedReader().use { reader ->
+                gson.fromJson(reader, MorpheArchiveData::class.java)
+            } ?: error("Index response was empty")
+            if (data.apps.isEmpty()) {
+                error("Index response contained no apps")
+            }
+            val hydrated = hydrateIndex(data)
+            val index = synchronized(fetchLock) {
+                if (generation == fetchGeneration) {
+                    synchronized(indexLock) { inMemoryIndex = hydrated }
+                    hydrated
+                } else {
+                    inMemoryIndex ?: hydrated
+                }
+            }
+            return IndexFetchResult(index, fromNetwork = true)
         }
     }
 
@@ -833,6 +848,16 @@ internal object MorpheArchive {
     ): IndexFetchResult {
         val directory = context.filesDir
         val target = File(directory, CACHE_FILE_NAME)
+        val tmpCutoff = System.currentTimeMillis() - ARCHIVE_TMP_MAX_AGE_MS
+        directory.listFiles()?.forEach { file ->
+            if (file.isFile &&
+                file.name.startsWith("$CACHE_FILE_NAME.") &&
+                file.name.endsWith(".tmp") &&
+                file.lastModified() < tmpCutoff
+            ) {
+                file.delete()
+            }
+        }
         val temporary = try {
             File.createTempFile("$CACHE_FILE_NAME.", ".tmp", directory)
         } catch (error: IOException) {
