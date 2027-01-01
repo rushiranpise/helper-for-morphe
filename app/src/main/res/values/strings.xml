@@ -814,8 +814,6 @@
     <string name="selected_count">%1$d selected</string>
     <string name="select_all">Select all</string>
     <string name="clear_selection">Clear selection</string>
-    <string name="manual_link_warning_title">Manual direct link</string>
-    <string name="manual_link_warning_message">Version and build cannot be verified before downloading from a manual link (%1$s). Download anyway?</string>
     <string name="download_anyway">Download anyway</string>
     <string name="download_action">Download</string>
     <string name="skip_to_next_source">Skip to next source</string>
