@@ -6,6 +6,27 @@ matches the tag (see `tools/release-notes.sh`), so a new version needs a section
 before it is tagged. Commit subjects are only used as a fallback when a section is
 missing.
 
+## 7.6.1 - 2027-01-01
+
+Faster startup and Find apps, cached app icons, and fixes for updates, downloads and storage.
+
+### New
+
+- **Side-by-side debug builds**: debug builds now use their own application ID, so they install beside the release app with separate data. Debug builds check for updates on the `-debug.apk` release asset.
+
+### Performance
+
+- **Faster startup**: Helper shows saved download cards right away and reuses the update check from app launch. Find apps no longer waits for an archive fetch on a cold launch or flashes "No apps match" while the index loads.
+- **Faster Find apps and icons**: the cached app index loads and sorts faster, fresh results are reused longer, and app icons are cached on disk. Release APKs are also smaller because unused resources and dependency metadata are removed.
+
+### Fixed
+
+- **Update prompt**: the prompt stays hidden after you skip it, snooze it, or leave it for a release page.
+- **Stored downloads**: the details view refreshes after saved history loads, and the Helper list refreshes after cleanup removes files or pending temporary downloads.
+- **Settings**: Manual and locked sources loads app names in the background, so the screen no longer stalls when it opens.
+- **Find apps cache**: loading and saving the archive index at the same time no longer overwrites newer data or leaves temporary files behind.
+- **App icons**: archive icons retry after a stale cache entry, and an icon still shows when the disk cache cannot save it.
+
 ## 7.6.0 - 2026-12-31
 
 Pin direct download links, lock a source for an app, and get more reliable architecture picks.
