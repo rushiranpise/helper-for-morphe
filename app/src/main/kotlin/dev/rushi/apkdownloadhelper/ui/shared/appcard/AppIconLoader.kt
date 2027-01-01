@@ -16,8 +16,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
 import dev.rushi.apkdownloadhelper.updater.MorpheArchive
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -123,6 +125,7 @@ private const val TOUCH_INTERVAL_MS = 24L * 60L * 60L * 1000L
 private const val PLAY_ICON_URL_PREFIX = "https://play-lh.googleusercontent.com/"
 private const val ORPHAN_TMP_MAX_AGE_MS = 10L * 60L * 1000L
 private const val DISK_PRUNE_CHECK_INTERVAL_OPS = 25
+private const val MAX_ICON_FALLBACK_BYTES = 4 * 1024 * 1024
 
 private val diskPruneLock = Any()
 private val diskWritesSincePrune = AtomicInteger(0)
@@ -206,25 +209,80 @@ private fun decodeArchiveIconBytes(bytes: ByteArray): ImageBitmap? {
     return scaleArchiveIcon(decoded)
 }
 
-/** Best-effort disk cache write; returns true only when the icon file is stored. */
-private fun writeIconCacheFile(appContext: Context, iconUrl: String, bytes: ByteArray): Boolean {
+/**
+ * Streams an icon to the disk cache and decodes it from there. The first
+ * [MAX_ICON_FALLBACK_BYTES] are also kept in memory so a full or read-only
+ * cache still yields a decoded icon instead of dropping the response.
+ */
+private fun storeAndDecodeIcon(appContext: Context, iconUrl: String, input: InputStream): ImageBitmap? {
     val dir = iconCacheDir(appContext)
-    if (!dir.exists() && !dir.mkdirs() && !dir.exists()) return false
+    val dirReady = dir.exists() || dir.mkdirs() || dir.exists()
     val target = File(dir, iconCacheKey(iconUrl))
     val temp = File(dir, "${target.name}.${tempFileCounter.incrementAndGet()}.${System.nanoTime()}.tmp")
-    return try {
-        temp.outputStream().use { it.write(bytes) }
-        if (!temp.renameTo(target)) {
-            temp.copyTo(target, overwrite = true)
+    var cacheOut: java.io.OutputStream? = if (dirReady) {
+        try {
+            temp.outputStream()
+        } catch (error: Exception) {
+            null
         }
-        if (diskWritesSincePrune.incrementAndGet() >= DISK_PRUNE_CHECK_INTERVAL_OPS) {
-            diskWritesSincePrune.set(0)
-            pruneDiskCacheIfNeeded(dir)
+    } else {
+        null
+    }
+    val memory = ByteArrayOutputStream()
+    var memoryOverflow = false
+    var cacheWritable = cacheOut != null
+    var cacheComplete = false
+    try {
+        val buffer = ByteArray(16 * 1024)
+        input.use { stream ->
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                if (!memoryOverflow) {
+                    if (memory.size() + read > MAX_ICON_FALLBACK_BYTES) {
+                        memoryOverflow = true
+                        memory.reset()
+                    } else {
+                        memory.write(buffer, 0, read)
+                    }
+                }
+                val out = cacheOut
+                if (out != null && cacheWritable) {
+                    try {
+                        out.write(buffer, 0, read)
+                    } catch (error: Exception) {
+                        cacheWritable = false
+                        runCatching { out.close() }
+                    }
+                }
+            }
         }
-        true
-    } catch (error: Exception) {
-        false
+        val out = cacheOut
+        if (out != null && cacheWritable) {
+            try {
+                out.close()
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                }
+                cacheComplete = true
+            } catch (error: Exception) {
+                cacheComplete = false
+            }
+        }
+        if (cacheComplete) {
+            if (diskWritesSincePrune.incrementAndGet() >= DISK_PRUNE_CHECK_INTERVAL_OPS) {
+                diskWritesSincePrune.set(0)
+                pruneDiskCacheIfNeeded(dir)
+            }
+            decodeArchiveIconFile(target)?.let { return it }
+            target.delete()
+        }
+        if (!memoryOverflow) {
+            return decodeArchiveIconBytes(memory.toByteArray())
+        }
+        return null
     } finally {
+        if (cacheOut != null) runCatching { cacheOut.close() }
         temp.delete()
     }
 }
@@ -258,16 +316,6 @@ private fun pruneDiskCacheIfNeeded(cacheDir: File) {
     }
 }
 
-/** Clears both the in-memory and on-disk archive icon caches. */
-@Suppress("unused")
-internal fun clearArchiveIconCache(context: Context) {
-    archiveIconCache.evictAll()
-    failedPublicMetadataLookups.evictAll()
-    synchronized(diskPruneLock) {
-        iconCacheDir(context).listFiles()?.forEach { it.delete() }
-    }
-}
-
 private const val PUBLIC_METADATA_ICON_BASE = "https://publicmetadata.co.uk/"
 
 /**
@@ -288,7 +336,7 @@ private sealed interface IconFetchResult {
     object Failed : IconFetchResult
 }
 
-/** Icon fetch that streams directly to disk and cancels if the row leaves the viewport. */
+/** Icon fetch that streams to the disk cache and cancels if the row leaves the viewport. */
 private suspend fun fetchIcon(context: Context, iconUrl: String): IconFetchResult {
     val request = runCatching {
         Request.Builder()
@@ -314,14 +362,9 @@ private suspend fun fetchIcon(context: Context, iconUrl: String): IconFetchResul
                         when {
                             it.code == 404 -> IconFetchResult.NotFound
                             !it.isSuccessful -> IconFetchResult.Failed
-                            else -> {
-                                val bytes = it.body.bytes()
-                                val bitmap = decodeArchiveIconBytes(bytes)
-                                    ?: return@use IconFetchResult.Failed
-                                // Caching is optional: a full or read-only cache must not drop the icon.
-                                writeIconCacheFile(appContext, iconUrl, bytes)
-                                IconFetchResult.Loaded(bitmap)
-                            }
+                            else -> storeAndDecodeIcon(appContext, iconUrl, it.body.byteStream())
+                                ?.let { bitmap -> IconFetchResult.Loaded(bitmap) }
+                                ?: IconFetchResult.Failed
                         }
                     }
                 }.getOrDefault(IconFetchResult.Failed)
