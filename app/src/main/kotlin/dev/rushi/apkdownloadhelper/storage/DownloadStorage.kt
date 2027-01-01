@@ -296,8 +296,11 @@ internal fun Context.clearCustomDownloads(): Long {
     return freed
 }
 
-internal fun Context.cleanupCustomDownloads(cutoff: Long): Long {
+internal data class CleanupOutcome(val freed: Long, val deletedAny: Boolean)
+
+internal fun Context.cleanupCustomDownloads(cutoff: Long): CleanupOutcome {
     var freed = 0L
+    var deletedAny = false
     val remaining = customDownloadUris().toMutableSet()
     for (raw in remaining.toList()) {
         val document = runCatching {
@@ -315,18 +318,20 @@ internal fun Context.cleanupCustomDownloads(cutoff: Long): Long {
         val size = runCatching { document.length() }.getOrDefault(0L).coerceAtLeast(0L)
         if (runCatching { document.delete() }.getOrDefault(false)) {
             freed += size
+            deletedAny = true
             remaining.remove(raw)
         }
     }
     saveCustomDownloadUris(remaining)
-    return freed
+    return CleanupOutcome(freed, deletedAny)
 }
 
 /** Deletes public Downloads copies older than [cutoff], or every copy when it is 0. */
-internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
+internal fun Context.cleanupDownloadsCopies(cutoff: Long): CleanupOutcome {
     return runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var freed = 0L
+            var deletedAny = false
             val selection = buildString {
                 append(downloadsCopyRelativePathSelection())
                 if (cutoff > 0L) {
@@ -356,21 +361,31 @@ internal fun Context.cleanupDownloadsCopies(cutoff: Long): Long {
                             arrayOf(id.toString())
                         )
                     }.getOrDefault(0)
-                    if (deleted > 0) freed += size.coerceAtLeast(0L)
+                    if (deleted > 0) {
+                        freed += size.coerceAtLeast(0L)
+                        deletedAny = true
+                    }
                 }
             }
-            freed
+            CleanupOutcome(freed, deletedAny)
         } else {
             val files = downloadsCopyDirs().flatMap { dir ->
                 dir.listFiles()
                     ?.filter { it.isFile && (cutoff <= 0L || it.lastModified() < cutoff) }
                     .orEmpty()
             }
-            val freed = files.sumOf { it.length() }
-            files.forEach { file -> runCatching { file.delete() } }
-            freed
+            var freed = 0L
+            var deletedAny = false
+            files.forEach { file ->
+                val size = file.length()
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    freed += size
+                    deletedAny = true
+                }
+            }
+            CleanupOutcome(freed, deletedAny)
         }
-    }.getOrDefault(0L)
+    }.getOrDefault(CleanupOutcome(0L, false))
 }
 
 internal fun Context.deleteManualStagedPartials(entryId: String) {
@@ -381,7 +396,7 @@ internal fun Context.deleteManualStagedPartials(entryId: String) {
         ?.forEach { file -> runCatching { file.delete() } }
 }
 
-private fun Context.cleanupCacheFiles(cutoff: Long): Long {
+private fun Context.cleanupCacheFiles(cutoff: Long): CleanupOutcome {
     val files = temporaryDownloadsDir()
         .listFiles()
         ?.filter {
@@ -390,19 +405,33 @@ private fun Context.cleanupCacheFiles(cutoff: Long): Long {
                 it.lastModified() < cutoff
         }
         .orEmpty()
-    val freed = files.sumOf { it.length() }
-    files.forEach { file -> runCatching { file.delete() } }
-    return freed
+    var freed = 0L
+    var deletedAny = false
+    files.forEach { file ->
+        val size = file.length()
+        if (runCatching { file.delete() }.getOrDefault(false)) {
+            freed += size
+            deletedAny = true
+        }
+    }
+    return CleanupOutcome(freed, deletedAny)
 }
 
-private fun Context.cleanupExternalDownloads(cutoff: Long): Long {
+private fun Context.cleanupExternalDownloads(cutoff: Long): CleanupOutcome {
     val files = externalDownloadsDir()
         ?.listFiles()
         ?.filter { it.isFile && it.lastModified() < cutoff }
         .orEmpty()
-    val freed = files.sumOf { it.length() }
-    files.forEach { file -> runCatching { file.delete() } }
-    return freed
+    var freed = 0L
+    var deletedAny = false
+    files.forEach { file ->
+        val size = file.length()
+        if (runCatching { file.delete() }.getOrDefault(false)) {
+            freed += size
+            deletedAny = true
+        }
+    }
+    return CleanupOutcome(freed, deletedAny)
 }
 
 /** Sizes in bytes: internal, external (Downloads/helper-for-morphe), custom. */
@@ -440,9 +469,9 @@ internal fun Context.clearAllDownloads(): Long {
  */
 internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
     var freed = 0L
+    var deletedAny = false
     val now = System.currentTimeMillis()
     val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val deleteCutoff = now - TEMP_CLEANUP_DELAY_MS
 
     val pending = prefs.getStringSet("pending_temp_deletes", emptySet()).orEmpty()
     if (pending.isNotEmpty()) {
@@ -458,6 +487,7 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
                     val deleted = runCatching { file.delete() }.getOrDefault(false)
                     if (deleted) {
                         freed += size
+                        deletedAny = true
                         remaining.remove(entry)
                     } else if (!file.exists()) {
                         remaining.remove(entry)
@@ -472,12 +502,14 @@ internal fun Context.cleanupDownloads(settings: HelperSettings): Long {
     val retention = settings.downloadRetention
     if (retention != DownloadRetention.KEEP && retention != DownloadRetention.AFTER_HANDOFF) {
         val cutoff = now - retention.durationMillis
-        freed += cleanupCacheFiles(cutoff)
-        freed += cleanupExternalDownloads(cutoff)
-        freed += cleanupDownloadsCopies(cutoff)
-        freed += cleanupCustomDownloads(cutoff)
+        val cache = cleanupCacheFiles(cutoff)
+        val external = cleanupExternalDownloads(cutoff)
+        val copies = cleanupDownloadsCopies(cutoff)
+        val custom = cleanupCustomDownloads(cutoff)
+        freed += cache.freed + external.freed + copies.freed + custom.freed
+        deletedAny = deletedAny || cache.deletedAny || external.deletedAny || copies.deletedAny || custom.deletedAny
     }
-    if (freed > 0L) {
+    if (freed > 0L || deletedAny) {
         DownloadHistoryStore.notifyChanged()
     }
     return freed
