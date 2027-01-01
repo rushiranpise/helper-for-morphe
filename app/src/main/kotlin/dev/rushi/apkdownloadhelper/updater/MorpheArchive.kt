@@ -13,7 +13,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -412,6 +417,9 @@ internal object MorpheArchive {
     @Volatile
     private var inFlightFetchForceRefresh = false
 
+    /** Guards publication so a superseded fetch cannot overwrite a newer result. */
+    private var fetchGeneration = 0L
+
     /** Shared client: used for the index fetch and for source avatars. */
     val http = OkHttpClient.Builder()
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
@@ -590,14 +598,18 @@ internal object MorpheArchive {
             .getString(KEY_CACHE_ETAG, null)
             ?.takeIf { it.isNotBlank() }
 
-    private fun recordCacheMeta(context: Context, etag: String?) {
-        context.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+    private fun recordCacheMeta(context: Context, etag: String?, replaceEtag: Boolean) {
+        val editor = context.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
             .edit()
             .putLong(KEY_CACHE_FETCHED_AT, System.currentTimeMillis())
-            .apply {
-                if (etag != null) putString(KEY_CACHE_ETAG, etag)
-            }
-            .apply()
+        if (replaceEtag) {
+            // An HTTP 200 replaces the cached body, so an omitted ETag must clear the old one.
+            if (etag.isNullOrBlank()) editor.remove(KEY_CACHE_ETAG) else editor.putString(KEY_CACHE_ETAG, etag)
+        } else if (!etag.isNullOrBlank()) {
+            // HTTP 304 revalidates the same body; keep the old ETag if none is sent.
+            editor.putString(KEY_CACHE_ETAG, etag)
+        }
+        editor.apply()
     }
 
     /**
@@ -686,23 +698,30 @@ internal object MorpheArchive {
         // Run the shared fetch on a process-lifetime scope so one caller
         // leaving composition (e.g. closing Tracking or tapping Refresh) cannot
         // cancel or poison another caller awaiting the same request.
-        val (pending, owner) = synchronized(fetchLock) {
+        val (pending, owner, generation) = synchronized(fetchLock) {
             val existing = inFlightFetch
             if (existing != null && existing.isActive && (!forceRefresh || inFlightFetchForceRefresh)) {
-                existing to false
+                Triple(existing, false, 0L)
             } else {
                 val created = CompletableDeferred<MorpheArchiveIndex>()
+                val createdGeneration = ++fetchGeneration
                 inFlightFetch = created
                 inFlightFetchForceRefresh = forceRefresh
-                created to true
+                Triple(created, true, createdGeneration)
             }
         }
         if (owner) {
             fetchScope.launch {
                 try {
-                    val result = fetchIndexFromNetwork(appContext, forceRefresh = forceRefresh)
+                    val result = fetchIndexFromNetwork(
+                        appContext,
+                        forceRefresh = forceRefresh,
+                        generation = generation
+                    )
                     if (result.fromNetwork) {
-                        synchronized(fetchLock) { lastFetchAtNanos = System.nanoTime() }
+                        synchronized(fetchLock) {
+                            if (generation == fetchGeneration) lastFetchAtNanos = System.nanoTime()
+                        }
                     }
                     pending.complete(result.index)
                 } catch (error: Throwable) {
@@ -733,7 +752,8 @@ internal object MorpheArchive {
 
     private fun fetchIndexFromNetwork(
         context: Context?,
-        forceRefresh: Boolean
+        forceRefresh: Boolean,
+        generation: Long
     ): IndexFetchResult {
         val requestBuilder = Request.Builder()
             .url(INDEX_URL)
@@ -751,49 +771,40 @@ internal object MorpheArchive {
                 if (response.code == 304 && context != null) {
                     val cached = loadCachedIndex(context)
                     if (cached != null) {
-                        recordCacheMeta(context, response.header("ETag"))
-                        return IndexFetchResult(cached, fromNetwork = true)
+                        val fallback: MorpheArchiveIndex = cached
+                        val index = synchronized(fetchLock) {
+                            if (generation == fetchGeneration) {
+                                recordCacheMeta(context, response.header("ETag"), replaceEtag = false)
+                                fallback
+                            } else {
+                                inMemoryIndex ?: fallback
+                            }
+                        }
+                        return IndexFetchResult(index, fromNetwork = true)
                     }
                 }
                 if (!response.isSuccessful) {
                     error("Index request failed: HTTP ${response.code}")
                 }
                 val etag = response.header("ETag")
-                val parsed: MorpheArchiveData = if (context != null) {
-                    val directory = context.filesDir
-                    val target = File(directory, CACHE_FILE_NAME)
-                    val temporary = File(directory, "$CACHE_FILE_NAME.tmp")
-                    try {
-                        response.body?.byteStream()?.use { input ->
-                            temporary.outputStream().use { output -> input.copyTo(output) }
-                        } ?: error("Index response was empty")
-                        val data = temporary.bufferedReader().use { reader ->
-                            gson.fromJson(reader, MorpheArchiveData::class.java)
-                        } ?: error("Index response was empty")
-                        if (data.apps.isEmpty()) {
-                            error("Index response contained no apps")
-                        }
-                        if (!temporary.renameTo(target)) {
-                            temporary.copyTo(target, overwrite = true)
-                        }
-                        recordCacheMeta(context, etag)
-                        data
-                    } finally {
-                        temporary.delete()
-                    }
-                } else {
-                    val bodyStream = response.body?.byteStream() ?: error("Index response was empty")
-                    val data = bodyStream.bufferedReader().use { reader ->
-                        gson.fromJson(reader, MorpheArchiveData::class.java)
-                    } ?: error("Index response was empty")
-                    if (data.apps.isEmpty()) {
-                        error("Index response contained no apps")
-                    }
-                    data
+                if (context != null) {
+                    return fetchAndPublishToDisk(context, response, etag, generation)
                 }
-                val index = hydrateIndex(parsed)
-                synchronized(indexLock) { inMemoryIndex = index }
-                if (context != null) persistIconColors(context, index)
+                val data = response.body.byteStream().bufferedReader().use { reader ->
+                    gson.fromJson(reader, MorpheArchiveData::class.java)
+                } ?: error("Index response was empty")
+                if (data.apps.isEmpty()) {
+                    error("Index response contained no apps")
+                }
+                val hydrated = hydrateIndex(data)
+                val index = synchronized(fetchLock) {
+                    if (generation == fetchGeneration) {
+                        synchronized(indexLock) { inMemoryIndex = hydrated }
+                        hydrated
+                    } else {
+                        inMemoryIndex ?: hydrated
+                    }
+                }
                 IndexFetchResult(index, fromNetwork = true)
             }
         } catch (e: CancellationException) {
@@ -806,6 +817,133 @@ internal object MorpheArchive {
                 if (cached != null) return IndexFetchResult(cached, fromNetwork = false)
             }
             throw e
+        }
+    }
+
+    /**
+     * Streams the response to a unique temporary file while parsing it. If the
+     * cache write fails (for example, storage is full), the parsed index is
+     * still published in memory and the disk cache is left unchanged.
+     */
+    private fun fetchAndPublishToDisk(
+        context: Context,
+        response: Response,
+        etag: String?,
+        generation: Long
+    ): IndexFetchResult {
+        val directory = context.filesDir
+        val target = File(directory, CACHE_FILE_NAME)
+        val temporary = try {
+            File.createTempFile("$CACHE_FILE_NAME.", ".tmp", directory)
+        } catch (error: IOException) {
+            Log.w(TAG, "Could not cache the app index", error)
+            null
+        }
+        val cacheOut = temporary?.let { file ->
+            try {
+                FileOutputStream(file)
+            } catch (error: IOException) {
+                Log.w(TAG, "Could not cache the app index", error)
+                null
+            }
+        }
+        try {
+            val source = CacheTeeInputStream(response.body.byteStream(), cacheOut)
+            val reader = source.bufferedReader(Charsets.UTF_8)
+            val data = try {
+                val parsed = gson.fromJson(reader, MorpheArchiveData::class.java)
+                    ?: error("Index response was empty")
+                // Drain any trailing bytes so the temporary cache copy is complete.
+                val drain = CharArray(8192)
+                while (reader.read(drain) != -1) {
+                    // Keep reading to EOF.
+                }
+                parsed
+            } finally {
+                runCatching { reader.close() }
+            }
+            if (data.apps.isEmpty()) {
+                error("Index response contained no apps")
+            }
+            val cacheFileOut = cacheOut
+            var cacheComplete = cacheFileOut != null && !source.failed
+            if (cacheFileOut != null && cacheComplete) {
+                try {
+                    cacheFileOut.flush()
+                    cacheFileOut.close()
+                } catch (error: IOException) {
+                    Log.w(TAG, "Could not cache the app index", error)
+                    cacheComplete = false
+                }
+            }
+            val hydrated = hydrateIndex(data)
+            val published: MorpheArchiveIndex = synchronized(fetchLock) {
+                if (generation == fetchGeneration) {
+                    if (cacheComplete && temporary != null) {
+                        try {
+                            if (!temporary.renameTo(target)) {
+                                temporary.copyTo(target, overwrite = true)
+                            }
+                            recordCacheMeta(context, etag, replaceEtag = true)
+                        } catch (error: IOException) {
+                            Log.w(TAG, "Could not cache the app index", error)
+                        }
+                    }
+                    synchronized(indexLock) { inMemoryIndex = hydrated }
+                    persistIconColors(context, hydrated)
+                    hydrated
+                } else {
+                    inMemoryIndex ?: hydrated
+                }
+            }
+            return IndexFetchResult(published, fromNetwork = true)
+        } finally {
+            if (cacheOut != null) {
+                runCatching { cacheOut.close() }
+            }
+            temporary?.delete()
+        }
+    }
+
+    /**
+     * Copies bytes read from the network to the cache file on a best-effort
+     * basis. A failed write stops caching but does not stop parsing the response.
+     */
+    private class CacheTeeInputStream(
+        private val source: InputStream,
+        private val cacheOut: OutputStream?
+    ) : InputStream() {
+        var failed: Boolean = cacheOut == null
+            private set
+
+        override fun read(): Int {
+            val value = source.read()
+            if (value >= 0 && !failed && cacheOut != null) {
+                writeCache(byteArrayOf(value.toByte()), 0, 1)
+            }
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val count = source.read(buffer, offset, length)
+            if (count > 0 && !failed && cacheOut != null) {
+                writeCache(buffer, offset, count)
+            }
+            return count
+        }
+
+        private fun writeCache(buffer: ByteArray, offset: Int, length: Int) {
+            val out = cacheOut ?: return
+            try {
+                out.write(buffer, offset, length)
+            } catch (error: IOException) {
+                failed = true
+                runCatching { out.close() }
+            }
+        }
+
+        override fun close() {
+            source.close()
         }
     }
 
