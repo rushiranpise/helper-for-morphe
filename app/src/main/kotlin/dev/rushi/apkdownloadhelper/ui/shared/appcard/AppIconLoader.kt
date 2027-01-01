@@ -1,6 +1,7 @@
 package dev.rushi.apkdownloadhelper.ui.shared.appcard
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.runtime.Composable
@@ -116,8 +117,10 @@ private const val ARCHIVE_ICON_TARGET_PX = 176
 private const val ARCHIVE_ICON_DISK_DIR = "app_icons"
 private const val ARCHIVE_ICON_DISK_MAX_BYTES = 50L * 1024L * 1024L
 private const val ARCHIVE_ICON_DISK_WATERMARK_BYTES = 40L * 1024L * 1024L
-private const val PUBLIC_METADATA_TTL_MS = 30L * 24L * 60L * 60L * 1000L
+/** Mutable icon URLs (Play metadata fallback, GitHub avatars) refresh after 30 days. */
+private const val MUTABLE_ICON_TTL_MS = 30L * 24L * 60L * 60L * 1000L
 private const val TOUCH_INTERVAL_MS = 24L * 60L * 60L * 1000L
+private const val PLAY_ICON_URL_PREFIX = "https://play-lh.googleusercontent.com/"
 private const val ORPHAN_TMP_MAX_AGE_MS = 10L * 60L * 1000L
 private const val DISK_PRUNE_CHECK_INTERVAL_OPS = 25
 
@@ -157,30 +160,73 @@ private fun iconCacheFile(context: Context, iconUrl: String): File =
 private fun isPublicMetadataIconUrl(iconUrl: String): Boolean =
     iconUrl.startsWith(PUBLIC_METADATA_ICON_BASE)
 
+/** Play Store icons carry a content ID in the path and never change in place. */
+private fun isVersionedIconUrl(iconUrl: String): Boolean =
+    iconUrl.startsWith(PLAY_ICON_URL_PREFIX)
+
+private fun scaleArchiveIcon(decoded: Bitmap): ImageBitmap {
+    val decodedMax = maxOf(decoded.width, decoded.height)
+    if (decodedMax <= ARCHIVE_ICON_TARGET_PX) return decoded.asImageBitmap()
+    val scale = ARCHIVE_ICON_TARGET_PX.toFloat() / decodedMax.toFloat()
+    val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+    val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+    val scaled = decoded.scale(targetW, targetH)
+    if (scaled !== decoded) decoded.recycle()
+    return scaled.asImageBitmap()
+}
+
+private fun archiveIconSampleSize(maxDimension: Int): Int {
+    var sampleSize = 1
+    while (maxDimension / (sampleSize * 2) >= ARCHIVE_ICON_TARGET_PX) {
+        sampleSize *= 2
+    }
+    return sampleSize
+}
+
 /** Decode directly from disk at avatar scale without intermediate ByteArray allocations. */
 private fun decodeArchiveIconFile(file: File): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
     if (maxDimension <= 0) return null
-    var sampleSize = 1
-    while (maxDimension / (sampleSize * 2) >= ARCHIVE_ICON_TARGET_PX) {
-        sampleSize *= 2
-    }
-    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    val options = BitmapFactory.Options().apply { inSampleSize = archiveIconSampleSize(maxDimension) }
     val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
-    val decodedMax = maxOf(decoded.width, decoded.height)
-    val scaled = if (decodedMax > ARCHIVE_ICON_TARGET_PX) {
-        val scale = ARCHIVE_ICON_TARGET_PX.toFloat() / decodedMax.toFloat()
-        val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
-        val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
-        decoded.scale(targetW, targetH).also {
-            if (it !== decoded) decoded.recycle()
+    return scaleArchiveIcon(decoded)
+}
+
+/** Bounded in-memory decode used when the disk cache cannot store an icon. */
+private fun decodeArchiveIconBytes(bytes: ByteArray): ImageBitmap? {
+    if (bytes.isEmpty()) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+    if (maxDimension <= 0) return null
+    val options = BitmapFactory.Options().apply { inSampleSize = archiveIconSampleSize(maxDimension) }
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+    return scaleArchiveIcon(decoded)
+}
+
+/** Best-effort disk cache write; returns true only when the icon file is stored. */
+private fun writeIconCacheFile(appContext: Context, iconUrl: String, bytes: ByteArray): Boolean {
+    val dir = iconCacheDir(appContext)
+    if (!dir.exists() && !dir.mkdirs() && !dir.exists()) return false
+    val target = File(dir, iconCacheKey(iconUrl))
+    val temp = File(dir, "${target.name}.${tempFileCounter.incrementAndGet()}.${System.nanoTime()}.tmp")
+    return try {
+        temp.outputStream().use { it.write(bytes) }
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
         }
-    } else {
-        decoded
+        if (diskWritesSincePrune.incrementAndGet() >= DISK_PRUNE_CHECK_INTERVAL_OPS) {
+            diskWritesSincePrune.set(0)
+            pruneDiskCacheIfNeeded(dir)
+        }
+        true
+    } catch (error: Exception) {
+        false
+    } finally {
+        temp.delete()
     }
-    return scaled.asImageBitmap()
 }
 
 private fun pruneDiskCacheIfNeeded(cacheDir: File) {
@@ -269,32 +315,12 @@ private suspend fun fetchIcon(context: Context, iconUrl: String): IconFetchResul
                             it.code == 404 -> IconFetchResult.NotFound
                             !it.isSuccessful -> IconFetchResult.Failed
                             else -> {
-                                val dir = iconCacheDir(appContext)
-                                if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
-                                    return@use IconFetchResult.Failed
-                                }
-                                val target = File(dir, iconCacheKey(iconUrl))
-                                val temp = File(
-                                    dir,
-                                    "${target.name}.${tempFileCounter.incrementAndGet()}.${System.nanoTime()}.tmp"
-                                )
-                                try {
-                                    it.body.byteStream().use { input ->
-                                        temp.outputStream().use { output -> input.copyTo(output) }
-                                    }
-                                    val bitmap = decodeArchiveIconFile(temp)
-                                        ?: return@use IconFetchResult.Failed
-                                    if (!temp.renameTo(target)) {
-                                        temp.copyTo(target, overwrite = true)
-                                    }
-                                    if (diskWritesSincePrune.incrementAndGet() >= DISK_PRUNE_CHECK_INTERVAL_OPS) {
-                                        diskWritesSincePrune.set(0)
-                                        pruneDiskCacheIfNeeded(dir)
-                                    }
-                                    IconFetchResult.Loaded(bitmap)
-                                } finally {
-                                    temp.delete()
-                                }
+                                val bytes = it.body.bytes()
+                                val bitmap = decodeArchiveIconBytes(bytes)
+                                    ?: return@use IconFetchResult.Failed
+                                // Caching is optional: a full or read-only cache must not drop the icon.
+                                writeIconCacheFile(appContext, iconUrl, bytes)
+                                IconFetchResult.Loaded(bitmap)
                             }
                         }
                     }
@@ -307,8 +333,10 @@ private suspend fun fetchIcon(context: Context, iconUrl: String): IconFetchResul
 
 /**
  * Checks RAM then disk cache without triggering a network request.
- * For unversioned `publicmetadata.co.uk` icons, [CachedIconResult.isStale] is true
- * once the file is older than 30 days so the caller can refresh in the background.
+ * Content-versioned Play icons are reused indefinitely. Mutable URLs such as
+ * `publicmetadata.co.uk` icons and GitHub owner avatars are marked
+ * [CachedIconResult.isStale] after 30 days so the caller can refresh them.
+ * Stale icons stay out of the RAM cache so a failed refresh can retry later.
  */
 internal suspend fun loadArchiveIconFromDisk(
     context: Context,
@@ -326,13 +354,14 @@ internal suspend fun loadArchiveIconFromDisk(
         }
         val now = System.currentTimeMillis()
         val lastModified = file.lastModified()
-        val isPublicMetadata = isPublicMetadataIconUrl(iconUrl)
-        val isStale = isPublicMetadata && now - lastModified >= PUBLIC_METADATA_TTL_MS
-        // Only bump mtime for URL-hashed icons so publicmetadata's 30-day TTL stays accurate.
-        if (!isPublicMetadata && now - lastModified >= TOUCH_INTERVAL_MS) {
+        val versioned = isVersionedIconUrl(iconUrl)
+        val isStale = !versioned && now - lastModified >= MUTABLE_ICON_TTL_MS
+        // Touch only versioned icons so pruning keeps recently used files without
+        // extending the freshness window of mutable URLs.
+        if (versioned && now - lastModified >= TOUCH_INTERVAL_MS) {
             file.setLastModified(now)
         }
-        archiveIconCache.put(iconUrl, bitmap)
+        if (!isStale) archiveIconCache.put(iconUrl, bitmap)
         CachedIconResult(bitmap, isStale = isStale)
     }
 }
