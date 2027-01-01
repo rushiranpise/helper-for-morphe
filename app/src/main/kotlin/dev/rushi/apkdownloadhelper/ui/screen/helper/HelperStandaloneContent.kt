@@ -795,6 +795,7 @@ internal fun HelperStandaloneContent(
         if (suppressUpdatePrompt) {
             // Release navigation takes over: stop any active download without
             // recording a snooze, and drop the prompt.
+            if (availableUpdate != null) promptDismissed = true
             cancelRequested = true
             downloadingVersion = null
             downloadProgress = 0f
@@ -1072,7 +1073,7 @@ internal fun HelperStandaloneContent(
             isScrolled = isScrolled,
             headerHaze = headerHaze,
             selectedCount = selectedIds.size,
-            totalCount = items?.size ?: 0,
+            totalCount = items.size,
             onClearSelection = { selectedIds = emptySet() },
             onSelectAll = {
                 val allIds = items.map { it.id }.toSet()
