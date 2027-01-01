@@ -731,6 +731,11 @@ class MainActivity : ComponentActivity() {
                                         onOpenTracking = { showTrackingScreen = true },
                                         hideTracking = helperSettings.hideTracking,
                                         onOpenStoredItem = { selectedStoredApk = it },
+                                        onStoredItemsLoaded = { loaded ->
+                                            selectedStoredApk = selectedStoredApk?.let { current ->
+                                                loaded.firstOrNull { it.id == current.id } ?: current
+                                            }
+                                        },
                                         onSolveCaptcha = ::openCaptchaBrowser,
                                         onFormatToggle = ::toggleRequestedFileKind,
                                         onProceedAfterScan = ::proceedAfterScan,

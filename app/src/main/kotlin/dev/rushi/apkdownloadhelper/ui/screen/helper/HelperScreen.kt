@@ -71,6 +71,7 @@ internal fun HelperScreen(
     onOpenTracking: () -> Unit = {},
     hideTracking: Boolean = false,
     onOpenStoredItem: (StoredApkCardItem) -> Unit = {},
+    onStoredItemsLoaded: (List<StoredApkCardItem>) -> Unit = {},
     launchAvailableUpdate: UpdateInfo? = null,
     suppressUpdatePrompt: Boolean = false,
     onSolveCaptcha: (DownloadCandidate) -> Unit,
@@ -103,6 +104,7 @@ internal fun HelperScreen(
                 onOpenTracking = onOpenTracking,
                 hideTracking = hideTracking,
                 onOpenStoredItem = onOpenStoredItem,
+                onStoredItemsLoaded = onStoredItemsLoaded,
                 launchAvailableUpdate = launchAvailableUpdate,
                 suppressUpdatePrompt = suppressUpdatePrompt
             )

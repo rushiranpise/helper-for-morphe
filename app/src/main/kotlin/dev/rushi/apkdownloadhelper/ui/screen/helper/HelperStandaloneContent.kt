@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -753,12 +754,14 @@ internal fun HelperStandaloneContent(
     onOpenTracking: () -> Unit = {},
     hideTracking: Boolean = false,
     onOpenStoredItem: (StoredApkCardItem) -> Unit = {},
+    onStoredItemsLoaded: (List<StoredApkCardItem>) -> Unit = {},
     launchAvailableUpdate: UpdateInfo? = null,
     suppressUpdatePrompt: Boolean = false
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val currentOnStoredItemsLoaded by rememberUpdatedState(onStoredItemsLoaded)
     val listState = rememberLazyListState()
     val headerHaze = remember { HazeState() }
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -871,6 +874,7 @@ internal fun HelperStandaloneContent(
             loadAllStoredApkItems(context, settings)
         }
         storedItems = loaded
+        currentOnStoredItemsLoaded(loaded)
         val validIds = loaded.map { it.id }.toSet()
         selectedIds = selectedIds.intersect(validIds)
     }
