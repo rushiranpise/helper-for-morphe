@@ -81,7 +81,6 @@ import dev.rushi.apkdownloadhelper.HelperButton
 import dev.rushi.apkdownloadhelper.R
 import dev.rushi.apkdownloadhelper.tracking.TrackingCheckScheduler
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AppListCard
-import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppCardLoading
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppsStatsStrip
 import dev.rushi.apkdownloadhelper.ui.shared.banner.AppDisclaimerBanner
 import dev.rushi.apkdownloadhelper.ui.shared.button.AnimatedFab
@@ -113,6 +112,7 @@ import dev.rushi.apkdownloadhelper.updater.MorpheArchiveIndex
 import dev.rushi.apkdownloadhelper.updater.archiveFreshness
 import dev.rushi.apkdownloadhelper.updater.newestReleaseDate
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,11 +133,10 @@ internal fun AppBrowserScreen(
     onOpenApp: (ArchiveApp) -> Unit = {},
     modifier: Modifier = Modifier
 )  {
+    val context = LocalContext.current
     val initialIndex = MorpheArchive.inMemoryIndex
     var apps by remember {
-        mutableStateOf<List<ArchiveApp>?>(
-            initialIndex?.apps?.sortedBy { it.name.lowercase(Locale.US) }
-        )
+        mutableStateOf<List<ArchiveApp>?>(initialIndex?.sortedApps)
     }
     var archiveIndex by remember { mutableStateOf(initialIndex) }
     var freshness by remember { mutableStateOf(initialIndex?.let { archiveFreshness(it.generatedAt) }) }
@@ -148,7 +147,6 @@ internal fun AppBrowserScreen(
     var trackPackageNoticeIsError by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var loadKey by remember { mutableIntStateOf(0) }
-    val context = LocalContext.current
     var tab by remember(trackedOnly) {
         mutableStateOf(AppBrowserPreferences.loadTab(context, trackedOnly))
     }
@@ -279,22 +277,6 @@ internal fun AppBrowserScreen(
 
     // 1. Load cached index immediately for both Find apps and Tracking so local opens are instant
     LaunchedEffect(loadKey, trackedOnly) {
-        val cached = withContext(Dispatchers.IO) { MorpheArchive.loadCachedIndex(context) }
-        if (cached != null) {
-            val sortedCached = cached.apps.sortedBy { it.name.lowercase(Locale.US) }
-            if (apps == null || cached.generatedAt != archiveIndex?.generatedAt) {
-                apps = sortedCached
-                archiveIndex = cached
-                freshness = archiveFreshness(cached.generatedAt)
-            }
-            if (trackedOnly) {
-                TrackingStore.cacheTrackedApps(context, sortedCached)
-            }
-        } else if (apps == null) {
-            archiveIndex = null
-            error = null
-        }
-
         // forceRefresh = true bypasses the 60-second in-memory cache so the reload
         // button always triggers a real network fetch, not a silent cache hit.
         val forceRefresh = loadKey > 0
@@ -306,12 +288,25 @@ internal fun AppBrowserScreen(
             archiveIndex = null
             freshness = null
             error = null
+        } else {
+            val cached = withContext(Dispatchers.IO) { MorpheArchive.loadCachedIndex(context) }
+            if (cached != null) {
+                if (apps == null || cached.generatedAt != archiveIndex?.generatedAt) {
+                    apps = cached.sortedApps
+                    archiveIndex = cached
+                    freshness = archiveFreshness(cached.generatedAt)
+                }
+                if (trackedOnly) {
+                    TrackingStore.cacheTrackedApps(context, cached.sortedApps)
+                }
+            } else if (apps == null) {
+                archiveIndex = null
+                error = null
+            }
         }
         try {
             val index = MorpheArchive.fetchIndex(context, forceRefresh = forceRefresh)
-            val sortedFresh = withContext(Dispatchers.Default) {
-                index.apps.sortedBy { it.name.lowercase(Locale.US) }
-            }
+            val sortedFresh = index.sortedApps
             withContext(Dispatchers.IO) {
                 MorpheArchive.invalidatePatchListCache()
                 if (trackedOnly) {
@@ -322,6 +317,8 @@ internal fun AppBrowserScreen(
             archiveIndex = index
             freshness = archiveFreshness(index.generatedAt)
             error = null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (apps == null) {
                 val fallbackTracked = if (trackedOnly) {
@@ -390,7 +387,11 @@ internal fun AppBrowserScreen(
         val pendingTracked = remember(tracked, indexedPackages) {
             tracked - indexedPackages
         }
-        var filtered by remember { mutableStateOf<List<ArchiveApp>>(emptyList()) }
+        val isDefaultUnfilteredList = !trackedOnly &&
+            tab == AppListTab.All &&
+            sort == AppSort.AZ &&
+            query.isBlank()
+        var asyncFiltered by remember { mutableStateOf<List<ArchiveApp>?>(null) }
 
         LaunchedEffect(
             loaded,
@@ -403,13 +404,21 @@ internal fun AppBrowserScreen(
             trackedOnly,
             changesByPackage
         ) {
+            if (loaded == null) {
+                asyncFiltered = null
+                return@LaunchedEffect
+            }
+            if (isDefaultUnfilteredList) {
+                asyncFiltered = loaded
+                return@LaunchedEffect
+            }
             val q = query.trim()
             if (q.isNotEmpty()) {
                 delay(50)
             }
             val matches = withContext(Dispatchers.Default) {
                 val qLower = q.lowercase(Locale.US)
-                loaded.orEmpty()
+                loaded
                     .asSequence()
                     .filter { app ->
                         (!trackedOnly || trackingPackageKey(app.packageName) in tracked) &&
@@ -458,8 +467,9 @@ internal fun AppBrowserScreen(
                         }
                     }
             }
-            filtered = matches
+            asyncFiltered = matches
         }
+        val filtered: List<ArchiveApp>? = if (isDefaultUnfilteredList) loaded else asyncFiltered
         val availableTabs = remember(trackedOnly) {
             if (trackedOnly) AppListTab.entries.filter { it != AppListTab.All } else AppListTab.entries
         }
@@ -646,26 +656,8 @@ internal fun AppBrowserScreen(
                     }
                 }
 
-                loaded == null -> {
-                    val skeletonCount = 7
-                    items(skeletonCount, key = { "skeleton_$it" }) { index ->
-                        val isFirst = index == 0
-                        val isLast = index == skeletonCount - 1
-                        val outerRadius = 22.dp
-                        val innerRadius = 10.dp
-                        val cardShape = RoundedCornerShape(
-                            topStart = if (isFirst) outerRadius else innerRadius,
-                            topEnd = if (isFirst) outerRadius else innerRadius,
-                            bottomStart = if (isLast) outerRadius else innerRadius,
-                            bottomEnd = if (isLast) outerRadius else innerRadius
-                        )
-                        FindAppCardLoading(
-                            index = index,
-                            shape = cardShape,
-                            useGradient = useGradientCards,
-                            modifier = Modifier.padding(bottom = if (isLast) 0.dp else 3.dp)
-                        )
-                    }
+                loaded == null || filtered == null -> {
+                    // Wait for cached index and initial filter before showing empty state.
                 }
 
                 filtered.isEmpty() -> {
@@ -905,6 +897,7 @@ internal fun AppBrowserScreen(
                                     trackedOnly ->
                                         stringResource(R.string.find_apps_subtitle_tracked, tracked.size)
                                     fresh != null -> stringResource(R.string.find_apps_subtitle_updated, fresh.label)
+                                    error != null -> stringResource(R.string.find_apps_index_load_failed)
                                     apps == null -> stringResource(R.string.loading)
                                     else -> stringResource(R.string.find_apps_subtitle_community)
                                 },

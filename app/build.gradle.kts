@@ -1,5 +1,7 @@
 import org.gradle.api.GradleException
 import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -62,6 +64,7 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
             if (hasReleaseSigning) {
                 signingConfig = releaseSigningConfig
             }
@@ -69,6 +72,7 @@ android {
 
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = releaseSigningConfig
@@ -100,6 +104,24 @@ android {
         aidl = true
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources.excludes.addAll(
+            listOf(
+                "/META-INF/*.version",
+                "/META-INF/*.kotlin_module",
+                "/META-INF/DEPENDENCIES",
+                "/META-INF/INDEX.LIST",
+                "/kotlin-tooling-metadata.json",
+                "/DebugProbesKt.bin",
+            ),
+        )
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -112,6 +134,13 @@ gradle.taskGraph.whenReady {
             "Release signing is required. Provide HELPER_RELEASE_STORE_FILE, " +
                 "HELPER_RELEASE_STORE_PASSWORD, HELPER_RELEASE_KEY_ALIAS, and HELPER_RELEASE_KEY_PASSWORD.",
         )
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events(TestLogEvent.FAILED)
+        exceptionFormat = TestExceptionFormat.FULL
     }
 }
 
@@ -133,7 +162,7 @@ dependencies {
     implementation("com.google.re2j:re2j:1.8")
     implementation("net.dongliu:apk-parser:2.6.10")
     implementation("com.squareup.okhttp3:okhttp:5.3.2")
-    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.2")
     implementation("com.squareup.retrofit2:converter-gson:3.0.0")
     implementation("com.squareup.retrofit2:retrofit:3.0.0")
     implementation("dev.rikka.shizuku:api:13.1.5")

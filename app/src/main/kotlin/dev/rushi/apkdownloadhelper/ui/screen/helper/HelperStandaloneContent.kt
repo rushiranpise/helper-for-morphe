@@ -27,11 +27,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -87,7 +90,6 @@ import dev.rushi.apkdownloadhelper.storage.UpdateMode
 import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePath
 import dev.rushi.apkdownloadhelper.storage.externalDownloadsDir
 import dev.rushi.apkdownloadhelper.storage.DownloadLocation
-import dev.rushi.apkdownloadhelper.storage.cleanupDownloads
 import dev.rushi.apkdownloadhelper.storage.customFolderName
 import dev.rushi.apkdownloadhelper.storage.storageLocation
 import dev.rushi.apkdownloadhelper.storage.temporaryDownloadsDir
@@ -99,7 +101,6 @@ import dev.rushi.apkdownloadhelper.storage.downloadsCopyRelativePathSelection
 import dev.rushi.apkdownloadhelper.storage.trackedCustomDownloadUris
 import dev.rushi.apkdownloadhelper.sources.namedAbis
 import dev.rushi.apkdownloadhelper.ui.shared.appcard.AppListCard
-import dev.rushi.apkdownloadhelper.ui.shared.appcard.FindAppCardLoading
 import dev.rushi.apkdownloadhelper.ui.shared.button.DialogButton
 import dev.rushi.apkdownloadhelper.ui.shared.button.GlassHeaderButton
 import dev.rushi.apkdownloadhelper.ui.shared.dialog.AppAlertDialog
@@ -403,7 +404,87 @@ private fun extractAbisFromApkFile(file: File): List<String> = runCatching {
     abis.toList()
 }.getOrDefault(emptyList())
 
+private fun loadCachedHistoryItems(context: Context): List<StoredApkCardItem> {
+    val archiveAppsByPkg = MorpheArchive.inMemoryIndex?.apps?.associateBy { it.packageName }.orEmpty()
+    val cachedIconColors = MorpheArchive.cachedIconColors(context)
+    val seenUris = HashSet<String>()
+    val results = mutableListOf<StoredApkCardItem>()
+    for (entry in DownloadHistoryStore.entries(context)) {
+        if (!entry.fileName.hasSupportedArchiveExtension()) continue
+        if (!seenUris.add(entry.uri)) continue
+        val uri = Uri.parse(entry.uri)
+        val location = entry.storageLocation()
+        val size = entry.details?.sizeBytes?.takeIf { it > 0L } ?: 0L
+        val fullLabel = when {
+            entry.isCached -> context.getString(R.string.helper_location_cached_temp)
+            location == DownloadLocation.INTERNAL -> context.getString(R.string.helper_location_internal)
+            location == DownloadLocation.EXTERNAL -> context.getString(R.string.helper_location_downloads_path)
+            else -> context.getString(R.string.helper_location_custom)
+        }
+        val shortLabel = when {
+            entry.isCached -> context.getString(R.string.helper_location_cached)
+            location == DownloadLocation.INTERNAL -> context.getString(R.string.helper_location_internal_short)
+            location == DownloadLocation.EXTERNAL -> context.getString(R.string.helper_location_downloads)
+            else -> context.getString(R.string.helper_location_custom)
+        }
+        val saved = entry.details
+        val pkg = entry.packageName.takeIf { it.isNotBlank() }
+            ?: saved?.packageName?.takeIf { it.isNotBlank() }
+            ?: entry.fileName.substringBefore('-').substringBefore('_').substringBeforeLast('.')
+        val baseArchive = archiveAppsByPkg[pkg]
+        val resolvedIconColor = baseArchive?.iconColor?.takeIf { it.isNotBlank() }
+            ?: cachedIconColors[pkg]
+        val resolvedName = entry.appName.takeIf { it.isNotBlank() }
+            ?: saved?.appName?.takeIf { it.isNotBlank() }
+            ?: baseArchive?.name?.takeIf { it.isNotBlank() }
+            ?: pkg
+        val version = entry.versionName?.takeIf { it.isNotBlank() }
+            ?: saved?.versionName?.takeIf { it.isNotBlank() }
+        val extKind = entry.fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        val kind = extKind.takeIf { it in SUPPORTED_ARCHIVE_EXTENSIONS }
+            ?: entry.fileKind.takeIf { it.isNotBlank() && !it.equals("web", ignoreCase = true) }
+            ?: "apk"
+        val app = baseArchive?.copy(name = resolvedName, iconColor = resolvedIconColor) ?: ArchiveApp(
+            packageName = pkg,
+            name = resolvedName,
+            versions = listOfNotNull(version),
+            iconColor = resolvedIconColor
+        )
+        val subtitleParts = buildList {
+            add(formatHistoryTimestamp(entry.timestamp))
+            add(shortLabel)
+            if (size > 0L) add(size.formatBytes())
+        }
+        results.add(
+            StoredApkCardItem(
+                id = entry.uri,
+                uri = uri,
+                fileName = entry.fileName,
+                fileKind = kind,
+                versionName = version,
+                versionCode = saved?.versionCode,
+                sourceName = entry.sourceName,
+                locationLabel = fullLabel,
+                sizeBytes = size,
+                timestamp = entry.timestamp,
+                app = app,
+                installed = false,
+                subtitleText = subtitleParts.joinToString(" \u00b7 "),
+                abis = saved?.abis.orEmpty(),
+                minSdkVersion = saved?.minSdkVersion,
+                obbSummary = entry.obbContents?.summary,
+                scanVerdict = entry.scanVerdict,
+                isPrivate = location == DownloadLocation.INTERNAL
+            )
+        )
+    }
+    return results.sortedByDescending { it.timestamp }
+}
+
 private fun loadAllStoredApkItems(context: Context, settings: HelperSettings): List<StoredApkCardItem> {
+    // Runs asynchronously on Dispatchers.IO after the initial cached history cards
+    // are already displayed, so restoring iconColor/iconUrl from the cached index
+    // keeps card colors matching Find apps without blocking the first frame.
     val archiveAppsByPkg = runCatching {
         MorpheArchive.loadCachedIndex(context)?.apps?.associateBy { it.packageName }
     }.getOrNull().orEmpty()
@@ -672,6 +753,7 @@ internal fun HelperStandaloneContent(
     onOpenTracking: () -> Unit = {},
     hideTracking: Boolean = false,
     onOpenStoredItem: (StoredApkCardItem) -> Unit = {},
+    launchAvailableUpdate: UpdateInfo? = null,
     suppressUpdatePrompt: Boolean = false
 ) {
     val context = LocalContext.current
@@ -679,7 +761,10 @@ internal fun HelperStandaloneContent(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val headerHaze = remember { HazeState() }
-    var headerHeightDp by remember { mutableStateOf(0.dp) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // Seed with status bar + vertical padding (24.dp) + header row (52.dp) so the
+    // first frame never renders cards or EmptyLaunchState behind the header.
+    var headerHeightDp by remember(statusBarTop) { mutableStateOf(statusBarTop + 76.dp) }
     val isScrolled by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
@@ -687,7 +772,9 @@ internal fun HelperStandaloneContent(
     }
 
     val historyRevision = DownloadHistoryStore.revision
-    var storedItems by remember { mutableStateOf<List<StoredApkCardItem>?>(null) }
+    var storedItems by remember {
+        mutableStateOf(loadCachedHistoryItems(context))
+    }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -697,15 +784,11 @@ internal fun HelperStandaloneContent(
     var downloadedUpdateFile by remember { mutableStateOf<File?>(null) }
     var readyToInstallVersion by remember { mutableStateOf<String?>(null) }
     var cancelRequested by remember { mutableStateOf(false) }
-    var promptChecked by remember { mutableStateOf(false) }
+    var promptDismissed by remember { mutableStateOf(false) }
 
-    // Real update check — same UpdateManager.checkOnLaunch path MainActivity's
-    // own launch check uses. It already respects the "check updates" toggle,
-    // snoozed/skipped state, and a 6-hour throttle internally, so calling it
-    // here too never double-fires a popup or spams the network. The interactive
-    // prompt is only offered in NOTIFY mode; SHIZUKU mode installs silently,
-    // and it stays hidden while the user is already looking at Release.
-    LaunchedEffect(suppressUpdatePrompt) {
+    // Reuse the single launch check performed by MainActivity instead of calling
+    // UpdateManager.checkOnLaunch a second time from composition.
+    LaunchedEffect(suppressUpdatePrompt, launchAvailableUpdate, settings.updatePopup, settings.updateMode) {
         if (suppressUpdatePrompt) {
             // Release navigation takes over: stop any active download without
             // recording a snooze, and drop the prompt.
@@ -718,10 +801,9 @@ internal fun HelperStandaloneContent(
             availableUpdate = null
             return@LaunchedEffect
         }
-        if (promptChecked) return@LaunchedEffect
+        if (promptDismissed) return@LaunchedEffect
         if (settings.updatePopup && settings.updateMode == UpdateMode.NOTIFY) {
-            promptChecked = true
-            availableUpdate = UpdateManager.checkOnLaunch(context)
+            availableUpdate = launchAvailableUpdate
         }
     }
 
@@ -786,8 +868,6 @@ internal fun HelperStandaloneContent(
         settings.downloadLocation
     ) {
         val loaded = withContext(Dispatchers.IO) {
-            // Apply the Keep downloads timer to internal, Downloads and custom copies first.
-            runCatching { context.cleanupDownloads(settings) }
             loadAllStoredApkItems(context, settings)
         }
         storedItems = loaded
@@ -800,7 +880,7 @@ internal fun HelperStandaloneContent(
     }
 
     fun shareSelectedItems() {
-        val items = storedItems.orEmpty().filter { it.id in selectedIds }
+        val items = storedItems.filter { it.id in selectedIds }
         if (items.isEmpty()) return
         if (items.size == 1) {
             val item = items.single()
@@ -838,7 +918,7 @@ internal fun HelperStandaloneContent(
     }
 
     fun deleteSelectedItems() {
-        val toDelete = storedItems.orEmpty().filter { it.id in selectedIds }
+        val toDelete = storedItems.filter { it.id in selectedIds }
         if (toDelete.isEmpty()) return
         selectedIds = emptySet()
         scope.launch {
@@ -853,7 +933,7 @@ internal fun HelperStandaloneContent(
                     uris = deleted.map { it.id }.toSet()
                 )
             }
-            storedItems = storedItems?.filterNot { target -> deleted.any { it.id == target.id } }
+            storedItems = storedItems.filterNot { target -> deleted.any { it.id == target.id } }
             val message = when {
                 failed.isEmpty() && deleted.size == 1 ->
                     resources.getString(R.string.settings_history_deleted_single, deleted.single().fileName)
@@ -872,7 +952,7 @@ internal fun HelperStandaloneContent(
 
     if (showDeleteSelectedConfirm) {
         val count = selectedIds.size
-        val singleName = storedItems.orEmpty().firstOrNull { it.id in selectedIds }?.fileName
+        val singleName = storedItems.firstOrNull { it.id in selectedIds }?.fileName
         AppAlertDialog(
             onDismissRequest = { showDeleteSelectedConfirm = false },
             title = {
@@ -926,29 +1006,10 @@ internal fun HelperStandaloneContent(
                 bottom = 160.dp
             ),
             verticalArrangement = Arrangement.spacedBy(
-                if (items == null || items.isNotEmpty()) 3.dp else AppDefaults.ItemSpacing
+                if (items.isNotEmpty()) 3.dp else AppDefaults.ItemSpacing
             )
         ) {
-            if (items == null) {
-                val skeletonCount = 5
-                items(skeletonCount, key = { "stored_skeleton_$it" }) { index ->
-                    val isFirst = index == 0
-                    val isLast = index == skeletonCount - 1
-                    val outerRadius = 22.dp
-                    val innerRadius = 10.dp
-                    val cardShape = RoundedCornerShape(
-                        topStart = if (isFirst) outerRadius else innerRadius,
-                        topEnd = if (isFirst) outerRadius else innerRadius,
-                        bottomStart = if (isLast) outerRadius else innerRadius,
-                        bottomEnd = if (isLast) outerRadius else innerRadius
-                    )
-                    FindAppCardLoading(
-                        index = index,
-                        shape = cardShape,
-                        useGradient = settings.useGradientCardColors
-                    )
-                }
-            } else if (items.isEmpty()) {
+            if (items.isEmpty()) {
                 item(key = "empty_launch") {
                     EmptyLaunchState(onOpenMorphe = onOpenMorphe)
                 }
@@ -1010,7 +1071,7 @@ internal fun HelperStandaloneContent(
             totalCount = items?.size ?: 0,
             onClearSelection = { selectedIds = emptySet() },
             onSelectAll = {
-                val allIds = items.orEmpty().map { it.id }.toSet()
+                val allIds = items.map { it.id }.toSet()
                 selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
             },
             onShareSelected = ::shareSelectedItems,

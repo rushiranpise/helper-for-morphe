@@ -4,8 +4,12 @@ import android.content.Context
 import android.util.Log
 import com.google.gson.annotations.SerializedName
 import dev.rushi.apkdownloadhelper.gson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,7 +46,8 @@ internal data class MorpheArchiveIndex(
     val appCount: Int = 0,
     val patchCount: Int = 0,
     val universalPatchCount: Int = 0,
-    val apps: List<ArchiveApp> = emptyList()
+    val apps: List<ArchiveApp> = emptyList(),
+    val sortedApps: List<ArchiveApp> = apps
 )
 
 internal data class ArchiveApp(
@@ -383,16 +388,29 @@ internal object MorpheArchive {
     private const val READ_TIMEOUT_S = 45L
 
     /** Short window where callers arriving just after a fetch reuse its result. */
-    private const val FETCH_REUSE_WINDOW_NANOS = 10_000_000_000L
+    private const val FETCH_REUSE_WINDOW_NANOS = 60_000_000_000L
+
+    /** Disk cache freshness window before automatic background refresh runs. */
+    private const val CACHE_FRESH_MS = 6L * 60L * 60L * 1000L
+    private const val CACHE_META_PREFS = "morphe_archive_meta"
+    private const val KEY_CACHE_FETCHED_AT = "fetched_at_ms"
+    private const val KEY_CACHE_ETAG = "etag"
+    private const val ICON_COLOR_PREFS = "morphe_archive_icon_colors"
+    private const val JSON_READ_BUFFER_BYTES = 65_536
 
     private val fetchLock = Any()
     private val indexLock = Any()
+    private val diskLoadLock = Any()
+    private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var lastFetchAtNanos = 0L
 
     @Volatile
     private var inFlightFetch: CompletableDeferred<MorpheArchiveIndex>? = null
+
+    @Volatile
+    private var inFlightFetchForceRefresh = false
 
     /** Shared client: used for the index fetch and for source avatars. */
     val http = OkHttpClient.Builder()
@@ -506,14 +524,80 @@ internal object MorpheArchive {
 
     fun loadCachedIndex(context: Context): MorpheArchiveIndex? {
         inMemoryIndex?.let { return it }
-        val loaded = runCatching {
-            val file = File(context.filesDir, CACHE_FILE_NAME)
-            if (!file.exists() || file.length() == 0L) return null
-            val body = file.readText()
-            val parsed = gson.fromJson(body, MorpheArchiveData::class.java) ?: return null
-            hydrateIndex(parsed)
-        }.getOrNull() ?: return null
-        return publishDiskIndex(loaded)
+        synchronized(diskLoadLock) {
+            inMemoryIndex?.let { return it }
+            val loaded = runCatching {
+                val file = File(context.filesDir, CACHE_FILE_NAME)
+                if (!file.exists() || file.length() == 0L) return null
+                val parsed = file.bufferedReader(bufferSize = JSON_READ_BUFFER_BYTES).use { reader ->
+                    gson.fromJson(reader, MorpheArchiveData::class.java)
+                } ?: return null
+                hydrateIndex(parsed)
+            }.getOrNull() ?: return null
+            val published = publishDiskIndex(loaded)
+            val colorPrefs = context.getSharedPreferences(ICON_COLOR_PREFS, Context.MODE_PRIVATE)
+            if (colorPrefs.all.isEmpty()) {
+                persistIconColors(context, published)
+            }
+            return published
+        }
+    }
+
+    /**
+     * Lightweight packageName -> iconColor lookup backed by SharedPreferences so
+     * cold-start cached cards show their real app icon color on frame 1 without
+     * parsing the full archive JSON on the main thread.
+     */
+    fun cachedIconColors(context: Context): Map<String, String> {
+        inMemoryIndex?.let { index ->
+            return buildMap {
+                for (app in index.apps) {
+                    val color = app.iconColor?.takeIf { it.isNotBlank() } ?: continue
+                    put(app.packageName, color)
+                }
+            }
+        }
+        val prefs = context.getSharedPreferences(ICON_COLOR_PREFS, Context.MODE_PRIVATE)
+        return buildMap {
+            for ((pkg, value) in prefs.all) {
+                val color = (value as? String)?.takeIf { it.isNotBlank() } ?: continue
+                put(pkg, color)
+            }
+        }
+    }
+
+    private fun persistIconColors(context: Context, index: MorpheArchiveIndex) {
+        val prefs = context.getSharedPreferences(ICON_COLOR_PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit().clear()
+        for (app in index.apps) {
+            val color = app.iconColor?.takeIf { it.isNotBlank() } ?: continue
+            editor.putString(app.packageName, color)
+        }
+        editor.apply()
+    }
+
+    private fun isDiskCacheFresh(context: Context): Boolean {
+        val file = File(context.filesDir, CACHE_FILE_NAME)
+        if (!file.exists() || file.length() == 0L) return false
+        val prefs = context.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+        val fetchedAt = prefs.getLong(KEY_CACHE_FETCHED_AT, 0L)
+        if (fetchedAt <= 0L) return false
+        return System.currentTimeMillis() - fetchedAt in 0 until CACHE_FRESH_MS
+    }
+
+    private fun cachedEtag(context: Context): String? =
+        context.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CACHE_ETAG, null)
+            ?.takeIf { it.isNotBlank() }
+
+    private fun recordCacheMeta(context: Context, etag: String?) {
+        context.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_CACHE_FETCHED_AT, System.currentTimeMillis())
+            .apply {
+                if (etag != null) putString(KEY_CACHE_ETAG, etag)
+            }
+            .apply()
     }
 
     /**
@@ -525,69 +609,66 @@ internal object MorpheArchive {
             inMemoryIndex ?: loaded.also { inMemoryIndex = it }
         }
 
-    /**
-     * Replaces the cache in one step: a failed or interrupted write leaves the
-     * previous index in place instead of truncating it.
-     */
-    private fun writeCacheFile(context: Context, body: String) {
-        val directory = context.filesDir
-        val target = File(directory, CACHE_FILE_NAME)
-        val temporary = File(directory, "$CACHE_FILE_NAME.tmp")
-        try {
-            temporary.writeText(body)
-            if (!temporary.renameTo(target)) {
-                temporary.copyTo(target, overwrite = true)
-            }
-        } finally {
-            temporary.delete()
-        }
-    }
-
     private fun hydrateIndex(parsed: MorpheArchiveData): MorpheArchiveIndex {
         val listUrlByRepo = parsed.repos
             .filter { it.repo.isNotBlank() && !it.listUrl.isNullOrBlank() }
             .associate { it.repo.lowercase(Locale.US) to it.listUrl }
         val hydratedApps = parsed.apps.map { app ->
             fun ArchivePatch.extractVersions(): List<String> {
-                val matchingPackages = compatiblePackages.filter {
-                    it.packageName.isNullOrBlank() || it.packageName.equals(app.packageName, ignoreCase = true)
+                if (rawVersions.isEmpty() && compatiblePackages.isEmpty()) return emptyList()
+                val out = LinkedHashSet<String>()
+                rawVersions.forEach { v ->
+                    val trimmed = v.trim()
+                    if (trimmed.isNotEmpty() && trimmed != "null") out.add(trimmed)
                 }
-                val targetVersions = matchingPackages.flatMap { it.targets.orEmpty() }
-                    .mapNotNull { it.version?.trim()?.takeIf { v -> v.isNotEmpty() && v != "null" } }
-                val compatVersions = matchingPackages.flatMap { it.versions.orEmpty() }
-                    .mapNotNull { it.trim().takeIf { v -> v.isNotEmpty() && v != "null" } }
-                val directVersions = rawVersions
-                    .mapNotNull { it.trim().takeIf { v -> v.isNotEmpty() && v != "null" } }
-                return (directVersions + targetVersions + compatVersions).distinct()
+                compatiblePackages.forEach { pkg ->
+                    if (pkg.packageName.isNullOrBlank() || pkg.packageName.equals(app.packageName, ignoreCase = true)) {
+                        pkg.targets.orEmpty().forEach { target ->
+                            val trimmed = target.version?.trim()
+                            if (!trimmed.isNullOrEmpty() && trimmed != "null") out.add(trimmed)
+                        }
+                        pkg.versions.orEmpty().forEach { v ->
+                            val trimmed = v.trim()
+                            if (trimmed.isNotEmpty() && trimmed != "null") out.add(trimmed)
+                        }
+                    }
+                }
+                return if (out.isEmpty()) emptyList() else out.toList()
             }
 
-            val detailsByName = app.patchDetails.associate { it.name to it.extractVersions() }
-
-            fun ArchivePatch.withResolvedVersions(): ArchivePatch {
-                val direct = extractVersions()
-                val resolved = direct.ifEmpty { detailsByName[name].orEmpty() }
-                return copy(versions = resolved)
+            val detailsByName = HashMap<String, List<String>>(app.patchDetails.size)
+            val resolvedDetails = app.patchDetails.map { detail ->
+                val resolved = detail.extractVersions()
+                detailsByName[detail.name] = resolved
+                if (resolved == detail.versions) detail else detail.copy(versions = resolved)
             }
 
             app.copy(
-                patchDetails = app.patchDetails.map { it.withResolvedVersions() },
+                patchDetails = resolvedDetails,
                 sources = app.sources.map { source ->
-                    source.copy(
-                        listUrl = source.listUrl?.takeIf { it.isNotBlank() }
-                            ?: listUrlByRepo[source.repo.lowercase(Locale.US)],
-                        patches = source.patches.map { it.withResolvedVersions() }
-                    )
+                    val resolvedListUrl = source.listUrl?.takeIf { it.isNotBlank() }
+                        ?: listUrlByRepo[source.repo.lowercase(Locale.US)]
+                    val resolvedPatches = source.patches.map { patch ->
+                        val resolved = patch.extractVersions().ifEmpty { detailsByName[patch.name].orEmpty() }
+                        if (resolved == patch.versions) patch else patch.copy(versions = resolved)
+                    }
+                    source.copy(listUrl = resolvedListUrl, patches = resolvedPatches)
                 }
-            ).ensureSearchIndex()
+            )
         }
 
+        val sorted = hydratedApps
+            .map { it.name.lowercase(Locale.US) to it }
+            .sortedBy { it.first }
+            .map { it.second }
         return MorpheArchiveIndex(
             generatedAt = parsed.generatedAt,
             repoCount = parsed.repoCount,
             appCount = parsed.appCount.takeIf { it > 0 } ?: hydratedApps.size,
             patchCount = parsed.patchCount,
             universalPatchCount = parsed.universalPatchCount,
-            apps = hydratedApps
+            apps = hydratedApps,
+            sortedApps = sorted
         )
     }
 
@@ -595,33 +676,48 @@ internal object MorpheArchive {
         context: Context? = null,
         forceRefresh: Boolean = false
     ): MorpheArchiveIndex {
+        val appContext = context?.applicationContext ?: context
         if (!forceRefresh) {
             inMemoryIndex?.takeIf { recentlyFetched() }?.let { return it }
+            if (appContext != null && isDiskCacheFresh(appContext)) {
+                withContext(Dispatchers.IO) { loadCachedIndex(appContext) }?.let { return it }
+            }
         }
-        // A cold launch composes both browser pages at once. Let them share one
-        // request instead of downloading the index twice.
+        // Run the shared fetch on a process-lifetime scope so one caller
+        // leaving composition (e.g. closing Tracking or tapping Refresh) cannot
+        // cancel or poison another caller awaiting the same request.
         val (pending, owner) = synchronized(fetchLock) {
             val existing = inFlightFetch
-            if (existing != null) {
+            if (existing != null && existing.isActive && (!forceRefresh || inFlightFetchForceRefresh)) {
                 existing to false
             } else {
-                CompletableDeferred<MorpheArchiveIndex>().also { inFlightFetch = it } to true
+                val created = CompletableDeferred<MorpheArchiveIndex>()
+                inFlightFetch = created
+                inFlightFetchForceRefresh = forceRefresh
+                created to true
             }
         }
-        if (!owner) return pending.await()
-        return try {
-            val result = withContext(Dispatchers.IO) { fetchIndexFromNetwork(context) }
-            if (result.fromNetwork) {
-                synchronized(fetchLock) { lastFetchAtNanos = System.nanoTime() }
+        if (owner) {
+            fetchScope.launch {
+                try {
+                    val result = fetchIndexFromNetwork(appContext, forceRefresh = forceRefresh)
+                    if (result.fromNetwork) {
+                        synchronized(fetchLock) { lastFetchAtNanos = System.nanoTime() }
+                    }
+                    pending.complete(result.index)
+                } catch (error: Throwable) {
+                    pending.completeExceptionally(error)
+                } finally {
+                    synchronized(fetchLock) {
+                        if (inFlightFetch === pending) {
+                            inFlightFetch = null
+                            inFlightFetchForceRefresh = false
+                        }
+                    }
+                }
             }
-            pending.complete(result.index)
-            result.index
-        } catch (error: Throwable) {
-            pending.completeExceptionally(error)
-            throw error
-        } finally {
-            synchronized(fetchLock) { inFlightFetch = null }
         }
+        return pending.await()
     }
 
     private fun recentlyFetched(): Boolean {
@@ -635,34 +731,73 @@ internal object MorpheArchive {
         val fromNetwork: Boolean
     )
 
-    private fun fetchIndexFromNetwork(context: Context?): IndexFetchResult {
-        val request = Request.Builder()
+    private fun fetchIndexFromNetwork(
+        context: Context?,
+        forceRefresh: Boolean
+    ): IndexFetchResult {
+        val requestBuilder = Request.Builder()
             .url(INDEX_URL)
             .header(
                 "User-Agent",
                 "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36"
             )
             .header("Accept", "application/json")
-            .build()
+        if (!forceRefresh && context != null) {
+            cachedEtag(context)?.let { requestBuilder.header("If-None-Match", it) }
+        }
+        val request = requestBuilder.build()
         return try {
             http.newCall(request).execute().use { response ->
+                if (response.code == 304 && context != null) {
+                    val cached = loadCachedIndex(context)
+                    if (cached != null) {
+                        recordCacheMeta(context, response.header("ETag"))
+                        return IndexFetchResult(cached, fromNetwork = true)
+                    }
+                }
                 if (!response.isSuccessful) {
                     error("Index request failed: HTTP ${response.code}")
                 }
-                val body = response.body?.string().orEmpty()
-                val parsed = gson.fromJson(body, MorpheArchiveData::class.java)
-                    ?: error("Index response was empty")
-                if (parsed.apps.isEmpty()) {
-                    error("Index response contained no apps")
+                val etag = response.header("ETag")
+                val parsed: MorpheArchiveData = if (context != null) {
+                    val directory = context.filesDir
+                    val target = File(directory, CACHE_FILE_NAME)
+                    val temporary = File(directory, "$CACHE_FILE_NAME.tmp")
+                    try {
+                        response.body?.byteStream()?.use { input ->
+                            temporary.outputStream().use { output -> input.copyTo(output) }
+                        } ?: error("Index response was empty")
+                        val data = temporary.bufferedReader().use { reader ->
+                            gson.fromJson(reader, MorpheArchiveData::class.java)
+                        } ?: error("Index response was empty")
+                        if (data.apps.isEmpty()) {
+                            error("Index response contained no apps")
+                        }
+                        if (!temporary.renameTo(target)) {
+                            temporary.copyTo(target, overwrite = true)
+                        }
+                        recordCacheMeta(context, etag)
+                        data
+                    } finally {
+                        temporary.delete()
+                    }
+                } else {
+                    val bodyStream = response.body?.byteStream() ?: error("Index response was empty")
+                    val data = bodyStream.bufferedReader().use { reader ->
+                        gson.fromJson(reader, MorpheArchiveData::class.java)
+                    } ?: error("Index response was empty")
+                    if (data.apps.isEmpty()) {
+                        error("Index response contained no apps")
+                    }
+                    data
                 }
                 val index = hydrateIndex(parsed)
                 synchronized(indexLock) { inMemoryIndex = index }
-                if (context != null) {
-                    runCatching { writeCacheFile(context, body) }
-                        .onFailure { Log.w(TAG, "Could not cache the app index", it) }
-                }
+                if (context != null) persistIconColors(context, index)
                 IndexFetchResult(index, fromNetwork = true)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (context != null) {
                 val cached = loadCachedIndex(context)

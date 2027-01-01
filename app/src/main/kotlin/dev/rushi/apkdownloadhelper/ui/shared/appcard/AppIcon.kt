@@ -179,6 +179,7 @@ internal fun AsyncAvatar(
     } else {
         RoundedCornerShape(cornerRadius)
     }
+    val context = LocalContext.current
     var bitmap by remember(url) { mutableStateOf(url?.let(archiveIconCache::get)) }
     LaunchedEffect(url) {
         val iconUrl = url
@@ -190,8 +191,15 @@ internal fun AsyncAvatar(
             bitmap = it
             return@LaunchedEffect
         }
+        val cached = loadArchiveIconFromDisk(context, iconUrl)
+        if (cached != null) {
+            bitmap = cached.bitmap
+            if (!cached.isStale) return@LaunchedEffect
+        }
         delay(120)
-        bitmap = loadArchiveIcon(iconUrl) ?: return@LaunchedEffect
+        loadArchiveIcon(context, iconUrl, forceNetwork = true)?.let {
+            bitmap = it
+        }
     }
     if (bitmap != null) {
         Image(
@@ -244,7 +252,7 @@ internal fun AppAvatar(packageName: String, initial: Char) {
             }
             if (installed != null) return@withContext installed
 
-            loadArchiveIcon(publicMetadataIconUrl(packageName)) ?: runCatching {
+            loadArchiveIcon(context, publicMetadataIconUrl(packageName)) ?: runCatching {
                 context.packageManager.getDefaultActivityIcon()
                     .toBitmap(width = 176, height = 176)
                     .asImageBitmap()

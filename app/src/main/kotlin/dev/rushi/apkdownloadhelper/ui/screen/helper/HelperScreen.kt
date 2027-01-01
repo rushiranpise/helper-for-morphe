@@ -22,6 +22,7 @@ import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
 import dev.rushi.apkdownloadhelper.ui.model.DownloadSource
 import dev.rushi.apkdownloadhelper.ui.model.HelperRequest
 import dev.rushi.apkdownloadhelper.ui.model.UiState
+import dev.rushi.apkdownloadhelper.updater.UpdateInfo
 
 //==================================================
 // Slim entry point that keeps the exact
@@ -70,6 +71,7 @@ internal fun HelperScreen(
     onOpenTracking: () -> Unit = {},
     hideTracking: Boolean = false,
     onOpenStoredItem: (StoredApkCardItem) -> Unit = {},
+    launchAvailableUpdate: UpdateInfo? = null,
     suppressUpdatePrompt: Boolean = false,
     onSolveCaptcha: (DownloadCandidate) -> Unit,
     onFormatToggle: (String) -> Unit,
@@ -101,6 +103,7 @@ internal fun HelperScreen(
                 onOpenTracking = onOpenTracking,
                 hideTracking = hideTracking,
                 onOpenStoredItem = onOpenStoredItem,
+                launchAvailableUpdate = launchAvailableUpdate,
                 suppressUpdatePrompt = suppressUpdatePrompt
             )
         } else {
