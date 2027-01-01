@@ -171,8 +171,14 @@ internal object UpdateChecker {
                 if (!name.endsWith(".apk", ignoreCase = true) || !url.startsWith("https://")) {
                     continue
                 }
-                // Release builds also attach a debug APK; never offer it as an update.
-                if (name.endsWith("-debug.apk", ignoreCase = true)) continue
+                val isDebugApk = name.endsWith("-debug.apk", ignoreCase = true)
+                if (BuildConfig.DEBUG) {
+                    // Debug builds have a .debug application ID and can only install the debug APK.
+                    if (!isDebugApk) continue
+                } else if (isDebugApk) {
+                    // Release builds also attach a debug APK; never offer it as an update.
+                    continue
+                }
                 if (fallback == null) fallback = asset
                 if (name.contains("universal", ignoreCase = true)) {
                     chosen = asset
@@ -207,7 +213,11 @@ internal object UpdateChecker {
             if (!VERSION.matches(cleanVersion)) return
             if (!includePrereleases && UpdateInfo.isPrerelease(cleanVersion)) return
             val tag = "v$cleanVersion"
-            val assetName = "$ASSET_PREFIX$cleanVersion$ASSET_SUFFIX"
+            val assetName = if (BuildConfig.DEBUG) {
+                "$ASSET_PREFIX$cleanVersion-debug$ASSET_SUFFIX"
+            } else {
+                "$ASSET_PREFIX$cleanVersion$ASSET_SUFFIX"
+            }
             result += UpdateInfo(
                 version = cleanVersion,
                 releaseUrl = "https://github.com/$REPO/releases/tag/$tag",
