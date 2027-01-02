@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================== App & Notifications ==================== -->
+    <plurals name="tracking_apps_available">
+        <item quantity="other">%1$d ứng dụng đang theo dõi nay đã có sẵn</item>
+    </plurals>
+    <plurals name="tracking_apps_changes">
+        <item quantity="other">%1$d ứng dụng đang theo dõi có thay đổi</item>
+    </plurals>
+    <plurals name="tracking_apps_repatch">
+        <item quantity="other">%1$d ứng dụng đang theo dõi có thể vá lại</item>
+    </plurals>
+    <plurals name="tracking_new_patch_count">
+        <item quantity="other">%1$d bản vá mới</item>
+    </plurals>
+    <plurals name="tracking_new_version_count">
+        <item quantity="other">%1$d phiên bản mới</item>
+    </plurals>
+    <!-- ==================== App Detail Screen ==================== -->
+    <plurals name="app_detail_same_patches_other_repos">
+        <item quantity="other">Bản vá tương tự từ kho khác</item>
+    </plurals>
+    <plurals name="app_detail_version_count">
+        <item quantity="other">%1$d phiên bản</item>
+    </plurals>
+    <!-- ==================== Common / Shared ==================== -->
+    <plurals name="common_commit_count">
+        <item quantity="other">%1$d commit</item>
+    </plurals>
+    <plurals name="common_patch_count">
+        <item quantity="other">%1$d bản vá</item>
+    </plurals>
+    <plurals name="common_source_count">
+        <item quantity="other">%1$d nguồn</item>
+    </plurals>
+    <plurals name="scan_more_engines">
+        <item quantity="other">+%1$d công cụ quét nữa</item>
+    </plurals>
+    <!-- ==================== Find Apps Screen ==================== -->
+    <plurals name="find_apps_new_patch_count">
+        <item quantity="other">%1$d bản vá mới</item>
+    </plurals>
+    <plurals name="find_apps_update_count">
+        <item quantity="other">%1$d bản cập nhật</item>
+    </plurals>
+    <plurals name="find_apps_waiting_tracked_packages">
+        <item quantity="other">Đang chờ %1$d gói được theo dõi xuất hiện trong chỉ mục Morphe.</item>
+    </plurals>
+    <!-- ==================== Helper Screen ==================== -->
+    <plurals name="helper_could_not_delete_files">
+        <item quantity="other">Không xóa được %1$d tệp</item>
+    </plurals>
+    <plurals name="helper_delete_files_message">
+        <item quantity="other">Xóa %1$d tệp đã chọn khỏi bộ nhớ?</item>
+    </plurals>
+    <plurals name="helper_delete_files_title">
+        <item quantity="other">Xóa %1$d tệp?</item>
+    </plurals>
+    <plurals name="helper_deleted_files">
+        <item quantity="other">Đã xóa %1$d tệp</item>
+    </plurals>
+    <plurals name="helper_share_files">
+        <item quantity="other">Chia sẻ %1$d tệp</item>
+    </plurals>
+    <!-- ==================== Settings Screen ==================== -->
+    <plurals name="settings_download_connections_desc">
+        <item quantity="other">Dùng tối đa %1$d kết nối song song. Kích thước tệp có thể làm giảm số này.</item>
+    </plurals>
+    <plurals name="settings_download_connections_title">
+        <item quantity="other">%1$d kết nối</item>
+    </plurals>
+</resources>

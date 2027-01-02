@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================== App & Notifications ==================== -->
+    <plurals name="tracking_apps_available">
+        <item quantity="one">Доступно %1$d отслеживаемое приложение</item>
+        <item quantity="few">Доступно %1$d отслеживаемых приложения</item>
+        <item quantity="many">Доступно %1$d отслеживаемых приложений</item>
+        <item quantity="other">Доступно %1$d отслеживаемых приложения</item>
+    </plurals>
+    <plurals name="tracking_apps_changes">
+        <item quantity="one">%1$d отслеживаемое приложение содержит изменения</item>
+        <item quantity="few">%1$d отслеживаемых приложения содержат изменения</item>
+        <item quantity="many">%1$d отслеживаемых приложений содержат изменения</item>
+        <item quantity="other">%1$d отслеживаемых приложения содержат изменения</item>
+    </plurals>
+    <!-- ==================== App Detail Screen ==================== -->
+    <!-- ==================== Common / Shared ==================== -->
+    <!-- ==================== Find Apps Screen ==================== -->
+    <!-- ==================== Helper Screen ==================== -->
+    <!-- ==================== Settings Screen ==================== -->
+</resources>

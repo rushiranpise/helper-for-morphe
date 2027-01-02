@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================== App & Notifications ==================== -->
+    <string name="app_name">Morphe Helper</string>
+    <string name="download_channel_done_desc">Notifica cuando una descarga finaliza o falla</string>
+    <string name="download_channel_done_name">Resultados de descarga</string>
+    <string name="download_channel_progress_desc">Muestra el progreso de las descargas de APK</string>
+    <string name="download_channel_progress_name">Progreso de descarga</string>
+    <string name="download_err_could_not_create_entry">No se pudo crear una entrada de Descargas.</string>
+    <string name="download_err_could_not_finalize_entry">No se pudo finalizar la entrada de Descargas.</string>
+    <string name="download_err_could_not_open_selected_file">No se pudo abrir el archivo seleccionado.</string>
+    <string name="download_err_could_not_read_apk">No se pudo leer el archivo descargado como un APK.</string>
+    <string name="download_err_could_not_read_file">No se pudo leer el archivo</string>
+    <string name="download_err_could_not_return_file">No se pudo devolver el archivo.</string>
+    <string name="download_err_could_not_return_selected_apk">No se pudo devolver el APK seleccionado a Morphe.</string>
+    <string name="download_err_could_not_write_downloads">No se pudo escribir en Descargas.</string>
+    <string name="download_err_failed_for_source">%1$s Prueba con otra fuente.</string>
+    <string name="download_err_form_factor_mismatch">La compilación descargada es para %1$s, pero Morphe solicitó una compilación %2$s.</string>
+    <string name="download_err_latest_not_newer">La \"última\" versión descargada %1$s no es más reciente que la solicitada %2$s. Se eliminó el archivo.</string>
+    <string name="download_err_mismatch_header">El archivo descargado no coincide con la solicitud de Morphe.\n%1$s</string>
+    <string name="download_err_mismatch_package">Paquete: solicitado %1$s, encontrado %2$s</string>
+    <string name="download_err_mismatch_variant">Variante: la fuente ofreció una compilación secundaria que Morphe no puede parchear</string>
+    <string name="download_err_mismatch_version">Versión: solicitada %1$s, encontrada %2$s</string>
+    <string name="download_err_sdk_incompatible">La compilación descargada requiere Android SDK %1$d, pero este dispositivo es SDK %2$d. Prueba con otra fuente para una compilación compatible.</string>
+    <string name="download_err_selected_file_empty">El archivo seleccionado está vacío.</string>
+    <string name="download_err_selected_file_unusable">No se pudo usar el archivo seleccionado.</string>
+    <string name="download_err_sha256_failed">El archivo descargado no ha superado la comprobación SHA-256 (se esperaba %1$s, se ha obtenido %2$s). Es posible que el archivo se haya modificado durante la transmisión. Pruebe el modo manual de la fuente.</string>
+    <string name="download_err_version_code_mismatch">Código de versión: se solicitó una compilación diferente, se encontró %1$d</string>
+    <string name="download_notif_action_cancel">Cancelar</string>
+    <string name="download_notif_action_pause">Pausar</string>
+    <string name="download_notif_action_proceed">Continuar</string>
+    <string name="download_notif_action_resume">Reanudar</string>
+    <string name="download_notif_action_retry">Reintentar</string>
+    <string name="download_notif_action_scan">Analizar</string>
+    <string name="download_notif_action_skip">Omitir</string>
+    <string name="download_notif_action_skip_scan">Omitir análisis</string>
+    <string name="download_notif_complete_text">%1$s de %2$s · pulse para devolver a %3$s</string>
+    <string name="download_notif_complete_title">Descarga completa: %1$s</string>
+    <string name="download_notif_downloading_title">Descargando %1$s</string>
+    <string name="download_notif_eta">TIEMPO RESTANTE %1$s</string>
+    <string name="download_notif_failed_title">Error al descargar: %1$s</string>
+    <string name="download_notif_paused_at">Pausada al %1$s</string>
+    <string name="download_notif_paused_percent">Pausada · %1$d%%</string>
+    <string name="download_notif_scan_ask_text">Comprobar %1$s antes de devolverlo a Morphe</string>
+    <string name="download_notif_scan_ask_title">¿Analizar %1$s con VirusTotal?</string>
+    <string name="download_notif_scan_complete_title">Análisis completado: %1$s</string>
+    <string name="download_notif_scanning_title">Analizando %1$s</string>
+    <string name="download_status_handing_off">Entregando a Morphe…</string>
+    <string name="download_status_packaging_apks">Empaquetando paquete dividido (.apks)…</string>
+    <string name="download_status_retrying">Problema de conexión · reintentando en %1$ds (intento %2$d)</string>
+    <string name="download_status_saving">Guardando descarga…</string>
+    <string name="download_status_scanning">Analizando…</string>
+    <string name="download_status_sha_validating">SHA-256 verificado ✓ · validando archivo…</string>
+    <string name="download_status_validating">Validando archivo descargado…</string>
+    <string name="export_failed">Error al exportar: %1$s</string>
+    <string name="export_success">Exportado a Descargas/helper-for-morphe</string>
+    <string name="failure_details_clipboard_label">Detalles de error de Morphe Helper</string>
+    <string name="failure_details_copied">Detalles del error copiados.</string>
+    <string name="fast_mode_browser_closed">Modo rápido: navegador cerrado antes de que %1$s iniciara una descarga.</string>
+    <string name="fast_mode_captcha_needed_detail">Versión exacta encontrada, necesita captcha</string>
+    <string name="fast_mode_captcha_needed_mismatch">%1$s tiene %2$s, pero la descarga necesita un captcha. Resuélvelo en el navegador de la app para continuar.</string>
+    <string name="fast_mode_checking_source">Comprobando %1$s…</string>
+    <string name="fast_mode_downloading_from">Descargando desde %1$s…</string>
+    <string name="fast_mode_found_downloading">Encontrado %1$s · descargando…</string>
+    <string name="fast_mode_found_latest_downloading">Se encontró la última versión de %1$s · descargando…</string>
+    <string name="fast_mode_no_newer_version">Ninguna fuente ofreció una versión más reciente que %1$s.</string>
+    <string name="fast_mode_retry_failed">Ninguna fuente pudo descargar %1$s después de reintentar.</string>
+    <string name="fast_mode_retry_label_all">todas las fuentes</string>
+    <string name="fast_mode_retry_label_failed">fuentes con error</string>
+    <string name="fast_mode_retrying">Reintentando %1$s…</string>
+    <string name="fast_mode_retrying_title">Reintentando</string>
+    <string name="fast_mode_searching">Buscando fuentes automáticamente...</string>
+    <string name="fast_mode_starting">Iniciando…</string>
+    <string name="fast_mode_switching_source">Cambiando la fuente…</string>
+    <string name="fast_mode_ver_mismatch_detail">El código de la versión no coincide</string>
+    <string name="fast_mode_ver_mismatch_downloaded">Compilación solicitada %1$s · %2$s descargó %3$s, compilación encontrada %4$s.</string>
+    <string name="fast_mode_ver_mismatch_prompt">Compilación solicitada %1$s · %2$s tiene %3$s.</string>
+    <string name="fast_mode_verification_timeout">La verificación en %1$s no terminó en cinco minutos.</string>
+    <string name="fast_mode_version_choice_prompt">¿Recuperar la versión solicitada o obtener la última versión disponible?</string>
+    <string name="no_failed_sources_to_retry">No hay fuentes con error para reintentar.</string>
+    <string name="notif_download_ready_detail">Descarga lista: %1$s. Solicítala de nuevo desde Morphe para recibirla.</string>
+    <string name="scan_verdict_clean">Limpio · 0/%1$d motores</string>
+    <string name="scan_verdict_clean_bundle">Limpio · 0/%1$d motores · %2$d APKs</string>
+    <string name="scan_verdict_complete">Análisis completado</string>
+    <string name="scan_verdict_failed">Error al analizar · %1$s</string>
+    <string name="scan_verdict_malicious">Malicioso · %1$d/%2$d motores</string>
+    <string name="scan_verdict_malicious_bundle">Malicioso · %1$d/%2$d motores · %3$s</string>
+    <string name="scan_verdict_skipped">Análisis omitido — entregado sin verificación</string>
+    <string name="toast_cleared_old_downloads">Limpiado %1$s de descargas antiguas</string>
+    <string name="toast_clipboard_unavailable">El portapapeles no está disponible.</string>
+    <string name="toast_no_browser_available">No hay navegador disponible</string>
+    <string name="toast_shizuku_not_supported">Esta versión de Shizuku no es compatible.</string>
+    <string name="toast_shizuku_ready">Shizuku está listo.</string>
+    <string name="tracking_channel_desc">Nuevas versiones y parches para apps rastreadas</string>
+    <string name="tracking_channel_name">Actualizaciones de app rastreada</string>
+    <string name="tracking_notif_app_available">%1$s ya está disponible</string>
+    <string name="tracking_notif_app_has_patches">%1$s tiene nuevos parches</string>
+    <string name="tracking_notif_app_has_updates">%1$s tiene actualizaciones</string>
+    <string name="tracking_notif_app_has_versions">%1$s tiene nuevas versiones</string>
+    <string name="tracking_notif_app_line">%1$s: %2$s</string>
+    <string name="tracking_notif_multiple_changes_text">Nuevas versiones, parches o apps están disponibles.</string>
+    <string name="tracking_notif_now_available">ya disponible</string>
+    <string name="tracking_notif_now_in_index">Ahora está en el índice de Morphe.</string>
+    <string name="tracking_notif_repatch_single">%1$s puede ser reparchado</string>
+    <string name="tracking_notif_repatch_text">Pulsa para poner %1$s en cola en Morphe. Morphe te pide que confirmes antes de parchear.</string>
+    <string name="tracking_notif_summary_more">+%1$d más</string>
+    <string name="tracking_summary_join">%1$s y %2$s</string>
+    <!-- ==================== Captcha Browser Screen ==================== -->
+    <string name="captcha_download_from_source">Descargando desde %1$s</string>
+    <string name="captcha_manual_help_body">Resuelve cualquier captcha en la página. Una vez resuelto, la app se encargará de todo lo demás automáticamente.</string>
+    <string name="captcha_package_version_chip">paquete \"%1$s\" · versión \"%2$s\"</string>
+    <string name="captcha_returned_to_morphe">regresó a Morphe automáticamente.</string>
+    <string name="captcha_subtitle_needs">%1$s · necesita %2$s</string>
+    <string name="captcha_subtitle_version">%1$s · %2$s</string>
+    <string name="captcha_title_open">Abrir en la app · %1$s</string>
+    <!-- ==================== Common / Shared ==================== -->
+    <!-- ==================== Find Apps Screen ==================== -->
+    <!-- ==================== App Detail Screen ==================== -->
+    <!-- ==================== Source Patches Screen ==================== -->
+    <!-- ==================== Helper Screen ==================== -->
+    <!-- ==================== Home / Navigation ==================== -->
+    <!-- ==================== Requests Screen ==================== -->
+    <!-- ==================== Settings Screen ==================== -->
+    <string name="settings_vt_scan_always_desc">Analiza automáticamente cada descarga antes de entregarla.</string>
+    <string name="settings_vt_scan_ask_desc">Solicita analizar cada descarga antes de entregarla.</string>
+    <!-- ==================== Stored App Detail Screen ==================== -->
+    <string name="stored_virustotal_scan">Análisis de VirusTotal</string>
+    <!-- ==================== Manual & Locked Sources ==================== -->
+</resources>
